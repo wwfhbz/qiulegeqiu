@@ -31,6 +31,8 @@ export interface Wx {
  createWebAudioContext?():AudioContext;
  vibrateShort?(options:{type?:'heavy'|'medium'|'light';fail?:()=>void}):void;
  requirePrivacyAuthorize?(options:{success:()=>void;fail:()=>void}):void;
+ /** We分析 custom events (anonymous operation stats; each event id must be declared in the mini-game admin). */
+ reportEvent?(eventId:string,data:Record<string,string|number>):void;
  createRewardedVideoAd?(options:{adUnitId:string}):RewardedVideoAd;
  createInterstitialAd?(options:{adUnitId:string}):InterstitialAd;
  createBannerAd?(options:{adUnitId:string;adIntervals?:number;style:{left:number;top:number;width:number}}):BannerAd;
