@@ -47,3 +47,27 @@ export function neonButton(c:CanvasRenderingContext2D,r:VisualRect,accent:NeonAc
 export function glowText(c:CanvasRenderingContext2D,text:string,x:number,y:number,width:number,size:number,color:string,align:CanvasTextAlign='center',font:string=OCEAN.fonts.numbers,weight=800){
  c.save();c.font=`${weight} ${size}px ${font}`;c.textAlign=align;c.textBaseline='middle';c.shadowColor=color;c.shadowBlur=size/2;c.fillStyle=color;c.fillText(text,x,y,Math.max(1,width));c.restore();
 }
+
+/** Skin shard gem: a faceted cyan-violet crystal with a highlight, centred on (x, y). */
+export function drawGem(c:CanvasRenderingContext2D,x:number,y:number,size:number){
+ const s=size/24,p=(px:number,py:number):[number,number]=>[x+(px-12)*s,y+(py-12)*s];
+ const outline=[p(6,3),p(18,3),p(22.5,9),p(12,21.5),p(1.5,9)];
+ c.save();
+ const body=c.createLinearGradient?.(x,y-size/2,x,y+size/2);body?.addColorStop(0,'#9FF6FF');body?.addColorStop(.45,'#5AA8FF');body?.addColorStop(1,'#8A4BFF');
+ c.beginPath();outline.forEach(([px,py],i)=>i?c.lineTo(px,py):c.moveTo(px,py));c.closePath();c.fillStyle=body||'#5AA8FF';c.fill();
+ c.lineWidth=Math.max(1,1.2*s);c.strokeStyle='rgba(255,255,255,.85)';c.stroke();
+ // Facets: the crown line and three cuts down to the tip.
+ c.beginPath();const [a,b]=[p(1.5,9),p(22.5,9)];c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);
+ for(const [tx,ty] of [[6,3],[12,3],[18,3]]){const top=p(tx,ty),mid=p(tx===12?12:tx===6?8.5:15.5,9);c.moveTo(top[0],top[1]);c.lineTo(mid[0],mid[1]);}
+ for(const mx of [8.5,15.5]){const m=p(mx,9),tip=p(12,21.5);c.moveTo(m[0],m[1]);c.lineTo(tip[0],tip[1]);}
+ c.lineWidth=Math.max(.8,.8*s);c.strokeStyle='rgba(255,255,255,.45)';c.stroke();
+ // Shine.
+ const [hx,hy]=p(8,6);c.beginPath();c.ellipse?.(hx,hy,2.2*s,1.1*s,-.5,0,Math.PI*2);c.fillStyle='rgba(255,255,255,.9)';c.fill();
+ c.restore();
+}
+/** A compact shard counter chip: gem + number on a dark pill (mode picker badge, HUD-like spots). */
+export function shardChip(c:CanvasRenderingContext2D,x:number,y:number,count:number,height=22){
+ c.save();c.font=`900 ${Math.round(height*.62)}px ${OCEAN.fonts.numbers}`;const text=String(count),w=height+c.measureText(text).width+10;
+ c.beginPath();c.roundRect(x-w/2,y-height/2,w,height,height/2);c.fillStyle='rgba(10,14,48,.92)';c.fill();c.lineWidth=1.5;c.strokeStyle='#7FD8FF';c.stroke();
+ drawGem(c,x-w/2+height/2+1,y,height*.78);c.fillStyle='#FFFFFF';c.textAlign='left';c.textBaseline='middle';c.fillText(text,x-w/2+height+3,y+1);c.restore();
+}

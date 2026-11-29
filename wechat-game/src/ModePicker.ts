@@ -1,5 +1,5 @@
 import {OCEAN,levelBandColors} from '../../shared/VisualTheme';
-import {canvasText} from '../../shared/CanvasUI';
+import {canvasText,shardChip} from '../../shared/CanvasUI';
 import {drawIcon,type IconName} from '../../shared/Icons';
 import {GAME_NAME,MINIGAME_VERSION} from '../../shared/Brand';
 import type {Rect} from './Layout';
@@ -134,7 +134,7 @@ export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:nu
  c.restore();
 }
 
-export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:number,v:ReturnType<typeof modePickerLayout>,selected:number,muted:boolean,now=0,stars='0/36'){
+export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:number,v:ReturnType<typeof modePickerLayout>,selected:number,muted:boolean,now=0,stars='0/36',shards=0){
  c.save();backdrop(c,width,height,now);
  // Hero: a little arena with a brick dome, a bouncing ball, a sliding paddle and an orbiting spark.
  const h=v.hero,cx=h.x+h.width/2,cy=h.y+h.height/2,r=h.width/2;
@@ -163,6 +163,8 @@ export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:nu
   c.font=`800 15px ${OCEAN.fonts.body}`;c.textAlign='left';c.fillStyle='#FFE9A8';c.fillText('关卡地图 · 选关刷星',m.x+44,m.y+m.height/2+1,m.width-130);
   c.font=`800 13px ${OCEAN.fonts.body}`;const sw=c.measureText(stars).width+20;c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.roundRect(m.x+m.width-sw-12,m.y+m.height/2-11,sw,22,11);c.fill();c.fillStyle='#FFD24D';c.textAlign='center';c.fillText(stars,m.x+m.width-12-sw/2,m.y+m.height/2+1);}
  void muted;pillTools(c,v.tools,[{label:'设置',icon:'gear',color:'#FFD24D'},{label:'皮肤',icon:'spark',color:'#FF8CC6'},{label:'排行榜',icon:'trophy',color:'#FFD24D'}]);
+ // Shard count on the 皮肤 key, always in sight.
+ const skin=v.tools[1];if(skin)shardChip(c,skin.x+skin.width-14,skin.y-2,shards,20);
  HEALTH_ADVICE.forEach((line,i)=>canvasText(c,line,width/2,v.healthY+7+i*14,width-32,10,'rgba(200,210,235,.62)','center'));
  if(v.footY!==undefined)canvasText(c,`每局结束后可重新选择模式 · V${MINIGAME_VERSION}`,width/2,v.footY,width-40,11,OCEAN.colors.muted,'center');
  c.restore();
