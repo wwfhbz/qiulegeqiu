@@ -8,11 +8,13 @@ import type {Rect} from './Layout';
  * Full-screen title page (mirrors src/style.css .title-screen): it covers the whole game until a mode is chosen.
  * `top` is the first row below the capsule menu, `bottom` the safe bottom edge; coordinates are CSS pixels.
  */
+/** 健康游戏忠告 (the standard advisory text), two lines. */
+export const HEALTH_ADVICE=['抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。','适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。'] as const;
 export function modePickerLayout(width:number,height:number,top:number,bottom:number){
  const side=width<=360?12:18,w=Math.min(420,width-side*2),x=(width-w)/2,room=bottom-top;
  const tight=room<560,cardH=tight?80:92,gap=tight?12:14,toolH=38,logoH=tight?46:58,tagH=tight?0:22;
  const hero=Math.max(70,Math.min(width*.5,200,room*(tight?.2:.26)));
- const mapH=44,content=hero+logoH+tagH+cardH*2+gap+mapH+toolH+18;
+ const mapH=44,healthH=30,content=hero+logoH+tagH+cardH*2+gap+mapH+toolH+healthH+18;
  const free=Math.max(0,room-content),step=free/7;// space-evenly over the six gaps around five blocks + footer
  let y=top+step;
  const heroRect={x:(width-hero)/2,y,width:hero,height:hero};y+=hero+step;
@@ -22,7 +24,10 @@ export function modePickerLayout(width:number,height:number,top:number,bottom:nu
  const map={x,y,width:w,height:mapH};y+=mapH+step;
  // Three pills like the web title screen: 设置 · 皮肤 · 排行榜.
  const toolW=Math.min(108,(w-16)/3),tools=[0,1,2].map(i=>({x:width/2-toolW*1.5-8+i*(toolW+8),y,width:toolW,height:toolH}));y+=toolH+step;
- return {hero:heroRect,logoY,tagY:tagH?tagY:undefined,rows,map,tools,footY:Math.min(bottom-8,y+6),tight,compact:false};
+ // Health advisory (健康游戏忠告) on the screen every session opens on.
+ const healthY=y;y+=healthH;
+ // The version footer only shows when it fits below the advisory (small phones drop it).
+ return {hero:heroRect,logoY,tagY:tagH?tagY:undefined,rows,map,tools,healthY,footY:y+12<=bottom?Math.min(bottom-8,y+6):undefined,tight,compact:false};
 }
 
 /**
@@ -158,7 +163,8 @@ export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:nu
   c.font=`800 15px ${OCEAN.fonts.body}`;c.textAlign='left';c.fillStyle='#FFE9A8';c.fillText('关卡地图 · 选关刷星',m.x+44,m.y+m.height/2+1,m.width-130);
   c.font=`800 13px ${OCEAN.fonts.body}`;const sw=c.measureText(stars).width+20;c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.roundRect(m.x+m.width-sw-12,m.y+m.height/2-11,sw,22,11);c.fill();c.fillStyle='#FFD24D';c.textAlign='center';c.fillText(stars,m.x+m.width-12-sw/2,m.y+m.height/2+1);}
  void muted;pillTools(c,v.tools,[{label:'设置',icon:'gear',color:'#FFD24D'},{label:'皮肤',icon:'spark',color:'#FF8CC6'},{label:'排行榜',icon:'trophy',color:'#FFD24D'}]);
- canvasText(c,`每局结束后可重新选择模式 · V${MINIGAME_VERSION}`,width/2,v.footY,width-40,11,OCEAN.colors.muted,'center');
+ HEALTH_ADVICE.forEach((line,i)=>canvasText(c,line,width/2,v.healthY+7+i*14,width-32,10,'rgba(200,210,235,.62)','center'));
+ if(v.footY!==undefined)canvasText(c,`每局结束后可重新选择模式 · V${MINIGAME_VERSION}`,width/2,v.footY,width-40,11,OCEAN.colors.muted,'center');
  c.restore();
 }
 
