@@ -3,6 +3,7 @@ import {Renderer} from '../Renderer';
 import {viewX} from '../Viewport';
 import {startFromPlayfield} from '../PlayfieldStart';
 import {HapticTracker} from '../Haptics';
+import {RelativeSteer} from '../Steer';
 /** All browser-only Canvas/input/lifecycle APIs stay in this Web adapter. */
 /** `steer`: extra surfaces (the touch strip under the arena) that steer the paddle like the canvas does. */
 export function createWebHost(canvas:HTMLCanvasElement,canStart:()=>boolean=()=>true,steer:readonly HTMLElement[]=[]):GameHost {
@@ -14,12 +15,16 @@ export function createWebHost(canvas:HTMLCanvasElement,canStart:()=>boolean=()=>
   currentRenderer=renderer;
   const surfaces=[canvas,...steer];
   // Each surface gets its own handlers; x is always mapped through the canvas so the strip below steers 1:1.
-  const moveOn=(target:HTMLElement)=>(event:PointerEvent)=>{if(event.pointerType!=='mouse'&&!target.hasPointerCapture(event.pointerId))return;const rect=canvas.getBoundingClientRect();if(rect.width>0)game.physics.setTarget(viewX((event.clientX-rect.left)/rect.width));};
-  const downOn=(target:HTMLElement,move:(event:PointerEvent)=>void)=>(event:PointerEvent)=>{
+  // Relative steering: a touch never teleports the paddle; sliding moves it by the same distance (mouse hover too).
+  const slide=new RelativeSteer(()=>game.physics);
+  const worldX=(event:PointerEvent)=>{const rect=canvas.getBoundingClientRect();return rect.width>0?viewX((event.clientX-rect.left)/rect.width):undefined;};
+  const moveOn=(target:HTMLElement)=>(event:PointerEvent)=>{if(event.pointerType!=='mouse'&&!target.hasPointerCapture(event.pointerId))return;if(event.isPrimary===false)return;const x=worldX(event);if(x!==undefined)slide.move(x);};
+  const downOn=(target:HTMLElement)=>(event:PointerEvent)=>{
    if(event.isPrimary===false||(event.button!==undefined&&event.button!==0)||!canStart())return;
-   game.audio.unlock();target.setPointerCapture(event.pointerId);move(event);
+   game.audio.unlock();target.setPointerCapture(event.pointerId);const x=worldX(event);if(x!==undefined)slide.start(x);
    startFromPlayfield(game);
   };
+  const endOn=(event:PointerEvent)=>{if(event.isPrimary!==false)slide.end();};
   // Mobile Safari only starts audio from touchend/click, so unlock on every gesture anywhere on the page.
   const gesture=()=>game.audio.unlock();const gestures=['touchend','pointerup','click','keydown'] as const;
   for(const type of gestures)document.addEventListener(type,gesture,{capture:true,passive:true});
@@ -28,9 +33,10 @@ export function createWebHost(canvas:HTMLCanvasElement,canStart:()=>boolean=()=>
   let previous=0,active=true,handle=0;
   const visibility=()=>{previous=0;if(document.hidden){game.pause();game.audio.suspend();}};
   const frame=(now:number)=>{if(!active)return;const dt=previous?(now-previous)/1000:0;previous=now;game.update(dt);const buzz=haptics.next(game.physics.effects,game.state!=='running',now);if(buzz&&!game.audio.muted)vibrate(buzz==='heavy'?40:25);renderer.draw(game.physics,game.state==='ready',now);if(active)handle=window.requestAnimationFrame(frame);};
-  const handlers=surfaces.map(surface=>{const move=moveOn(surface);return {surface,move,down:downOn(surface,move)};});
-  for(const {surface,move,down} of handlers){surface.addEventListener('pointerdown',down);surface.addEventListener('pointermove',move);}document.addEventListener('visibilitychange',visibility);handle=window.requestAnimationFrame(frame);
-  return ()=>{active=false;window.cancelAnimationFrame(handle);renderer.dispose();if(currentRenderer===renderer)currentRenderer=undefined;for(const {surface,move,down} of handlers){surface.removeEventListener('pointerdown',down);surface.removeEventListener('pointermove',move);}document.removeEventListener('visibilitychange',visibility);for(const type of gestures)document.removeEventListener(type,gesture,{capture:true});};
+  const handlers=surfaces.map(surface=>({surface,move:moveOn(surface),down:downOn(surface)}));
+  const ends=['pointerup','pointercancel','pointerleave'] as const;
+  for(const {surface,move,down} of handlers){surface.addEventListener('pointerdown',down);surface.addEventListener('pointermove',move);for(const type of ends)surface.addEventListener(type,endOn);}document.addEventListener('visibilitychange',visibility);handle=window.requestAnimationFrame(frame);
+  return ()=>{active=false;window.cancelAnimationFrame(handle);renderer.dispose();if(currentRenderer===renderer)currentRenderer=undefined;for(const {surface,move,down} of handlers){surface.removeEventListener('pointerdown',down);surface.removeEventListener('pointermove',move);for(const type of ends)surface.removeEventListener(type,endOn);}document.removeEventListener('visibilitychange',visibility);for(const type of gestures)document.removeEventListener(type,gesture,{capture:true});};
  }};
 }
 /** Web Audio with the prefixed fallback still needed by older iOS Safari. */
