@@ -19,13 +19,13 @@ it('全球榜：全球榜/好友榜切换按钮单独占一行，标题图整体
  expect(tabs.reference.header.y-plain.reference.header.y).toBeCloseTo(56/tabs.scale,6);
  expect(tabs.reference.header.y*tabs.scale).toBeGreaterThanOrEqual(56+tabs.headerPixels-.001);
 });
-it('碎片：获得时弹出宝石横幅（不再是系统提示），皮肤页顶部显示碎片钱包，主界面皮肤键带数量角标',()=>{
+it('碎片：获得时弹出宝石横幅（不再是系统提示），收藏馆底部显示碎片钱包，主界面收藏馆键带数量角标',()=>{
  const f=wxFixture();const toasts:string[]=[];f.wx.showToast=o=>{toasts.push(o.title);};
  const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});
  try{app.frame(16);(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');app.frame(32);app.game.start();f.texts.length=0;app.frame(48);
-  expect(toasts.some(t=>t.includes('碎片'))).toBe(false);expect(f.texts).toContain('+1 碎片');expect(f.texts).toContain('今日第一局');
-  (app as unknown as {skins():void}).skins();expect(app.panel.wallet).toEqual({shards:app.shards.balance,stars:app.progress.total,price:10});
-  f.texts.length=0;app.frame(64);expect(f.texts).toContain('我的碎片');expect(f.texts.some(t=>t.startsWith('再攒 ')&&t.endsWith(' 片换皮肤'))).toBe(true);
+  expect(toasts.some(t=>t.includes('碎片'))).toBe(false);expect(f.texts).toContain('+2 碎片');expect(f.texts).toContain('今日第一局');
+  (app as unknown as {skins():void}).skins();expect(app.panel.collection!.view).toMatchObject({shards:app.shards.balance,stars:app.progress.total});
+  f.texts.length=0;app.frame(64);expect(f.texts).toContain('皮肤收藏馆');expect(f.texts).toContain(String(app.shards.balance));expect(f.texts.some(t=>t.startsWith('碎片 · ★'))).toBe(true);
   app.panel.close();(app as unknown as {modePicker():void}).modePicker();f.texts.length=0;app.frame(80);expect(app.panel.shards).toBe(app.shards.balance);expect(f.texts).toContain(String(app.shards.balance));
  }finally{app.dispose();}
 });

@@ -11,7 +11,7 @@ import {drawHud} from './GameChrome';
 import {HapticTracker} from '../../src/Haptics';
 import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
-const STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRIAL_DAY_KEY='qiulegeqiu:wechat-trial-day:v1',TRIALS_KEY='qiulegeqiu:wechat-trail-trials:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
+const STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
 const SETTING={music:'qiulegeqiu:wechat-music:v1',sfx:'qiulegeqiu:wechat-sfx:v1',vibrate:'qiulegeqiu:wechat-vibrate:v1',trail:'qiulegeqiu:wechat-trail:v1',trails:'qiulegeqiu:wechat-trails:v1',paddle:'qiulegeqiu:wechat-paddle:v1',paddles:'qiulegeqiu:wechat-paddles:v1',runs:'qiulegeqiu:wechat-runs:v1',guide:'qiulegeqiu:wechat-mp-guide:v1'};
 const REVIVE_TITLE='生命耗尽';
 import {OCEAN,brickColor} from '../../shared/VisualTheme';
@@ -38,11 +38,16 @@ import {Panel,type Action} from './Panel';
 import {WechatAds} from './Ads';
 import {AD_UNITS} from './AdConfig';
 import {MAX_REVIVES,MAX_SKIPS} from '../../shared/Challenge';
-import {TRAIL_SKINS,PADDLE_SKINS,isTrailSkin,isPaddleSkin,migratePaddle} from '../../shared/Skins';
+import {isTrailSkin} from '../../shared/Skins';
 import type {TrailSkin,PaddleSkin} from '../../src/Renderer';
 import {privacy,agreement} from './Policies';
-import {CampaignProgress,MAX_STARS,LEGACY_PADDLE_STAR_UNLOCKS,LEGACY_TRAIL_STAR_UNLOCKS,SKIN_TRIAL_MS,SKIN_TRIALS_PER_DAY,trialHoursLeft} from '../../src/campaign/Progress';
-import {ShardWallet,SKIN_SHARD_PRICE,SKIN_STAR_GATES,SHARD_RULES,dayKey} from '../../src/campaign/Shards';
+import {CampaignProgress,MAX_STARS,LEGACY_PADDLE_STAR_UNLOCKS,LEGACY_TRAIL_STAR_UNLOCKS} from '../../src/campaign/Progress';
+import {ShardWallet,SHARD_RULES,dayKey} from '../../src/campaign/Shards';
+import {SKIN_CATALOG,findSkin,skinKey,skinsOf,type SkinKind} from '../../src/campaign/SkinCatalog';
+import {Wardrobe} from './Wardrobe';
+import {Analytics} from './Analytics';
+import {RewardGate} from './RewardGate';
+import type {CollectionView} from './Collection';
 import {LEVELS} from '../../src/Levels';
 import type {Wx,Canvas,Config,TouchEvent} from './Platform';
 interface Region {code:string;prefix:string;name:string;hasChildren:boolean;path:string}
@@ -51,7 +56,7 @@ function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/
 /** Candy key in custom colours (top, bottom, drop edge): the dark gear key and the pink skins key. */
 function flatCandy(c:CanvasRenderingContext2D,r:Rect,[top,bottom,edge]:[string,string,string]){c.fillStyle=edge;c.beginPath();c.roundRect(r.x,r.y+3,r.width,r.height,12);c.fill();const g=c.createLinearGradient(0,r.y,0,r.y+r.height);g?.addColorStop(0,top);g?.addColorStop(1,bottom);c.fillStyle=g||bottom;c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,12);c.fill();c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1;c.stroke();}
 export class MiniGameApp {
- readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
+ readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
  readonly platform:WechatPlatform;readonly profile:Profile;private cloud:CloudSync;private scoreShareImage?:string;private sharing=false;
  private rankingArt?:CanvasImageSource;
  private backgroundFill?:CanvasGradient|string;
@@ -71,7 +76,10 @@ export class MiniGameApp {
   // Level map stars (this phone only; never part of scoring).
   this.progress=new CampaignProgress({read:()=>{const v=this.platform.read(STARS_KEY);return typeof v==='string'?v:null;},write:v=>this.platform.write(STARS_KEY,v)});
   this.game.onLevelCleared=(level,stars)=>{this.progress.record(level,stars);if(stars===3){const got=this.shards.earnThreeStars(level);this.addRunShards(got);if(got)this.shardGain(got,`第${level}关首次三星`);}this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;};this.game.onLevelEntered=level=>this.progress.reach(level);
-  this.shards=new ShardWallet({read:()=>this.platform.read(SHARDS_KEY),write:v=>this.platform.write(SHARDS_KEY,v)});this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;
+  this.shards=new ShardWallet({read:()=>this.platform.read(SHARDS_KEY),write:v=>this.platform.write(SHARDS_KEY,v)});
+  // 2.22: skins owned / worn / on trial (same storage keys as every earlier version) and anonymous shop stats.
+  this.wardrobe=new Wardrobe({read:key=>this.platform.read(key),write:(key,value)=>this.platform.write(key,value)},this.shards,()=>this.progress.total,(kind,id)=>{if(!this.renderer)return;if(kind==='trail')this.renderer.trail=id as TrailSkin;else this.renderer.paddleSkin=id as PaddleSkin;});
+  this.analytics=new Analytics(wx);this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;
   // V2.15 unlocked trails by stars alone: keep those for good, once (new unlocks follow the 12-star + video rule).
   if(this.platform.read(TRAIL_GRANDFATHER_KEY)!==true){const own=this.platform.read(SETTING.trails),list:string[]=Array.isArray(own)?own.filter((v):v is string=>typeof v==='string'&&isTrailSkin(v)):[];for(const [id,need] of Object.entries(LEGACY_TRAIL_STAR_UNLOCKS))if(this.progress.total>=need&&!list.includes(id))list.push(id);this.platform.write(SETTING.trails,list);this.platform.write(TRAIL_GRANDFATHER_KEY,true);}
   // 2.17: paddles that 2.15/2.16 unlocked by lifetime stars become owned for good (new skins are bought with shards).
@@ -227,21 +235,26 @@ export class MiniGameApp {
    {label:'放弃，查看结算',run:()=>{this.panel.close();g.endRun();}},
   ],{score:g.score.total,left:g.revivesLeft,max:MAX_REVIVES,endless});}
  /** Every rewarded video goes through here: the reward is only granted when the video was watched to the end. */
- private async watchReward(kind:'revive'|'boost'|'skip'|'shards'|'shards-here'|'double'|'supply'|'rescue'|`trial:${'trail'|'paddle'}:${string}`){
-  if(this.busy)return;this.busy=true;const g=this.game,generation=g.journal.generation;
+ private async watchReward(kind:'revive'|'boost'|'skip'|'shards'|'shards-here'|'shards-shop'|'double'|'supply'|'rescue'|`trial:${'trail'|'paddle'}:${string}`){
+  // One video at a time (busy + RewardGate), one reward per fully watched video, nothing ever deducted.
+  if(this.busy||this.rewardGate.busy)return;this.busy=true;const g=this.game,generation=g.journal.generation;
   // The rescue is bought mid-run: hold the game still while the video plays, resume afterwards either way.
   const hold=kind==='rescue'&&g.state==='running';if(hold)g.pause();
-  try{const result=await this.ads.showRewarded();this.previous=0;
-   if(result!=='rewarded'){this.toast(result==='closed'?'完整看完视频才能领取奖励':'暂时没有可播放的视频，请稍后再试');return;}
-   if(kind==='shards'||kind==='shards-here'){const got=this.shards.earnVideo(dayKey());if(got)this.shardGain(got,'看视频奖励');else this.toast('今日视频碎片已领完');if(kind==='shards')this.skins();else this.refreshEndCard();return;}
-   if(kind==='double'){const n=this.doubleOffer;if(n){this.runShards.doubled=true;this.shards.earnBonus(n);this.shardGain(n,'本局碎片翻倍');}this.refreshEndCard();return;}
-   if(kind.startsWith('trial:')){const [,k,id]=kind.split(':') as [string,'trail'|'paddle',string];if(this.trialsLeft<=0){this.toast('今天的试用已用完，明天再来或攒碎片兑换吧');this.skins();return;}this.platform.write(TRIAL_DAY_KEY,dayKey());this.platform.write(TRIALS_KEY,{...this.trials(),[`${k}:${id}`]:Date.now()+SKIN_TRIAL_MS});if(k==='trail')this.useTrail(id as Exclude<TrailSkin,'none'>);else this.usePaddle(id as Exclude<PaddleSkin,'default'>);this.toast('可免费试用 2 小时（明天可再试用 1 次）');this.skins();return;}
+  const source=kind.startsWith('trial:')?'trial':kind;this.analytics.track('ad_click',{source});
+  try{let watched=false;const result=await this.rewardGate.run(()=>this.ads.showRewarded(),()=>{watched=true;});this.previous=0;
+   if(result==='busy')return;
+   if(!watched){this.toast(result==='closed'?'完整看完视频才能领取奖励':'暂时没有可播放的视频，请稍后再试');return;}
+   this.analytics.track('ad_complete',{source});
+   const granted=(reward:string,amount=1)=>this.analytics.track('reward_grant',{source,reward,amount});
+   if(kind==='shards'||kind==='shards-here'||kind==='shards-shop'){const got=this.shards.earnVideo(dayKey());if(got){this.shardGain(got,'看视频奖励');granted('shards',got);}else this.toast('今日视频碎片已领完');if(kind==='shards-here')this.refreshEndCard();else this.refreshCollection();return;}
+   if(kind==='double'){const n=this.doubleOffer;if(n){this.runShards.doubled=true;this.shards.earnBonus(n);this.shardGain(n,'本局碎片翻倍');granted('shards',n);}this.refreshEndCard();return;}
+   if(kind.startsWith('trial:')){const [,k,id]=kind.split(':') as [string,SkinKind,string];if(this.wardrobe.startTrial(k,id)){granted('trial');this.toast('可免费试用 2 小时（明天可再试用 1 次）');}else this.toast('今天的试用已用完，明天再来或攒碎片兑换吧');this.refreshCollection();return;}
    if(g.journal.generation!==generation)return;
-   if(kind==='revive'){if(g.revive()){this.panel.close();this.toast('复活成功，继续加油！');}}
-   else if(kind==='skip'){if(g.skipLevel()){this.panel.close();this.toast(`已跳过，进入第${g.levels.current.number}关`);}}
-   else if(kind==='supply'){if(g.armSupply())this.toast('开局补给已就绪：+3 球 · 30 秒护盾');}
-   else if(kind==='rescue'){if(g.rescue())this.toast('已清掉底部 5 行！');}
-   else if(g.armBoost())this.toast('下一球出发时多 3 个分身');
+   if(kind==='revive'){if(g.revive()){granted('revive');this.panel.close();this.toast('复活成功，继续加油！');}}
+   else if(kind==='skip'){if(g.skipLevel()){granted('skip');this.panel.close();this.toast(`已跳过，进入第${g.levels.current.number}关`);}}
+   else if(kind==='supply'){if(g.armSupply()){granted('supply');this.toast('开局补给已就绪：+3 球 · 30 秒护盾');}}
+   else if(kind==='rescue'){if(g.rescue()){granted('rescue');this.toast('已清掉底部 5 行！');}}
+   else if(g.armBoost()){granted('boost');this.toast('下一球出发时多 3 个分身');}
   }finally{this.busy=false;if(hold&&g.journal.generation===generation&&g.state==='paused')g.start();}
  }
  /** Start supply can be offered: an ad is ready and the run will either stay offline or the server verifies it. */
@@ -287,37 +300,36 @@ export class MiniGameApp {
  private privacyPage(){this.panel.show('隐私与账号',['成绩与昵称仅用于排行榜；可随时申请更正、注销或删除。'],[
   {label:'隐私保护说明',run:()=>this.wx.showModal({title:'隐私保护说明',content:privacy,showCancel:false}),half:true},{label:'用户协议',run:()=>this.wx.showModal({title:'用户协议',content:agreement,showCancel:false}),half:true},
   {label:'账号及隐私申诉',run:()=>void this.appeal()},{label:'返回设置',run:()=>this.settings()}]);}
- /** Skins page: ball trails and paddle skins. Each unlocked once by a rewarded video, then freely switched. */
- /** Skins page: owned skins switch freely; locked ones open at a star total and are bought with 10 shards. */
- private skins(){const actions:Action[]=[];if(this.game.state==='running'){this.game.pause();this.overlayResume=true;}
-  const ads=this.ads.rewardedAvailable,left=this.shards.videosLeft();
-  if(ads)actions.push(left>0?{label:`▶ 看视频得 ${SHARD_RULES.video} 碎片（今日还可 ${left} 次）`,primary:true,run:()=>void this.watchReward('shards')}:{label:'今日视频碎片已领完，明天再来',run:()=>this.toast(`每天最多看 ${SHARD_RULES.videosPerDay} 次视频领碎片`)});
-  const unlocked=this.unlockedTrails(),current=this.selectedTrail();
-  for(const skin of TRAIL_SKINS){const trial=this.ownedTrails().includes(skin.id)?0:trialHoursLeft(this.trialAt('trail',skin.id),Date.now());if(unlocked.includes(skin.id))actions.push({label:`${skin.name}拖尾：${current===skin.id?'使用中':'使用'}${trial?` · 剩${trial}小时`:''}`,half:true,run:()=>{this.useTrail(skin.id);this.skins();}});
-   else actions.push(this.skinLock('trail',skin.id,`${skin.name}拖尾`));}
-  if(unlocked.length&&current!=='none')actions.push({label:'不使用拖尾',half:true,run:()=>{this.useTrail('none');this.skins();}});
-  const paddles=this.unlockedPaddles(),paddle=this.selectedPaddle();
-  for(const skin of PADDLE_SKINS){const trial=this.ownedPaddles().includes(skin.id)?0:trialHoursLeft(this.trialAt('paddle',skin.id),Date.now());if(paddles.includes(skin.id))actions.push({label:`${skin.name}：${paddle===skin.id?'使用中':'使用'}${trial?` · 剩${trial}小时`:''}`,half:true,run:()=>{this.usePaddle(skin.id);this.skins();}});
-   else actions.push(this.skinLock('paddle',skin.id,skin.name));}
-  if(paddles.length&&paddle!=='default')actions.push({label:'默认挡板',half:true,run:()=>{this.usePaddle('default');this.skins();}});
-  actions.push({label:'完成',primary:true,run:()=>{this.panel.close();if(this.overlayResume&&this.game.state==='paused')this.game.start();this.overlayResume=false;this.previous=0;}});
-  this.panel.showSkins('皮肤',[`每款 ${SKIN_SHARD_PRICE} 片永久兑换 · 首次三星+${SHARD_RULES.firstThreeStars} · 无尽每${SHARD_RULES.endlessStageStep}阶段+${SHARD_RULES.endlessShards} · 每日首局+${SHARD_RULES.dailyFirstGame}${ads?` · 视频+${SHARD_RULES.video}`:''}`],actions,{shards:this.shards.balance,stars:this.progress.total,price:SKIN_SHARD_PRICE});
+ /** 2.22 皮肤收藏馆: opened from the mode picker, the top-bar ★ key and every older skins entry point. */
+ private skins(){this.collection();}
+ private collectionTab:SkinKind='paddle';private collectionDetail?:string;
+ private collectionView():CollectionView{const tab=this.collectionTab;
+  return {tab,cards:skinsOf(tab).map(s=>this.wardrobe.status(s)),shards:this.shards.balance,stars:this.progress.total,collected:this.wardrobe.collected,total:SKIN_CATALOG.length,
+   ads:this.ads.rewardedAvailable,videoReward:SHARD_RULES.video,videosLeft:this.shards.videosLeft(dayKey()),trialsLeft:this.wardrobe.trialsLeft(),
+   equippedTrail:this.wardrobe.selectedTrail(),equippedPaddle:this.wardrobe.selectedPaddle(),detail:this.collectionDetail};}
+ private collection(){if(this.game.state==='running'){this.game.pause();this.overlayResume=true;}const opening=!this.panel.collection;if(opening)this.collectionDetail=undefined;
+  this.panel.showCollection(this.collectionView(),id=>this.onCollection(id));if(opening)this.analytics.track('shop_open',{tab:this.collectionTab});}
+ private refreshCollection(){if(this.panel.collection)this.panel.showCollection(this.collectionView(),id=>this.onCollection(id));}
+ private onCollection(id:string){
+  if(id==='close'){this.collectionDetail=undefined;this.panel.close();if(this.overlayResume&&this.game.state==='paused')this.game.start();this.overlayResume=false;this.previous=0;return;}
+  if(id.startsWith('tab:')){this.collectionTab=id.slice(4) as SkinKind;this.collectionDetail=undefined;this.refreshCollection();return;}
+  if(id==='video'||id==='detail:video'){void this.watchReward('shards-shop');return;}
+  if(id.startsWith('card:')){const [,kind,skin]=id.split(':') as [string,SkinKind,string];
+   if(skin==='default'||skin==='none'){this.wardrobe.equip(kind,skin);this.refreshCollection();return;}
+   const entry=findSkin(kind,skin);if(!entry)return;this.collectionDetail=skinKey(kind,skin);this.analytics.track('skin_preview',{skin:this.collectionDetail,rarity:entry.rarity});this.refreshCollection();return;}
+  const [kind,skin]=(this.collectionDetail??'').split(':') as [SkinKind,string],entry=findSkin(kind,skin);
+  if(id==='detail:back'||!entry){this.collectionDetail=undefined;this.refreshCollection();return;}
+  const status=this.wardrobe.status(entry);
+  if(id==='detail:equip'){if(this.wardrobe.equip(kind,skin))this.toast(`已装备${entry.name}`);}
+  else if(id==='detail:unequip')this.wardrobe.equip(kind,kind==='trail'?'none':'default');
+  else if(id==='detail:redeem'){const r=this.wardrobe.redeem(kind,skin);if(r==='ok'){this.analytics.track('redeem_success',{skin:skinKey(kind,skin),rarity:entry.rarity,price:status.price});this.toast(`${entry.name}已永久拥有并装备`);}else this.toast(r==='short'?'碎片不足':r==='locked'?'星星不够，暂未开放':'已经拥有');}
+  else if(id==='detail:trial'){void this.watchReward(`trial:${kind}:${skin}`);return;}
+  else if(id==='detail:locked')this.toast(`再拿 ${status.starsNeeded} 颗星就能兑换${entry.name}`);
+  else if(id==='detail:short')this.toast(`还差 ${status.missing} 片：三星通关、无尽阶段、每日首局都能得碎片`);
+  this.refreshCollection();
  }
- /** A locked skin: opens at its star total, then 10 shards buy it for good; short of shards, a video lends it for 24 hours. */
- private skinLock(kind:'trail'|'paddle',id:string,name:string):Action{
-  const gate=SKIN_STAR_GATES[`${kind}:${id}`]??0;
-  if(this.progress.total<gate)return {label:`★${gate} 开放${name}`,half:true,tone:'outline',run:()=>this.toast(`再拿 ${gate-this.progress.total} 颗星，就能兑换${name}`)};
-  if(this.shards.balance>=SKIN_SHARD_PRICE)return {label:`兑换${name}（${SKIN_SHARD_PRICE}碎片）`,half:true,tone:'outline',run:()=>{if(!this.shards.spend(SKIN_SHARD_PRICE))return;this.own(kind,id);this.toast(`${name}已永久解锁`);this.skins();}};
-  if(this.ads.rewardedAvailable&&this.trialsLeft>0)return {label:`▶ 试用${name}2小时（今日1次）`,half:true,tone:'outline',run:()=>void this.watchReward(`trial:${kind}:${id}`)};
-  return {label:`${name}：差${SKIN_SHARD_PRICE-this.shards.balance}碎片`,half:true,tone:'outline',run:()=>this.toast(`再攒 ${SKIN_SHARD_PRICE-this.shards.balance} 片碎片就能兑换${name}`)};
- }
- /** Video trials left: 3 in total for all skins together. */
- /** One video trial per local day, across all skins (2.20; it used to be 3 for good). */
- get trialsLeft(){return this.platform.read(TRIAL_DAY_KEY)===dayKey()?0:SKIN_TRIALS_PER_DAY;}
- /** Keep a skin for good and wear it. */
- private own(kind:'trail'|'paddle',id:string){if(kind==='trail'){this.platform.write(SETTING.trails,[...new Set([...this.ownedTrails(),id])]);this.useTrail(id as Exclude<TrailSkin,'none'>);}else{this.platform.write(SETTING.paddles,[...new Set([...this.ownedPaddles(),id])]);this.usePaddle(id as Exclude<PaddleSkin,'default'>);}}
- /** 24-hour video trials: key `trail:id` / `paddle:id` → expiry (2.15 stored bare trail ids). */
- private trialAt(kind:'trail'|'paddle',id:string){const t=this.trials();return t[`${kind}:${id}`]??(kind==='trail'?t[id]:undefined);}
+ /** One video trial per local day, across all skins. */
+ get trialsLeft(){return this.wardrobe.trialsLeft();}
  /** Shards from play: the first run of each day, and every 10 stages of an endless run (paid once per run). */
  private endlessPaid={generation:-1,milestones:0};
  private earnPlayShards(){const g=this.game;if(g.state!=='running')return;
@@ -325,23 +337,11 @@ export class MiniGameApp {
   if(g.mode!=='endless')return;if(this.endlessPaid.generation!==g.journal.generation)this.endlessPaid={generation:g.journal.generation,milestones:0};
   const reached=ShardWallet.endlessMilestones(g.reachedLevel);if(reached>this.endlessPaid.milestones){const got=this.shards.earnEndless(reached-this.endlessPaid.milestones);this.endlessPaid.milestones=reached;this.addRunShards(got);if(got)this.shardGain(got,`无尽第 ${g.reachedLevel} 阶段`);}
  }
- private ownedPaddles():Exclude<PaddleSkin,'default'>[]{const list=this.platform.read(SETTING.paddles);return Array.isArray(list)?[...new Set(list.map(migratePaddle))].filter((v):v is Exclude<PaddleSkin,'default'>=>isPaddleSkin(v)&&v!=='default'):[];}
- private unlockedPaddles():Exclude<PaddleSkin,'default'>[]{const ids=this.ownedPaddles(),now=Date.now();for(const p of PADDLE_SKINS)if(!ids.includes(p.id)&&trialHoursLeft(this.trialAt('paddle',p.id),now))ids.push(p.id);return ids;}
- /** Trails unlocked for good (rewarded video, the legacy comet switch, or kept from V2.15). */
- private ownedTrails():Exclude<TrailSkin,'none'>[]{const list=this.platform.read(SETTING.trails),legacy=this.platform.read(SETTING.trail);
-  const ids=Array.isArray(list)?list.filter((v):v is Exclude<TrailSkin,'none'>=>isTrailSkin(v)&&v!=='none'):[];if((legacy==='on'||legacy==='off')&&!ids.includes('comet'))ids.push('comet');return ids;}
- /** 24-hour trials bought with stars: trail id → expiry (ms). */
- private trials():Record<string,number>{const v=this.platform.read(TRIALS_KEY);return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,number>:{};}
- /** A trial ran out while in use: back to no trail. Checked every few seconds from the frame loop. */
+ /** A trial ran out while in use: back to the default look. Checked every few seconds from the frame loop. */
  private trialCheckAt=0;
- private checkTrialExpiry(now:number){if(now<this.trialCheckAt)return;this.trialCheckAt=now+5000;const t=this.renderer.trail;if(t!=='none'&&!this.unlockedTrails().includes(t)){this.useTrail('none');this.toast('拖尾试用已到期');}
-  const p=this.renderer.paddleSkin;if(p!=='default'&&!this.unlockedPaddles().includes(p)){this.usePaddle('default');this.toast('挡板试用已到期');}}
- private selectedPaddle():PaddleSkin{const v=migratePaddle(this.platform.read(SETTING.paddle));return isPaddleSkin(v)&&(v==='default'||this.unlockedPaddles().includes(v))?v:'default';}
- private usePaddle(id:PaddleSkin){this.platform.write(SETTING.paddle,id);this.renderer.paddleSkin=id;}
- /** Unlocked trail skins (the 2.7 comet setting counts as an unlocked comet). */
- private unlockedTrails():Exclude<TrailSkin,'none'>[]{const ids=this.ownedTrails(),now=Date.now(),trials=this.trials();for(const t of TRAIL_SKINS)if(!ids.includes(t.id)&&trialHoursLeft(trials[`trail:${t.id}`]??trials[t.id],now))ids.push(t.id);return ids;}
- private selectedTrail():TrailSkin{const v=this.platform.read(SETTING.trail);if(v==='on')return 'comet';return isTrailSkin(v)&&(v==='none'||this.unlockedTrails().includes(v))?v:'none';}
- private useTrail(id:TrailSkin){this.platform.write(SETTING.trail,id);this.renderer.trail=id;}
+ private checkTrialExpiry(now:number){if(now<this.trialCheckAt)return;this.trialCheckAt=now+5000;for(const kind of this.wardrobe.expire({trail:this.renderer.trail,paddle:this.renderer.paddleSkin}))this.toast(kind==='trail'?'拖尾试用已到期':'挡板试用已到期');}
+ private selectedPaddle(){return this.wardrobe.selectedPaddle();}
+ private selectedTrail(){return this.wardrobe.selectedTrail();}
  /** Interstitials only at a natural pause (opening the menu), never in the first 3 runs and at most every 3 minutes. */
  private maybeInterstitial(){const runs=Number(this.platform.read(SETTING.runs))||0,now=Date.now();if(runs<3||now-this.lastInterstitial<180000)return;this.lastInterstitial=now;this.ads.showInterstitial();}
  /** One-time card after the second finished run: how to find the game again from 我的小程序. */
@@ -439,10 +439,10 @@ export class MiniGameApp {
  }
  /** The mode picker panel; it has no close button, so a mode must be chosen to play. */
  /** Full-screen pages (mode picker and result page) cover the game, HUD and top bar. */
- private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView;}
+ private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection;}
  private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：12 关逐关突破 · 死了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
   {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
-  {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'皮肤',run:()=>this.skins()},{label:'排行榜',run:()=>void this.board()}]);}
+  {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>void this.board()}]);}
  /** Level map: any open level can be replayed (campaign is unranked since 2.16; progress and stars are saved). */
  private levelMap(){const p=this.progress;this.panel.mapStars=`${p.total}/${MAX_STARS}`;
   this.panel.showMap([{label:'关闭',run:()=>this.modePicker()},...LEVELS.map(l=>({label:`第${l.number}关`,run:()=>{if(!p.unlocked(l.number))return;this.picking=false;this.online=false;this.lastEnd=-1;this.panel.close();this.game.startPractice(l.number);this.renderer.resize();}}))],

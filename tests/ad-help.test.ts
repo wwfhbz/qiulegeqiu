@@ -65,6 +65,6 @@ it('微信结算页：本局获得碎片时"看视频 本局碎片×2"，看完�
   expect(a.panel.resultView?.reward).toBe(`看视频 本局碎片×2（再得 ${earned} 片）`);
   double.run();await vi.waitFor(()=>expect(p.busy).toBe(false));expect(a.shards.balance).toBe(earned*2);
   expect(a.panel.actions.some(x=>x.label.startsWith('▶ 看视频 本局碎片×2'))).toBe(false);
-  const daily=a.panel.actions.find(x=>x.label.startsWith('▶ 看视频领 3 碎片'))!;daily.run();await vi.waitFor(()=>expect(p.busy).toBe(false));expect(a.shards.balance).toBe(earned*2+3);
+  const daily=a.panel.actions.find(x=>x.label.startsWith('▶ 看视频领 5 碎片'))!;daily.run();await vi.waitFor(()=>expect(p.busy).toBe(false));expect(a.shards.balance).toBe(earned*2+5);
  }finally{a.dispose();}
 });
