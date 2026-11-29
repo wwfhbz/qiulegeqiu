@@ -1,3 +1,4 @@
+import {RelativeSteer} from '../../src/Steer';
 import {ENDLESS_BEST_KEY} from '../../src/endless/EndlessBest';
 import {CloudSync} from './social/CloudSync';
 import {FriendBoard} from './social/FriendBoard';
@@ -91,7 +92,7 @@ export class MiniGameApp {
   // Learn once whether the server verifies the endless start supply, so it can be offered before the first launch.
   // Only for players who already chose online play: nothing touches the network before that consent.
   if(this.api.authenticated&&!this.offlinePreference)void this.sync.probe();
-  wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;});
+  wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
   wx.onHide(()=>this.hide());wx.onShow(()=>{this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();});wx.onWindowResize?.(()=>this.resize());
   wx.showShareMenu({menus:['shareAppMessage']});wx.onShareAppMessage(()=>this.shareData());this.makeShareImage();
  }
@@ -99,7 +100,7 @@ export class MiniGameApp {
   this.canvas.width=Math.round(w.windowWidth*this.dpr);this.canvas.height=Math.round(w.windowHeight*this.dpr);this.backgroundFill=undefined;this.renderer.resize();}
  run(){this.platform.start(now=>this.frame(now));}
  dispose(){this.profile.clearButton();this.panel.close();this.platform.dispose();this.renderer.dispose();this.game.dispose();}
- hide(){this.profile.clearButton();this.panel.friend?.hide();this.platform.suspend();this.game.audio.suspend();this.active=false;this.previous=0;this.touch=undefined;this.game.pause();if(this.online)void this.sync.flush().catch(()=>{});}
+ hide(){this.profile.clearButton();this.panel.friend?.hide();this.platform.suspend();this.game.audio.suspend();this.active=false;this.previous=0;this.touch=undefined;this.steer.end();this.game.pause();if(this.online)void this.sync.flush().catch(()=>{});}
  frame(now:number){if(!this.active)return;if(this.panel.title!=='我的资料')this.profile.clearButton();const dt=this.previous?Math.min(.1,Math.max(0,(now-this.previous)/1000)):0;this.previous=now;
   // Before the first choice the picker stays up; if another panel closes over it, show it again.
   if(this.picking&&!this.panel.open)this.modePicker();
@@ -182,15 +183,16 @@ export class MiniGameApp {
  private down(e:TouchEvent){
   if(this.touch)return;const t=e.changedTouches[0],point=t&&touchPoint(t);if(!point)return;this.game.audio.unlock();const {x,y}=point;
   this.touch={id:t.identifier,x,y,mode:!this.panel.ranking&&!this.panel.friend&&!this.titleOpen?this.view.modeTabs.find(tab=>inside(tab,x,y))?.mode:undefined,moved:false,lastY:y,drag:!this.guide&&!this.panel.open&&(inside(this.view.arena,x,y)||inside(this.view.pad,x,y))&&!this.actions.some(a=>inside(a.rect,x,y))};
-  if(this.touch.drag){this.target(x);if(!this.busy&&!this.boardLoading)startFromPlayfield(this.game,()=>void this.activate());}
+  // Relative steering: touching never moves the paddle; sliding moves it by the same distance.
+  if(this.touch.drag){this.steer.start(this.worldX(x));if(!this.busy&&!this.boardLoading)startFromPlayfield(this.game,()=>void this.activate());}
  }
  private move(e:TouchEvent){
   const active=this.touch;if(!active)return;const t=e.touches.find(t=>t.identifier===active.id),point=t&&touchPoint(t);if(!point)return;
   if(Math.hypot(point.x-active.x,point.y-active.y)>(this.panel.title==='选择游戏模式'?18:8))active.moved=true;
-  if(this.panel.open)this.panel.scroll(point.y-active.lastY,active.x,active.y);else if(active.drag)this.target(point.x);active.lastY=point.y;
+  if(this.panel.open)this.panel.scroll(point.y-active.lastY,active.x,active.y);else if(active.drag)this.steer.move(this.worldX(point.x));active.lastY=point.y;
  }
  private up(e:TouchEvent){
-  const active=this.touch;if(!active)return;const t=e.changedTouches.find(t=>t.identifier===active.id);if(!t)return;this.touch=undefined;
+  const active=this.touch;if(!active)return;const t=e.changedTouches.find(t=>t.identifier===active.id);if(!t)return;this.touch=undefined;this.steer.end();
   const point=touchPoint(t);if(!point||active.moved||active.drag)return;
   if(this.guide){this.guide=false;return;}
   if(active.mode){const tab=this.view.modeTabs.find(tab=>tab.mode===active.mode);if(tab&&inside(tab,point.x,point.y))void this.requestMode(active.mode);return;}
@@ -359,7 +361,9 @@ export class MiniGameApp {
  private hapticTracker=new HapticTracker();
  /** Short vibration on decisive moments only (shared policy with Web); silent when muted. */
  private haptics(){const type=this.hapticTracker.next(this.game.physics.effects,this.game.state!=='running',Date.now());if(type&&this.vibrationOn&&!this.game.audio.muted){try{this.wx.vibrateShort?.({type,fail:()=>{}});}catch{/* Optional device capability. */}}}
- private target(x:number){this.game.physics.setTarget(viewX((x-this.view.arena.x)/this.view.arena.width));}
+ /** Screen x → world x (the strip under the arena maps through the arena's width, so it steers 1:1). */
+ private worldX(x:number){return viewX((x-this.view.arena.x)/this.view.arena.width);}
+ private readonly steer=new RelativeSteer(()=>this.game.physics);
  private async activate(){if(this.busy)return;this.busy=true;const generation=this.game.journal.generation,state=this.game.state;
   try{if(this.game.state==='ready'&&this.game.readyReason==='initial'){
     this.online=false;

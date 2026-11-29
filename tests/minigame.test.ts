@@ -25,7 +25,9 @@ it('水平触屏控制、多指隔离、取消手势，挡板平滑而不瞬移'
  f.events.down(f.touch(1,190,y));f.events.move(f.touch(1,350,y));const target=app.game.physics.targetX;
  f.events.down(f.touch(2,10,y));f.events.move(f.touch(2,10,y));expect(app.game.physics.targetX).toBe(target);
  app.frame(116);expect(app.game.physics.paddleX).toBeGreaterThan(old);expect(app.game.physics.paddleX-old).toBeLessThanOrEqual(C.paddle.speed*.016+.001);
- f.events.cancel();f.events.down(f.touch(2,50,y));expect(app.game.physics.targetX).toBeLessThan(target);
+ // 2.21.2 relative steering: a new touch never teleports the paddle; only sliding moves it, by the same distance.
+ f.events.cancel();f.events.down(f.touch(2,50,y));expect(app.game.physics.targetX).toBe(target);
+ f.events.move(f.touch(2,20,y));expect(app.game.physics.targetX).toBeLessThan(target);
 });
 it('后台自动暂停，前台不自动发射、不累计后台时间，手动继续走同一逻辑',()=>{
  const f=fixture(),app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});app.game.start();app.frame(100);app.frame(116);const tick=app.game.journal.tick;

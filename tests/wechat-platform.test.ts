@@ -25,7 +25,7 @@ it('微信帧循环后台停止，缺cancel能力时旧回调也不会产生双�
  const platform=new WechatPlatform(f.wx,runtime);platform.start(()=>drawn++);const old=pending.get(1)!;platform.suspend();platform.resume();old(100);expect(drawn).toBe(0);expect(pending.size).toBe(2);const current=pending.get(2)!;pending.delete(2);current(110);expect(drawn).toBe(1);platform.dispose();pending.get(3)!(120);expect(drawn).toBe(1);
 });
 it('Web适配器保留指针/可见性，dispose取消RAF并释放监听器',()=>{
- const b=browserHost(),game=new Game(b.host);expect(game.renderer?.draw).toBeTypeOf('function');game.start();b.tick(100);b.listeners.get('pointermove')!({pointerType:'mouse',clientX:410});expect(game.physics.targetX).toBeGreaterThan(400);b.document.hidden=true;b.visibility.get('visibilitychange')!();expect(game.state).toBe('paused');game.dispose();expect(b.frames.size).toBe(0);expect(b.listeners.size).toBe(0);expect(b.visibility.size).toBe(0);expect(b.disconnected).toBe(true);expect(game.renderer).toBeUndefined();
+ const b=browserHost(),game=new Game(b.host);expect(game.renderer?.draw).toBeTypeOf('function');game.start();b.tick(100);b.listeners.get('pointermove')!({pointerType:'mouse',clientX:200});expect(game.physics.targetX).toBe(400);b.listeners.get('pointermove')!({pointerType:'mouse',clientX:210});expect(game.physics.targetX).toBeGreaterThan(400);b.document.hidden=true;b.visibility.get('visibilitychange')!();expect(game.state).toBe('paused');game.dispose();expect(b.frames.size).toBe(0);expect(b.listeners.size).toBe(0);expect(b.visibility.size).toBe(0);expect(b.disconnected).toBe(true);expect(game.renderer).toBeUndefined();
 });
 it('Web帧更新回调中销毁也不会残留下一帧',()=>{const b=browserHost();let dispose=false;const g=new Game(b.host,game=>{if(dispose)game.dispose();});dispose=true;b.tick(100);expect(b.frames.size).toBe(0);});
 it('真实两套宿主的12关、触屏/鼠标输入、物理/五道具/积分日志一致',()=>{
@@ -45,7 +45,7 @@ it('真实两套宿主的12关、触屏/鼠标输入、物理/五道具/积分�
    if(level>=4&&tick===80)for(const g of [web,wx]){g.physics.collect('halve');g.physics.collect('life');g.physics.collect('bomb');}
    advance();
   }
-  f.events.up(touch(400));
+  f.events.up(touch(400));b.listeners.get('pointerleave')!({pointerType:'mouse'});
   expect(wx.lives).toBe(web.lives);expect(wx.score.total).toBe(web.score.total);expect(wx.physics.blocks.alive).toEqual(web.physics.blocks.alive);expect(wx.physics.balls.length).toBe(web.physics.balls.length);expect(wx.physics.wideRemaining).toBeCloseTo(web.physics.wideRemaining,9);
   for(let i=0;i<web.physics.balls.length;i++){expect(wx.physics.balls[i].x).toBeCloseTo(web.physics.balls[i].x,6);expect(wx.physics.balls[i].y).toBeCloseTo(web.physics.balls[i].y,6);}
   for(const g of [web,wx]){g.start();breakAll(g);g.update(0);if(level>=3&&level<12)g.nextLevel();}
