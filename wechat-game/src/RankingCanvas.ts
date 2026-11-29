@@ -5,7 +5,7 @@ import type {CanvasSurface} from '../../src/platform/Contracts';
 import {inside,type Rect} from './Layout';
 export interface RankingView {board?:'global'|'endless';state:BoardState;items:RankingScore[];best?:RankingScore|null;personalAvailable?:boolean;personalSignedOut?:boolean;error?:string;note?:string;offset:number;nextOffset:number|null}
 export interface RankingAction {label:string;run:()=>void;disabled?:boolean;tab?:boolean}
-export function rankingLayout(width:number,top:number,bottom:number,items:readonly {rank:number}[]=Array.from({length:20},(_,i)=>({rank:i+1}))){const s=rankingFlowGeometry(width,top,bottom,items),R=s.reference;return {body:{x:s.x+R.body.x*s.scale,y:s.y+R.body.y*s.scale,width:R.body.width*s.scale,height:R.body.height*s.scale},navY:s.y+R.navY*s.scale,my:{x:s.x+R.personal.x*s.scale,y:s.y+R.personal.y*s.scale,width:R.personal.width*s.scale,height:R.personal.height*s.scale},scale:s.scale};}
+export function rankingLayout(width:number,top:number,bottom:number,items:readonly {rank:number}[]=Array.from({length:20},(_,i)=>({rank:i+1})),tabsPixels=0){const s=rankingFlowGeometry(width,top,bottom,items,tabsPixels),R=s.reference;return {body:{x:s.x+R.body.x*s.scale,y:s.y+R.body.y*s.scale,width:R.body.width*s.scale,height:R.body.height*s.scale},navY:s.y+R.navY*s.scale,my:{x:s.x+R.personal.x*s.scale,y:s.y+R.personal.y*s.scale,width:R.personal.width*s.scale,height:R.personal.height*s.scale},scale:s.scale};}
 
 function rounded(c:CanvasRenderingContext2D,r:Rect,radius:number,fill:string|CanvasGradient,stroke?:string){c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,radius);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=2;c.stroke();}}
 function gradient(c:CanvasRenderingContext2D,y:number,h:number,stops:string[]){const g=c.createLinearGradient(0,y,0,y+h);stops.forEach((color,i)=>g?.addColorStop(i/(stops.length-1),color));return g||stops[1];}
@@ -14,6 +14,8 @@ function wrap(c:CanvasRenderingContext2D,text:string,width:number,size:number){c
 export class RankingCanvas {
  scrollY=0;body:Rect={x:0,y:0,width:0,height:0};hits:{rect:Rect;run:()=>void}[]=[];readonly motion=new RankingMotion();private contentHeight=0;private scale=1;private viewportHeight=0;private surface?:CanvasSurface;private cacheKey='';private cachedArt?:CanvasImageSource;
  constructor(readonly view:RankingView,private actions:RankingAction[],private inspect?:(row:RankingScore)=>void,private cacheFactory?:()=>CanvasSurface){}
+ /** Height of the tab row (全球榜/好友榜 + ×) above the title art; none when the board has no tabs. */
+ private get tabsPixels(){return this.actions.some(x=>x.tab)?56:0;}
  scroll(dy:number){this.scrollY=Math.max(0,Math.min(Math.max(0,this.contentHeight-this.viewportHeight),this.scrollY-dy/this.scale));}
  tap(x:number,y:number){this.hits.find(h=>inside(h.rect,x,y))?.run();}
  draw(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,now:number,animate:boolean,lowDevice:boolean,art?:CanvasImageSource,pixelRatio=1){
@@ -24,15 +26,15 @@ export class RankingCanvas {
   if(key!==this.cacheKey||this.cachedArt!==art){this.surface.width=Math.ceil(width*ratio);this.surface.height=Math.ceil((bottom-top)*ratio);const cache=this.surface.getContext('2d')!;cache.setTransform(ratio,0,0,ratio,0,-top*ratio);this.paint(cache,width,top,bottom,0,'off',art);this.cacheKey=key;this.cachedArt=art;}
   c.drawImage(this.surface as CanvasImageSource,0,top,width,bottom-top);
   if(quality==='off'||this.view.state!=='ready')return;
-  const stage=rankingFlowGeometry(width,top,bottom,this.view.items),R=stage.reference;c.save();c.translate(stage.x,stage.y);c.scale(stage.scale,stage.scale);c.beginPath();c.rect(R.body.x-5,R.body.y-5,R.body.width+10,R.body.height+10);c.clip();let y=R.body.y-this.scrollY;
+  const stage=rankingFlowGeometry(width,top,bottom,this.view.items,this.tabsPixels),R=stage.reference;c.save();c.translate(stage.x,stage.y);c.scale(stage.scale,stage.scale);c.beginPath();c.rect(R.body.x-5,R.body.y-5,R.body.width+10,R.body.height+10);c.clip();let y=R.body.y-this.scrollY;
   for(const row of this.view.items){const h=stage.rowHeight(row.rank);if(row.rank<=5&&y+h>=R.body.y&&y<=R.body.y+R.body.height){if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,h,26);c.clip();c.globalAlpha=.14;c.fillStyle='#fffed2';c.fillRect(R.body.x+(phase%5)/5*(R.body.width+180)-180,y,90,h);c.restore();}c.save();c.globalAlpha=.5+.4*Math.sin(phase*1.5);star(c,R.body.x+R.body.width-5,y+h,17,'#fff9d2');c.restore();}y+=h+6/stage.scale;}
   c.restore();
  }
  private paint(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,phase:number,quality:string,art?:CanvasImageSource){
-  this.hits=[];const s=rankingFlowGeometry(width,top,bottom,this.view.items),R=s.reference,u=1/s.scale;this.scale=s.scale;this.viewportHeight=R.body.height;this.body=rankingLayout(width,top,bottom,this.view.items).body;
+  this.hits=[];const tabs=this.tabsPixels,s=rankingFlowGeometry(width,top,bottom,this.view.items,tabs),R=s.reference,u=1/s.scale,ty=tabs/s.scale;this.scale=s.scale;this.viewportHeight=R.body.height;this.body=rankingLayout(width,top,bottom,this.view.items,tabs).body;
   const screen=(r:Rect):Rect=>({x:s.x+r.x*s.scale,y:s.y+r.y*s.scale,width:r.width*s.scale,height:r.height*s.scale});
   c.fillStyle='#020628';c.fillRect(0,top,width,bottom-top);c.save();c.translate(s.x,s.y);c.scale(s.scale,s.scale);
-  rounded(c,{x:0,y:0,width:R.width,height:R.height},28/s.scale,'#101b43','#e2bc76');if(art){const source=art as unknown as {width?:number;height?:number};c.drawImage(art,0,0,source.width||1105,(source.height||1424)*.18,0,0,R.width,s.headerPixels/s.scale);}else{label(c,'球球出击',600,55,700,62,'#b2edff');label(c,this.view.board==='endless'?'无尽模式排行榜':'全球历史排行榜',600,145,930,70,'#fff382');}
+  rounded(c,{x:0,y:0,width:R.width,height:R.height},28/s.scale,'#101b43','#e2bc76');if(art){const source=art as unknown as {width?:number;height?:number};c.drawImage(art,0,0,source.width||1105,(source.height||1424)*.18,0,ty,R.width,s.headerPixels/s.scale);}else{label(c,'球球出击',600,ty+55,700,62,'#b2edff');label(c,this.view.board==='endless'?'无尽模式排行榜':'全球历史排行榜',600,ty+145,930,70,'#fff382');}
   rounded(c,R.header,28,gradient(c,R.header.y,R.header.height,['#302665','#141b4f']),'#5f53b1');let column=R.header.x;
   R.labels.forEach((text,i)=>{const w=BASE.columns[i]*R.header.width;label(c,i===3&&this.view.board==='endless'?'最高阶段':text,column+w/2,R.header.y+R.header.height/2,w-8,Math.max(28,9/s.scale),'#c8d6ff');column+=w;});
   c.save();c.beginPath();c.rect(R.body.x-5,R.body.y-5,R.body.width+10,R.body.height+10);c.clip();let y=R.body.y-this.scrollY;

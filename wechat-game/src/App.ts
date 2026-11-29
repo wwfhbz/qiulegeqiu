@@ -1,3 +1,4 @@
+import {drawGem} from '../../shared/CanvasUI';
 import {RelativeSteer} from '../../src/Steer';
 import {ENDLESS_BEST_KEY} from '../../src/endless/EndlessBest';
 import {CloudSync} from './social/CloudSync';
@@ -69,7 +70,7 @@ export class MiniGameApp {
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
   // Level map stars (this phone only; never part of scoring).
   this.progress=new CampaignProgress({read:()=>{const v=this.platform.read(STARS_KEY);return typeof v==='string'?v:null;},write:v=>this.platform.write(STARS_KEY,v)});
-  this.game.onLevelCleared=(level,stars)=>{this.progress.record(level,stars);if(stars===3){const got=this.shards.earnThreeStars(level);this.addRunShards(got);if(got)this.toast(`第${level}关首次三星 +${got} 碎片`);}this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;};this.game.onLevelEntered=level=>this.progress.reach(level);
+  this.game.onLevelCleared=(level,stars)=>{this.progress.record(level,stars);if(stars===3){const got=this.shards.earnThreeStars(level);this.addRunShards(got);if(got)this.shardGain(got,`第${level}关首次三星`);}this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;};this.game.onLevelEntered=level=>this.progress.reach(level);
   this.shards=new ShardWallet({read:()=>this.platform.read(SHARDS_KEY),write:v=>this.platform.write(SHARDS_KEY,v)});this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;
   // V2.15 unlocked trails by stars alone: keep those for good, once (new unlocks follow the 12-star + video rule).
   if(this.platform.read(TRAIL_GRANDFATHER_KEY)!==true){const own=this.platform.read(SETTING.trails),list:string[]=Array.isArray(own)?own.filter((v):v is string=>typeof v==='string'&&isTrailSkin(v)):[];for(const [id,need] of Object.entries(LEGACY_TRAIL_STAR_UNLOCKS))if(this.progress.total>=need&&!list.includes(id))list.push(id);this.platform.write(SETTING.trails,list);this.platform.write(TRAIL_GRANDFATHER_KEY,true);}
@@ -107,7 +108,7 @@ export class MiniGameApp {
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
   else if(this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='levelComplete'||this.game.state==='gameOver')){if(this.game.state==='gameOver'&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.countRun();}if(!this.guide)this.practicePanel();}
   else if(!this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='gameOver'||this.game.state==='victory')&&this.lastEnd===this.game.journal.generation)this.resultPage();
-  this.game.update(dt);this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.draw(now);
+  this.game.update(dt);this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.draw(now);this.drawShardPop();
   if(!this.game.practice&&(this.game.state==='gameOver'||this.game.state==='victory')&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.result();}
   // The banner lives only at the bottom of the result page, never during play.
   if(this.panel.resultView&&!this.guide)this.ads.showBanner(this.view.width,this.view.height,this.view.bottom);else this.ads.hideBanner();
@@ -175,7 +176,8 @@ export class MiniGameApp {
   // Pause opens the menu; like the web key it shows ▶ while the game is paused, and tapping it again resumes.
   iconButton(this.pauseKey,g.state==='paused'||this.menuOpen?'play':'pause',()=>this.menu());
   this.panel.screen={height:v.height,top:v.titleY,resultTop:v.top+8,muted:this.game.audio.muted};
-  this.panel.draw(c,v.width,(this.panel.ranking||this.panel.friend)?v.top:v.hudY,v.bottom,now,g.state!=='paused',this.lowDevice||v.width<360,this.rankingArt,this.dpr);
+  // Boards start below the WeChat capsule (its row stays clear), so their close keys never sit under it.
+  this.panel.draw(c,v.width,(this.panel.ranking||this.panel.friend)?v.titleY:v.hudY,v.bottom,now,g.state!=='paused',this.lowDevice||v.width<360,this.rankingArt,this.dpr);
   if(this.panel.title==='我的资料'){if(this.profile.image){try{c.drawImage(this.profile.image,v.width-56,v.hudY+8,32,32);}catch{defaultAvatar(c,v.width-40,v.hudY+24,16);}}else defaultAvatar(c,v.width-40,v.hudY+24,16);}
   // The guide also shows after a lost campaign level (no full-screen result page there).
   if(this.guide)this.drawGuide(c,now);
@@ -231,8 +233,8 @@ export class MiniGameApp {
   const hold=kind==='rescue'&&g.state==='running';if(hold)g.pause();
   try{const result=await this.ads.showRewarded();this.previous=0;
    if(result!=='rewarded'){this.toast(result==='closed'?'完整看完视频才能领取奖励':'暂时没有可播放的视频，请稍后再试');return;}
-   if(kind==='shards'||kind==='shards-here'){const got=this.shards.earnVideo(dayKey());this.toast(got?`+${got} 碎片`:'今日视频碎片已领完');if(kind==='shards')this.skins();else this.refreshEndCard();return;}
-   if(kind==='double'){const n=this.doubleOffer;if(n){this.runShards.doubled=true;this.shards.earnBonus(n);this.toast(`碎片翻倍 +${n}`);}this.refreshEndCard();return;}
+   if(kind==='shards'||kind==='shards-here'){const got=this.shards.earnVideo(dayKey());if(got)this.shardGain(got,'看视频奖励');else this.toast('今日视频碎片已领完');if(kind==='shards')this.skins();else this.refreshEndCard();return;}
+   if(kind==='double'){const n=this.doubleOffer;if(n){this.runShards.doubled=true;this.shards.earnBonus(n);this.shardGain(n,'本局碎片翻倍');}this.refreshEndCard();return;}
    if(kind.startsWith('trial:')){const [,k,id]=kind.split(':') as [string,'trail'|'paddle',string];if(this.trialsLeft<=0){this.toast('今天的试用已用完，明天再来或攒碎片兑换吧');this.skins();return;}this.platform.write(TRIAL_DAY_KEY,dayKey());this.platform.write(TRIALS_KEY,{...this.trials(),[`${k}:${id}`]:Date.now()+SKIN_TRIAL_MS});if(k==='trail')this.useTrail(id as Exclude<TrailSkin,'none'>);else this.usePaddle(id as Exclude<PaddleSkin,'default'>);this.toast('可免费试用 2 小时（明天可再试用 1 次）');this.skins();return;}
    if(g.journal.generation!==generation)return;
    if(kind==='revive'){if(g.revive()){this.panel.close();this.toast('复活成功，继续加油！');}}
@@ -299,7 +301,7 @@ export class MiniGameApp {
    else actions.push(this.skinLock('paddle',skin.id,skin.name));}
   if(paddles.length&&paddle!=='default')actions.push({label:'默认挡板',half:true,run:()=>{this.usePaddle('default');this.skins();}});
   actions.push({label:'完成',primary:true,run:()=>{this.panel.close();if(this.overlayResume&&this.game.state==='paused')this.game.start();this.overlayResume=false;this.previous=0;}});
-  this.panel.show('皮肤',[`碎片 ×${this.shards.balance} · 累计 ★${this.progress.total} · 每款 ${SKIN_SHARD_PRICE} 碎片永久兑换`,`来源：首次三星+${SHARD_RULES.firstThreeStars} · 无尽每${SHARD_RULES.endlessStageStep}阶段+${SHARD_RULES.endlessShards} · 每日首局+${SHARD_RULES.dailyFirstGame}${ads?` · 视频+${SHARD_RULES.video}`:''}`],actions);
+  this.panel.showSkins('皮肤',[`每款 ${SKIN_SHARD_PRICE} 片永久兑换 · 首次三星+${SHARD_RULES.firstThreeStars} · 无尽每${SHARD_RULES.endlessStageStep}阶段+${SHARD_RULES.endlessShards} · 每日首局+${SHARD_RULES.dailyFirstGame}${ads?` · 视频+${SHARD_RULES.video}`:''}`],actions,{shards:this.shards.balance,stars:this.progress.total,price:SKIN_SHARD_PRICE});
  }
  /** A locked skin: opens at its star total, then 10 shards buy it for good; short of shards, a video lends it for 24 hours. */
  private skinLock(kind:'trail'|'paddle',id:string,name:string):Action{
@@ -319,9 +321,9 @@ export class MiniGameApp {
  /** Shards from play: the first run of each day, and every 10 stages of an endless run (paid once per run). */
  private endlessPaid={generation:-1,milestones:0};
  private earnPlayShards(){const g=this.game;if(g.state!=='running')return;
-  const daily=this.shards.earnDaily(dayKey());if(daily){this.addRunShards(daily);this.toast(`今日第一局 +${daily} 碎片`);}
+  const daily=this.shards.earnDaily(dayKey());if(daily){this.addRunShards(daily);this.shardGain(daily,'今日第一局');}
   if(g.mode!=='endless')return;if(this.endlessPaid.generation!==g.journal.generation)this.endlessPaid={generation:g.journal.generation,milestones:0};
-  const reached=ShardWallet.endlessMilestones(g.reachedLevel);if(reached>this.endlessPaid.milestones){const got=this.shards.earnEndless(reached-this.endlessPaid.milestones);this.endlessPaid.milestones=reached;this.addRunShards(got);if(got)this.toast(`无尽第 ${g.reachedLevel} 阶段 +${got} 碎片`);}
+  const reached=ShardWallet.endlessMilestones(g.reachedLevel);if(reached>this.endlessPaid.milestones){const got=this.shards.earnEndless(reached-this.endlessPaid.milestones);this.endlessPaid.milestones=reached;this.addRunShards(got);if(got)this.shardGain(got,`无尽第 ${g.reachedLevel} 阶段`);}
  }
  private ownedPaddles():Exclude<PaddleSkin,'default'>[]{const list=this.platform.read(SETTING.paddles);return Array.isArray(list)?[...new Set(list.map(migratePaddle))].filter((v):v is Exclude<PaddleSkin,'default'>=>isPaddleSkin(v)&&v!=='default'):[];}
  private unlockedPaddles():Exclude<PaddleSkin,'default'>[]{const ids=this.ownedPaddles(),now=Date.now();for(const p of PADDLE_SKINS)if(!ids.includes(p.id)&&trialHoursLeft(this.trialAt('paddle',p.id),now))ids.push(p.id);return ids;}
@@ -380,6 +382,19 @@ export class MiniGameApp {
  private modal(title:string,content:string,confirmText='确定',cancelText='取消',editable=false,initialValue=''){// wx.showModal fails outright on button texts over 4 characters.
   const four=(s:string)=>[...s].slice(0,4).join('');return new Promise<{confirm:boolean;content?:string}>(resolve=>this.wx.showModal({title,content:editable?initialValue:content,placeholderText:editable?content:undefined,confirmText:four(confirmText),cancelText:four(cancelText),editable,success:resolve,fail:()=>resolve({confirm:false})}));}
  private toast(message:string){this.wx.showToast({title:message,icon:'none'});}
+ /** Shard reward banner: a gold card with a gem slides in under the capsule for ~2.4s (replaces the plain toast). */
+ private shardPop?:{amount:number;note:string;at:number};
+ private shardGain(amount:number,note:string){if(amount>0)this.shardPop={amount,note,at:Date.now()};}
+ private drawShardPop(){const p=this.shardPop;if(!p)return;const t=(Date.now()-p.at)/1000;if(t>2.4){this.shardPop=undefined;return;}
+  const c=this.ctx,v=this.view;c.setTransform(this.dpr,0,0,this.dpr,0,0);c.save();
+  const enter=Math.min(1,t/.22),alpha=t>2?Math.max(0,(2.4-t)/.4):1,w=Math.min(300,v.width-32),h=58,x=(v.width-w)/2,y=v.titleY+6-(1-enter)*24;
+  c.globalAlpha=alpha;c.fillStyle='rgba(120,60,0,.55)';c.beginPath();c.roundRect(x,y+4,w,h,20);c.fill();
+  const bg=c.createLinearGradient(0,y,0,y+h);bg?.addColorStop(0,'#3A2A7A');bg?.addColorStop(1,'#1B1A52');c.fillStyle=bg||'#2A2266';c.beginPath();c.roundRect(x,y,w,h,20);c.fill();c.lineWidth=2;c.strokeStyle='#FFD24D';c.stroke();
+  const bounce=1+Math.sin(Math.min(1,t/.5)*Math.PI)*.18;drawGem(c,x+34,y+h/2,30*bounce);
+  c.textAlign='left';c.textBaseline='middle';c.font=`900 22px ${OCEAN.fonts.numbers}`;const g=c.createLinearGradient(0,y+10,0,y+36);g?.addColorStop(0,'#FFFFFF');g?.addColorStop(1,'#FFC93A');c.fillStyle=g||'#FFE27A';c.fillText(`+${p.amount} 碎片`,x+60,y+22,w-150);
+  c.font=`600 12px ${OCEAN.fonts.body}`;c.fillStyle='#C9D6EE';c.fillText(p.note,x+60,y+42,w-150);
+  c.textAlign='right';c.font=`700 11px ${OCEAN.fonts.body}`;c.fillStyle='#A9C1DE';c.fillText('共有',x+w-16,y+20);c.font=`900 18px ${OCEAN.fonts.numbers}`;c.fillStyle='#7FD8FF';c.fillText(String(this.shards.balance),x+w-16,y+40);
+  c.restore();}
  private async task(work:()=>Promise<void>){if(this.busy)return;this.busy=true;try{await work();}catch(error){this.wx.showModal({title:'操作未完成',content:(error as Error).message,showCancel:false});}finally{this.busy=false;}}
  /** Pause menu: resume, restart, home and the rewarded skip. Settings, skins and the leaderboard have their own top-bar keys. */
  private menu(fromUser=true){const g=this.game;g.pause();if(fromUser)this.maybeInterstitial();
