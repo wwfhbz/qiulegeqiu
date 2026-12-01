@@ -12,7 +12,7 @@ it('碎片：每关首次三星只给一次、每天第一局一次、视频每�
  const balance=w.balance;expect(balance).toBe(2+4+25+2);
  const again=new ShardWallet(store);expect(again.balance).toBe(balance);expect(again.earnThreeStars(3)).toBe(0);
  expect(again.spend(30)).toBe(true);expect(again.balance).toBe(balance-30);expect(again.spend(100)).toBe(false);
- expect(Object.values(SKIN_STAR_GATES)).toEqual([3,6,9,12,15,18]);expect(SHARD_RULES.endlessStageStep).toBe(10);expect(dayKey(new Date(2026,0,5).getTime())).toBe('2026-01-05');
+ expect(Object.values(SKIN_STAR_GATES)).toEqual([3,6,9,12,15,18,20,22,24,26,28,30]);expect(SHARD_RULES.endlessStageStep).toBe(10);expect(dayKey(new Date(2026,0,5).getTime())).toBe('2026-01-05');
 });
 it('微信：今日第一局得2片；无尽一局每到第10/20阶段各1片且同一局不重复；2.16前按星数解锁的挡板升级后保留',()=>{
  const f=wxFixture(390,844,3);f.storage.set('qiulegeqiu:wechat-stars:v1',JSON.stringify({stars:[3,3,3,3,3,0,0,0,0,0,0,0]}));

@@ -11,6 +11,15 @@ export function petalPath(c:CanvasRenderingContext2D,x:number,y:number,r:number,
 export function flowerPath(c:CanvasRenderingContext2D,x:number,y:number,r:number,rot:number,petal:string,inner:string,centre:string){
  c.fillStyle=petal;for(let i=0;i<5;i++){const a=rot+i*Math.PI*2/5;c.beginPath();c.arc(x+Math.cos(a)*r*.55,y+Math.sin(a)*r*.55,r*.48,0,Math.PI*2);c.fill();}
  c.fillStyle=inner;c.beginPath();c.arc(x,y,r*.42,0,Math.PI*2);c.fill();c.fillStyle=centre;c.beginPath();c.arc(x,y,r*.26,0,Math.PI*2);c.fill();}
+/** A four-point twinkle star. */
+export function starPath(c:CanvasRenderingContext2D,x:number,y:number,r:number,rot=0){c.beginPath();for(let i=0;i<8;i++){const a=rot+i*Math.PI/4,d=i%2?r*.32:r;const px=x+Math.cos(a)*d,py=y+Math.sin(a)*d;if(i)c.lineTo(px,py);else c.moveTo(px,py);}c.closePath();}
+/** A feather / flame tongue: a curved leaf shape from (x,y) pointing along angle a. */
+export function featherPath(c:CanvasRenderingContext2D,x:number,y:number,len:number,width:number,a:number){const cs=Math.cos(a),sn=Math.sin(a),P=(u:number,v:number)=>[x+u*cs-v*sn,y+u*sn+v*cs] as const;
+ const [tx,ty]=P(len,0),[l1x,l1y]=P(len*.35,-width),[r1x,r1y]=P(len*.5,width*.7);c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(l1x,l1y,tx,ty);c.quadraticCurveTo(r1x,r1y,x,y);c.closePath();}
+const RAINBOW=['#FF5E6A','#FFB347','#FFE45C','#6BF2A0','#4FD5FF','#7A8CFF','#D07CFF'];
+/** Jagged lightning from (x1,y1) to (x2,y2); flickers with the 60ms frame bucket. */
+function bolt(c:CanvasRenderingContext2D,x1:number,y1:number,x2:number,y2:number,amp:number,seed:number,segments=7){c.beginPath();c.moveTo(x1,y1);
+ for(let i=1;i<segments;i++){const t=i/segments,j=Math.sin(seed*12.9898+i*78.233)*43758.5453;const n=(j-Math.floor(j))*2-1;c.lineTo(x1+(x2-x1)*t,y1+(y2-y1)*t+n*amp);}c.lineTo(x2,y2);c.stroke();}
 export function heartPath(c:CanvasRenderingContext2D,x:number,y:number,r:number){c.beginPath();c.moveTo(x,y+r*.9);c.bezierCurveTo(x-r*1.5,y-r*.1,x-r*.7,y-r*1.15,x,y-r*.35);c.bezierCurveTo(x+r*.7,y-r*1.15,x+r*1.5,y-r*.1,x,y+r*.9);}
 
 /** Balls styled to match their trail (heart / meteor / blossom heads); detail only for the first 24 balls. */
@@ -19,6 +28,9 @@ export function paintSkinBalls(c:CanvasRenderingContext2D,trail:TrailSkin,balls:
    for(const ball of balls)if(ball.alive){const r=ball.radius+.6,x=ball.x,y=ball.y,rich=highlights&&++detailed<=24;
     if(trail==='comet'){c.fillStyle='#BDEBFF';c.beginPath();c.arc(x,y,r+.8,0,Math.PI*2);c.fill();c.fillStyle='#FFFFFF';c.beginPath();c.arc(x,y,r-.2,0,Math.PI*2);c.fill();if(rich){c.fillStyle='#FFF4C2';c.beginPath();c.arc(x+r*.15,y+r*.15,r*.45,0,Math.PI*2);c.fill();}}
     else if(trail==='heart'){const hr=r*1.6;c.fillStyle='#FF4F8E';heartPath(c,x,y+hr*.12,hr);c.fill();if(rich){c.fillStyle='rgba(255,255,255,.85)';c.beginPath();c.arc(x-hr*.45,y-hr*.3,hr*.2,0,Math.PI*2);c.fill();}}
+    else if(trail==='prism'){if(rich){c.fillStyle=RAINBOW[Math.floor(now/120+x*.05)%RAINBOW.length];c.globalAlpha=.55;c.beginPath();c.arc(x,y,r+2.4,0,Math.PI*2);c.fill();c.globalAlpha=1;}c.fillStyle='#FFFFFF';c.beginPath();c.arc(x,y,r+.4,0,Math.PI*2);c.fill();if(rich){c.fillStyle='#D9F4FF';c.beginPath();c.arc(x-r*.3,y-r*.3,r*.4,0,Math.PI*2);c.fill();}}
+    else if(trail==='phoenix'){if(rich){c.fillStyle='rgba(255,140,30,.45)';c.beginPath();c.arc(x,y,r+3,0,Math.PI*2);c.fill();}c.fillStyle='#FFB02E';c.beginPath();c.arc(x,y,r+1,0,Math.PI*2);c.fill();c.fillStyle='#FFF6C8';c.beginPath();c.arc(x,y,r*.6,0,Math.PI*2);c.fill();}
+    else if(trail==='galaxy'){if(rich){c.fillStyle='rgba(230,120,255,.35)';c.beginPath();c.arc(x,y,r+4.5,0,Math.PI*2);c.fill();c.fillStyle='rgba(255,200,255,.6)';c.beginPath();c.arc(x,y,r+2,0,Math.PI*2);c.fill();}c.fillStyle='#FFFFFF';c.beginPath();c.arc(x,y,r+.8,0,Math.PI*2);c.fill();}
     else{const rot=now/700+x*.01;if(rich)flowerPath(c,x,y,r*1.5,rot,'#FF8FC0','#FFE0EE','#FFD24D');else{c.fillStyle='#FF8FC0';c.beginPath();c.arc(x,y,r+.4,0,Math.PI*2);c.fill();}}
    }
   }
@@ -43,6 +55,56 @@ export function paintPaddleSkin(c:CanvasRenderingContext2D,skin:Exclude<PaddleSk
      c.fillStyle=fg||'#FF7A2E';c.beginPath();c.moveTo(fx-fw/2,y+2);c.quadraticCurveTo(fx-fw*.55,y-fh*.45,fx+Math.sin(now/120+k)*fw*.25,y-fh);c.quadraticCurveTo(fx+fw*.55,y-fh*.45,fx+fw/2,y+2);c.closePath();c.fill();}
     c.fillStyle='#FFE9A8';for(let k=0;k<5;k++){const t=((now/700+k*.2)%1),sx=left+w*((k*.37+.1)%1)+Math.sin(now/200+k)*4,sy=y-4-t*h*2.6;c.globalAlpha=1-t;c.beginPath();c.arc(sx,sy,1.3,0,Math.PI*2);c.fill();}c.globalAlpha=1;
     c.fillStyle='rgba(255,255,255,.6)';c.fillRect(left+r,y+1,w-r*2,1);
+   }else if(skin==='frost'){
+    // 冰晶之刃: a steel-blue blade with jagged ice shards above and below, a crystal cluster in the middle and drifting frost.
+    c.fillStyle='rgba(140,220,255,.18)';c.beginPath();c.roundRect(left-4,y-4,w+8,h+8,r+4);c.fill();
+    const shards=Math.max(6,Math.round(w/12));
+    for(let k=0;k<shards;k++){const fx=left+w*(k+.5)/shards,tall=h*(.7+.45*((k*37)%5)/4),lean=((k*53)%3-1)*2,sw=w/shards*.7;
+     for(const dir of [-1,1]){if(dir===1&&k%2)continue;const base=dir<0?y+1:y+h-1,tip=dir<0?y-tall:y+h+tall*.6;
+      const sg=c.createLinearGradient(0,base,0,tip);sg?.addColorStop(0,'#8FD8FF');sg?.addColorStop(1,'rgba(230,250,255,.95)');c.fillStyle=sg||'#BDEBFF';
+      c.beginPath();c.moveTo(fx-sw/2,base);c.lineTo(fx+lean,tip);c.lineTo(fx+sw/2,base);c.closePath();c.fill();}}
+    const g=c.createLinearGradient(0,y,0,y+h);g?.addColorStop(0,'#F2FBFF');g?.addColorStop(.5,'#7FB8E8');g?.addColorStop(1,'#2F5A8F');
+    c.fillStyle=g||'#7FB8E8';c.beginPath();c.roundRect(left,y,w,h,r);c.fill();
+    c.strokeStyle='rgba(220,245,255,.9)';c.lineWidth=1;c.beginPath();c.moveTo(left+r,y+h*.55);c.lineTo(left+w-r,y+h*.55);c.stroke();
+    // Centre crystal cluster.
+    for(const [dx,len,a] of [[0,h*1.5,-Math.PI/2],[-5,h*1.1,-Math.PI/2-.55],[5,h*1.1,-Math.PI/2+.55],[-3,h*.8,Math.PI/2+.4],[3,h*.8,Math.PI/2-.4]] as const){
+     const cx=x+dx,cy=y+h/2,tx=cx+Math.cos(a)*len,ty=cy+Math.sin(a)*len,nx=-Math.sin(a)*3,ny=Math.cos(a)*3;
+     c.fillStyle='#E6F9FF';c.beginPath();c.moveTo(cx+nx,cy+ny);c.lineTo(tx,ty);c.lineTo(cx-nx,cy-ny);c.closePath();c.fill();c.strokeStyle='#5FB4F0';c.lineWidth=.8;c.stroke();}
+    // Shimmer and frost sparkles drifting up.
+    c.save();c.beginPath();c.roundRect(left,y,w,h,r);c.clip();const t=(now%2000)/2000,bx=left-14+t*(w+28);c.fillStyle='rgba(255,255,255,.7)';c.fillRect(bx,y,5,h);c.restore();
+    c.fillStyle='#FFFFFF';for(let k=0;k<6;k++){const ph=((now/1600+k/6)%1),sx=left+w*((k*.41+.07)%1)+Math.sin(now/300+k)*3,sy=y-2-ph*h*2.4;c.globalAlpha=(1-ph)*.9;starPath(c,sx,sy,1.8+ (k%2),now/400+k);c.fill();}c.globalAlpha=1;
+   }else if(skin==='thunder'){
+    // 雷霆之力: a dark core carrying a bright violet-to-cyan beam, lightning crackling along it and sparking off the ends.
+    c.fillStyle='rgba(120,90,255,.22)';c.beginPath();c.roundRect(left-5,y-5,w+10,h+10,r+5);c.fill();
+    c.fillStyle='#120A2E';c.beginPath();c.roundRect(left,y,w,h,r);c.fill();
+    const g=c.createLinearGradient(left,0,left+w,0);g?.addColorStop(0,'#B77CFF');g?.addColorStop(.5,'#FFFFFF');g?.addColorStop(1,'#4FD5FF');
+    c.fillStyle=g||'#B77CFF';c.beginPath();c.roundRect(left+2,y+h*.3,w-4,h*.4,h*.2);c.fill();
+    const seed=Math.floor(now/60);c.lineJoin='round';
+    for(const [col,lw,amp] of [['rgba(160,120,255,.55)',3.2,h*.75],['#E9DDFF',1.4,h*.55],['#9FF3FF',1,h*.7]] as const){c.strokeStyle=col;c.lineWidth=lw;bolt(c,left+3,y+h/2,left+w-3,y+h/2,amp,seed+lw*7,Math.max(8,Math.round(w/10)));}
+    for(const side of [-1,1]){const ex=x+side*(w/2-2),ey=y+h/2;const og=c.createRadialGradient(ex,ey,0,ex,ey,h*1.3);og?.addColorStop(0,'#FFFFFF');og?.addColorStop(.4,side<0?'#C9A2FF':'#8EE6FF');og?.addColorStop(1,'rgba(120,90,255,0)');c.fillStyle=og||'#FFFFFF';c.beginPath();c.arc(ex,ey,h*1.3,0,Math.PI*2);c.fill();
+     c.strokeStyle=side<0?'#E0CCFF':'#C8F6FF';c.lineWidth=1;for(let k=0;k<3;k++){const a=(seed*1.7+k*2.1)%(Math.PI*2);bolt(c,ex,ey,ex+side*Math.abs(Math.cos(a))*h*1.6,ey+Math.sin(a)*h*1.6,2,seed+k+side*5,3);}}
+   }else if(skin==='dragon'){
+    // 神龙之刃: a golden scaled body with a spined back, a dragon head at the right end and a breathing glow.
+    const glow=.5+.5*Math.sin(now/400);c.fillStyle=`rgba(255,190,60,${.16+.14*glow})`;c.beginPath();c.roundRect(left-6,y-6,w+12,h+12,r+6);c.fill();
+    const spines=Math.max(6,Math.round(w/11));
+    for(let k=0;k<spines;k++){const fx=left+w*.06+(w*.78)*(k+.5)/spines,sh=h*(.55+.25*Math.sin(k*1.3)),sw=w/spines*.55;const sg=c.createLinearGradient(0,y,0,y-sh);sg?.addColorStop(0,'#E08A1A');sg?.addColorStop(1,'#FFE9A0');c.fillStyle=sg||'#FFC44D';
+     c.beginPath();c.moveTo(fx-sw/2,y+1);c.quadraticCurveTo(fx-sw*.1,y-sh*.6,fx+sw*.35,y-sh);c.quadraticCurveTo(fx+sw*.2,y-sh*.3,fx+sw/2,y+1);c.closePath();c.fill();}
+    const g=c.createLinearGradient(0,y,0,y+h);g?.addColorStop(0,'#FFF1B8');g?.addColorStop(.45,'#F5B53A');g?.addColorStop(1,'#8A4B00');
+    c.fillStyle=g||'#F5B53A';c.beginPath();c.roundRect(left,y,w*.9,h,r);c.fill();
+    // Scales.
+    c.save();c.beginPath();c.roundRect(left,y,w*.9,h,r);c.clip();c.strokeStyle='rgba(120,60,0,.55)';c.lineWidth=.8;
+    for(let sx=left+4;sx<left+w*.9;sx+=6)for(const sy of [y+h*.35,y+h*.8]){c.beginPath();c.arc(sx+(sy>y+h*.5?3:0),sy,3,Math.PI*.1,Math.PI*.9);c.stroke();}
+    const t=(now%2600)/2600,bx=left-16+t*(w+32);c.fillStyle='rgba(255,255,230,.55)';c.beginPath();c.moveTo(bx,y);c.lineTo(bx+8,y);c.lineTo(bx+2,y+h);c.lineTo(bx-6,y+h);c.closePath();c.fill();c.restore();
+    // Head at the right end: snout, horn, eye, whisker.
+    const hx=left+w*.88,hy=y+h/2;const hg=c.createLinearGradient(hx,hy-h,hx,hy+h);hg?.addColorStop(0,'#FFF1B8');hg?.addColorStop(1,'#C9770A');c.fillStyle=hg||'#F5B53A';
+    c.beginPath();c.moveTo(hx-2,hy-h*.75);c.quadraticCurveTo(hx+w*.08,hy-h*.9,hx+w*.13,hy-h*.1);c.lineTo(hx+w*.12,hy+h*.25);c.quadraticCurveTo(hx+w*.05,hy+h*.85,hx-2,hy+h*.6);c.closePath();c.fill();
+    c.strokeStyle='#FFE9A0';c.lineWidth=1.6;c.beginPath();c.moveTo(hx+w*.02,hy-h*.7);c.quadraticCurveTo(hx-w*.02,hy-h*1.6,hx-w*.08,hy-h*1.75);c.stroke();
+    c.fillStyle='#B3200E';c.beginPath();c.arc(hx+w*.07,hy-h*.25,1.7,0,Math.PI*2);c.fill();c.fillStyle='#FFFFFF';c.beginPath();c.arc(hx+w*.072,hy-h*.3,.6,0,Math.PI*2);c.fill();
+    c.strokeStyle='rgba(255,233,160,.85)';c.lineWidth=.9;const wh=Math.sin(now/260)*2;c.beginPath();c.moveTo(hx+w*.12,hy+h*.1);c.quadraticCurveTo(hx+w*.18,hy+h*.6+wh,hx+w*.22,hy+wh);c.stroke();
+    // Tail flick on the left end.
+    c.strokeStyle='#F5B53A';c.lineWidth=2;c.beginPath();c.moveTo(left+2,hy);c.quadraticCurveTo(left-6,hy-h*.6+Math.sin(now/300)*2,left-10,hy-h*.1);c.stroke();
+    // Golden motes.
+    c.fillStyle='#FFF4C2';for(let k=0;k<5;k++){const ph=((now/1200+k/5)%1),sx=left+w*((k*.29+.1)%1),sy=y-3-ph*h*2;c.globalAlpha=(1-ph)*.85;c.beginPath();c.arc(sx,sy,1.2,0,Math.PI*2);c.fill();}c.globalAlpha=1;
    }else{
     const g=c.createLinearGradient(0,y,0,y+h);g?.addColorStop(0,'#FFF4C2');g?.addColorStop(.5,'#FFD24D');g?.addColorStop(1,'#C9770A');
     c.fillStyle=g||'#FFD24D';c.beginPath();c.roundRect(left,y,w,h,r);c.fill();
@@ -74,6 +136,35 @@ export function paintSkinTrail(c:CanvasRenderingContext2D,trail:Exclude<TrailSki
      for(let k=0;k<5;k++){const ph=(now/520+k*.2+(ball.x+ball.y)*.002)%1,side=k%2?1:-1,d=r*2+ph*62,off=side*(3+ph*11+k),hx=ball.x-ux*d+px*off,hy=ball.y-uy*d+py*off,sl=6+4*(1-ph);
       c.globalAlpha=.9*(1-ph);c.strokeStyle=k%2?'#8EE6FF':'#FFE27A';c.lineWidth=1.6;c.beginPath();c.moveTo(hx,hy);c.lineTo(hx-ux*sl,hy-uy*sl);c.stroke();
       c.fillStyle='#FFFFFF';c.beginPath();c.arc(hx,hy,1.3,0,Math.PI*2);c.fill();}
+    }else if(trail==='prism'){
+     // 七彩流光: a seven-colour ribbon that waves behind the ball, with colourful twinkles scattered off it.
+     const segs=7,step=Math.max(7,base*.45);c.lineWidth=r*1.5;
+     for(let k=0;k<segs;k++){const d0=r*1.2+k*step,d1=d0+step,w0=Math.sin(now/160+k*.9+ball.x*.03)*2.2*k/segs,w1=Math.sin(now/160+(k+1)*.9+ball.x*.03)*2.2*(k+1)/segs;
+      c.globalAlpha=.85*(1-k/segs);c.strokeStyle=RAINBOW[k];c.beginPath();c.moveTo(ball.x-ux*d0+px*w0,ball.y-uy*d0+py*w0);c.lineTo(ball.x-ux*d1+px*w1,ball.y-uy*d1+py*w1);c.stroke();}
+     for(let k=0;k<6;k++){const ph=(now/600+k/6+(ball.x+ball.y)*.003)%1,side=k%2?1:-1,d=r*2+ph*60,off=side*(4+ph*14),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off;
+      c.globalAlpha=.95*(1-ph);c.fillStyle=RAINBOW[(k*2+Math.floor(now/300))%RAINBOW.length];starPath(c,sx,sy,2.6*(1-ph*.5)+1,now/300+k);c.fill();}
+    }else if(trail==='phoenix'){
+     // 火凤凰: a flame streak with feathers peeling off both sides and embers flying back.
+     const len=Math.max(58,base*3.2),tx=ball.x-ux*len,ty=ball.y-uy*len,w=r*1.4;
+     const g=c.createLinearGradient?.(ball.x,ball.y,tx,ty);if(g){g.addColorStop(0,'rgba(255,246,200,.95)');g.addColorStop(.25,'rgba(255,176,46,.85)');g.addColorStop(.7,'rgba(255,90,20,.45)');g.addColorStop(1,'rgba(180,30,10,0)');c.fillStyle=g;c.globalAlpha=1;}else{c.fillStyle='#FF9A2E';c.globalAlpha=.6;}
+     c.beginPath();c.moveTo(ball.x+px*w,ball.y+py*w);c.quadraticCurveTo(ball.x-ux*len*.4+px*w*2.2,ball.y-uy*len*.4+py*w*2.2,tx,ty);c.quadraticCurveTo(ball.x-ux*len*.4-px*w*2.2,ball.y-uy*len*.4-py*w*2.2,ball.x-px*w,ball.y-py*w);c.closePath();c.fill();
+     const back=Math.atan2(-uy,-ux),flap=Math.sin(now/110+ball.x*.05)*.35;
+     // Two flapping wings just behind the head: fans of long flame feathers.
+     for(const side of [-1,1]){const wx=ball.x-ux*r*2.2,wy=ball.y-uy*r*2.2;for(let f=0;f<4;f++){const a=back+side*(1.05+flap*.8-f*.22),L=r*(6.2-f*.9);c.globalAlpha=.75-f*.12;
+      const fg=c.createLinearGradient?.(wx,wy,wx+Math.cos(a)*L,wy+Math.sin(a)*L);if(fg){fg.addColorStop(0,'#FFF1B8');fg.addColorStop(.5,'#FFB02E');fg.addColorStop(1,'rgba(255,80,20,0)');c.fillStyle=fg;}else c.fillStyle='#FFB02E';featherPath(c,wx,wy,L,r*.95,a);c.fill();}}
+     for(let k=0;k<3;k++){const d=r*3+k*11;for(const side of [-1,1]){const fx=ball.x-ux*d+px*side*w*.6,fy=ball.y-uy*d+py*side*w*.6;c.globalAlpha=.85-k*.22;c.fillStyle=k%2?'#FFD24D':'#FF7A2E';featherPath(c,fx,fy,r*(3.4-k*.6),r*.9,back+side*(.75+flap));c.fill();}}
+     for(let k=0;k<5;k++){const ph=(now/450+k/5+(ball.x+ball.y)*.002)%1,side=k%2?1:-1,d=r*2+ph*56,off=side*(3+ph*10),ex=ball.x-ux*d+px*off,ey=ball.y-uy*d+py*off;c.globalAlpha=.9*(1-ph);c.fillStyle=k%2?'#FFE9A8':'#FF8A2E';c.beginPath();c.arc(ex,ey,1.5,0,Math.PI*2);c.fill();}
+    }else if(trail==='galaxy'){
+     // 银河星辰: a wide magenta-to-blue comet tail holding its own stars, with a soft nebula puff and streaking speed lines.
+     const len=Math.max(64,base*3.6),tx=ball.x-ux*len,ty=ball.y-uy*len,w=r*2;
+     const g=c.createLinearGradient?.(ball.x,ball.y,tx,ty);if(g){g.addColorStop(0,'rgba(255,230,255,.95)');g.addColorStop(.3,'rgba(230,90,255,.7)');g.addColorStop(.7,'rgba(90,110,255,.35)');g.addColorStop(1,'rgba(40,60,200,0)');c.fillStyle=g;c.globalAlpha=1;}else{c.fillStyle='#C86BFF';c.globalAlpha=.6;}
+     // Head halo, then a tail that flares out a little behind the head and tapers to a point.
+     const halo=c.createRadialGradient?.(ball.x,ball.y,0,ball.x,ball.y,r*5);if(halo){halo.addColorStop(0,'rgba(255,220,255,.55)');halo.addColorStop(1,'rgba(200,80,255,0)');c.fillStyle=halo;c.beginPath();c.arc(ball.x,ball.y,r*5,0,Math.PI*2);c.fill();c.fillStyle=g||'#C86BFF';}
+     const mx=ball.x-ux*len*.3,my=ball.y-uy*len*.3;c.beginPath();c.moveTo(ball.x+px*w*.7,ball.y+py*w*.7);c.quadraticCurveTo(mx+px*w*1.5,my+py*w*1.5,tx,ty);c.quadraticCurveTo(mx-px*w*1.5,my-py*w*1.5,ball.x-px*w*.7,ball.y-py*w*.7);c.closePath();c.fill();
+     const nx=ball.x-ux*len*.55,ny=ball.y-uy*len*.55;c.globalAlpha=.35;c.fillStyle='#7FD8FF';c.beginPath();c.arc(nx+px*w*.8,ny+py*w*.8,r*2.2,0,Math.PI*2);c.fill();
+     for(let k=0;k<10;k++){const ph=(k*.11+(ball.x*.01)%1)%1,d=r*2.5+ph*len*.8,off=Math.sin(k*2.3)*w*.9*(1-ph*.6),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off,tw=.5+.5*Math.sin(now/120+k*1.7);
+      c.globalAlpha=.6+.4*tw;c.fillStyle='#FFFFFF';starPath(c,sx,sy,1.4+tw*1.6,k);c.fill();}
+     c.strokeStyle='rgba(220,230,255,.6)';c.lineWidth=1;for(let k=0;k<3;k++){const ph=(now/300+k/3)%1,off=(k-1)*w*1.6,sx=ball.x-ux*(r*3+ph*40)+px*off,sy=ball.y-uy*(r*3+ph*40)+py*off;c.globalAlpha=.7*(1-ph);c.beginPath();c.moveTo(sx,sy);c.lineTo(sx-ux*14,sy-uy*14);c.stroke();}
     }else{
      // Small blossoms in a gentle sway, plus a few loose petals tumbling off the line.
      const tones=[['#FF8FC0','#FFE0EE'],['#FFFFFF','#FFE0EE'],['#FFB38A','#FFF1E0'],['#C9A2FF','#F1E6FF']];
