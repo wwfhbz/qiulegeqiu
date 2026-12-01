@@ -1,5 +1,5 @@
 {
-  "description": "球球出击微信小游戏 V1.3",
+  "description": "球球出击微信小游戏（构建时写入当前版本号）",
   "compileType": "game",
   "appid": "touristappid",
   "projectname": "球球出击",

@@ -22,6 +22,8 @@ export interface Wx {
  login(options:{success:(r:{code:string})=>void;fail:()=>void}):void;
  request(options:{url:string;method:'GET'|'POST';header:Record<string,string>;data?:unknown;timeout:number;success:(r:{statusCode:number;data:unknown})=>void;fail:()=>void}):void;
  getStorageSync(key:string):unknown;setStorageSync(key:string,value:unknown):void;removeStorageSync(key:string):void;
+ /** Base library 1.9.90+: WeChat downloads a new version in the background on a cold start. */
+ getUpdateManager?():{onCheckForUpdate?(cb:(r:{hasUpdate:boolean})=>void):void;onUpdateReady(cb:()=>void):void;onUpdateFailed?(cb:()=>void):void;applyUpdate():void};
  showModal(options:{title:string;content:string;showCancel?:boolean;confirmText?:string;cancelText?:string;editable?:boolean;placeholderText?:string;success?:(r:{confirm:boolean;content?:string})=>void;fail?:()=>void}):void;
  showActionSheet(options:{itemList:string[];success:(r:{tapIndex:number})=>void;fail?:()=>void}):void;
  showToast(options:{title:string;icon:'none'}):void;

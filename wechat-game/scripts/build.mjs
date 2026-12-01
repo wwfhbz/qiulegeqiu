@@ -38,9 +38,10 @@ export async function buildWechatGame({configRoot=CLIENT_ROOT,development=false,
   if(/\b(?:document|localStorage|fetch)\s*[.(]|\brequest\s*\(|WECHAT_APP_SECRET|jscode2session|server\//.test(openBundle))throw Error('开放数据域包含网络或服务端依赖');
   if(Object.keys(open.metafile.inputs).some(p=>p.includes('server/')||p.includes('src/Game.ts')||p.includes('src/Api.ts')))throw Error('开放数据域不应包含主域游戏或身份模块');
   fs.mkdirSync(join(stage,'assets'),{recursive:true});
-  fs.copyFileSync(join(REPO_ROOT,'public/ranking-art/reference-scene.png'),join(stage,'assets/ranking-scene.png'));
+  // The ranking art ships as a JPEG (~140KB, the web PNG is 1.4MB); the image has no transparency.
+  fs.copyFileSync(join(CLIENT_ROOT,'assets/ranking-scene.jpg'),join(stage,'assets/ranking-scene.jpg'));
   fs.writeFileSync(join(stage,'game.json'),JSON.stringify(gameConfig,null,2)+'\n');
-  const project=JSON.parse(fs.readFileSync(join(CLIENT_ROOT,'project.config.json'),'utf8'));Object.assign(project,{appid:config.appid,miniprogramRoot:'./',projectname:GAME_NAME,description:`${GAME_NAME} 微信小游戏 V${MINIGAME_VERSION} · 社交功能V2.1`});
+  const project=JSON.parse(fs.readFileSync(join(CLIENT_ROOT,'project.config.json'),'utf8'));Object.assign(project,{appid:config.appid,miniprogramRoot:'./',projectname:GAME_NAME,description:`${GAME_NAME} 微信小游戏 V${MINIGAME_VERSION}`});
   fs.writeFileSync(join(stage,'project.config.json'),JSON.stringify(project,null,2)+'\n');
   fs.writeFileSync(join(stage,'build-info.json'),JSON.stringify({openDataEntry:openEntry,socialFeatureVersion:'2.1.0-social',clientVersion:MINIGAME_VERSION,rulesVersion:RULES_VERSION,endlessRulesVersion:ENDLESS_RULES_VERSION,apiBase:config.runtime.apiBase,development,inputs},null,2)+'\n');
   const entryStat=fs.statSync(join(stage,getOpenDataEntry(JSON.parse(fs.readFileSync(join(stage,'game.json'),'utf8')))));

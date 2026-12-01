@@ -29,7 +29,7 @@
 ## 双端资源与性能
 
 - Web：`public/ranking-art/reference-scene.png`，Vite随静态资源发布。
-- 微信：构建时将同一图片复制到`dist/assets/ranking-scene.png`，由微信Image本地加载；构建测试检查资源存在。
+- 微信：使用同一画面压缩后的 JPEG（`wechat-game/assets/ranking-scene.jpg`，约 140KB，网页版 PNG 约 1.4MB），构建时复制到`dist/assets/ranking-scene.jpg`，由微信Image本地加载；构建测试检查资源存在。
 - 金色流光、星芒有数量上限，暂停、后台或减少动态偏好下停止。低配设备和持续低帧率自动降档。
 - 微信静态场景、文字、徽章使用一个可复用离屏画布；只有滚动、视口、数据或图片状态变化才重绘。低配缓存DPR为1，其他最高为2；动画仅绘制少量叠加效果。
 - 不创建额外游戏物理帧循环，不修改Game.update或计时；被排行榜完全遮住的竞技场不重复绘制。
