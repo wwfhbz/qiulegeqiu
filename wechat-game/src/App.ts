@@ -47,7 +47,6 @@ import {SKIN_CATALOG,findSkin,skinKey,skinsOf,type SkinKind} from '../../src/cam
 import {Wardrobe} from './Wardrobe';
 import {Analytics} from './Analytics';
 import {RewardGate} from './RewardGate';
-import {THEMES,themeFor,type ThemeId} from '../../src/Themes';
 import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,WELFARE_KEYS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
 import type {WelfareView,WelfareTab} from './WelfareView';
 import type {CollectionView} from './Collection';
@@ -62,7 +61,7 @@ export class MiniGameApp {
  readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly inventory!:Inventory;readonly daily!:DailyBonus;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
  readonly platform:WechatPlatform;readonly profile:Profile;private cloud:CloudSync;private scoreShareImage?:string;private sharing=false;
  private rankingArt?:CanvasImageSource;
- private backgroundFill?:CanvasGradient|string;private backgroundTheme?:ThemeId;private floorFill?:CanvasGradient|string;private floorTheme?:ThemeId;private floorY=0;
+ private backgroundFill?:CanvasGradient|string;
  private arena:Canvas;private renderer:Renderer;private ctx:CanvasRenderingContext2D;private sync:ChallengeSync;
  private view=layout(375,667);private dpr=1;private previous=0;private active=true;private online=false;private offlinePreference=false;private busy=false;private lastEnd=-1;
  private touch?:{id:number;x:number;y:number;moved:boolean;drag:boolean;lastY:number;mode?:GameMode};private actions:{rect:Rect;run:()=>void}[]=[];
@@ -134,14 +133,11 @@ export class MiniGameApp {
   // Candy-night sky with two soft glows, like the web version.
   // Deep-space backdrop: one cached linear gradient (cheap). Radial glows or a full-screen image blit every frame
   // cost up to half the frame rate on tablets, so the WeChat build keeps the plain gradient.
-  // 2.24 scene themes: the sky matches the arena's theme (one cached gradient per theme, still cheap).
-  const theme=themeFor(this.game.mode,this.game.mode==='endless'?this.game.reachedLevel:this.game.levels.current.number);this.renderer.theme=theme;
-  if(!this.backgroundFill||this.backgroundTheme!==theme){const sky=THEMES[theme].sky,gradient=c.createLinearGradient(0,0,0,v.height);gradient?.addColorStop(0,sky[0]);gradient?.addColorStop(.45,sky[1]);gradient?.addColorStop(1,sky[2]);this.backgroundFill=gradient||OCEAN.colors.background;this.backgroundTheme=theme;}
+  if(!this.backgroundFill){const gradient=c.createLinearGradient(0,0,0,v.height);gradient?.addColorStop(0,'#081028');gradient?.addColorStop(.45,'#050816');gradient?.addColorStop(1,'#03050C');this.backgroundFill=gradient||OCEAN.colors.background;
+}
   c.fillStyle=this.backgroundFill;c.fillRect(0,0,v.width,v.height);
   const g=this.game;drawHud(c,g,{x:6,y:v.hudY,width:v.width-12,height:v.hudHeight});
-  if(!this.panel.ranking&&!this.panel.friend)c.drawImage(this.arena as CanvasImageSource,v.arena.x,v.arena.y,v.arena.width,v.arena.height);
-  // Continue the scene's floor colour below the play view (one small cached gradient), so the theme has no hard edge.
-  {const y0=v.arena.y+v.arena.height;if(y0<v.height){if(this.floorTheme!==theme||this.floorY!==y0){const t=THEMES[theme],fg=c.createLinearGradient(0,y0,0,v.height);fg?.addColorStop(0,t.floor);fg?.addColorStop(1,t.sky[2]);this.floorFill=fg||t.floor;this.floorTheme=theme;this.floorY=y0;}c.fillStyle=this.floorFill!;c.fillRect(v.arena.x,y0,v.arena.width,v.height-y0);}}this.actions=[];
+  if(!this.panel.ranking&&!this.panel.friend)c.drawImage(this.arena as CanvasImageSource,v.arena.x,v.arena.y,v.arena.width,v.arena.height);this.actions=[];
   const button=(rect:Rect,label:string,run:()=>void)=>{neonButton(c,rect,'cyan',rect.height/2);c.font='700 15px '+OCEAN.fonts.body;c.textAlign='center';c.textBaseline='middle';c.fillStyle=NEON.cyan;c.fillText(label,rect.x+rect.width/2,rect.y+rect.height/2,rect.width-16);this.actions.push({rect,run});};
   const iconButton=(rect:Rect,icon:IconName,run:()=>void,accent:NeonAccent|'gear'|'pink'='dim')=>{if(accent==='gear'||accent==='pink')flatCandy(c,rect,accent==='gear'?['#3A3F7A','#262A5C','#171A40']:['#FF8CC6','#E0458F','#A82A66']);else candyButton(c,rect,accent==='gold'?'gold':'violet',12);drawIcon(c,icon,rect.x+rect.width/2,rect.y+rect.height/2,accent==='gear'?20:16,accent==='gold'?'#6A3A00':accent==='gear'?'#FFD24D':'#FFFFFF');this.actions.push({rect:{x:rect.x-2,y:rect.y-4,width:44,height:44},run});};
   const shield=g.physics.endless?.shieldSeconds??0;

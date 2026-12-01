@@ -7,7 +7,6 @@ import { C } from './GameConfig';
 import { Physics } from './Physics';
 import type { FxEvent } from './Effects';
 import { FRAME } from './WorldGeometry';
-import { THEMES, paintScene, type ThemeId } from './Themes';
 import { VIEW } from './Viewport';
 import { PowerFx } from './PowerFx';
 import { Cell } from './campaign/Patterns';
@@ -49,8 +48,6 @@ export class Renderer {
   private cache:CanvasSurface;
   private badges?:CanvasSurface;private badgeKinds:PowerKind[]=['triple','wide','halve','life','bomb','plus3','pierce','fire','lightning'];
   private backdrop?:CanvasSurface;private backdropKey='';
-  /** Scene theme behind the arena (visual only); the backdrop layer is repainted when it changes. */
-  theme:ThemeId='space';
   private bricks:CanvasSurface[]=[];private brickKey='';
   private glows=new Map<string,CanvasSurface|null>();
   private stopObserver?:()=>void;
@@ -264,20 +261,28 @@ export class Renderer {
   /** Background, arena bowl, glowing rim, frame and danger zone: redrawn only on resize or level change. */
   private drawBackdrop(c:Ctx,wall:Physics['wall']){
     const a=C.arena;
-    // Scene theme (2.24): sky, glows, stars and scenery, painted once into this cached layer.
-    const t=THEMES[this.theme];paintScene(c,t);
+    // Deep space: near-black navy, a faint nebula and a fixed starfield (painted once, then cached).
+    const bg=c.createLinearGradient?.(0,0,0,C.height);
+    if(bg){bg.addColorStop(0,'#060A1A');bg.addColorStop(.5,'#040713');bg.addColorStop(1,'#03050C');}
+    c.fillStyle=bg||OCEAN.colors.background;c.fillRect(0,0,C.width,C.height);
+    for(const [x,y,r,color] of [[120,180,380,'rgba(110,70,255,.16)'],[700,560,420,'rgba(40,160,255,.12)'],[300,1000,360,'rgba(255,80,170,.07)']] as const){
+      const neb=c.createRadialGradient?.(x,y,0,x,y,r);if(!neb)continue;neb.addColorStop(0,color);neb.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=neb;c.fillRect(0,0,C.width,C.height);}
+    let seed=20260213;const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+    for(let i=0;i<220;i++){const x=rnd()*C.width,y=rnd()*C.height,r=rnd()<.9?.6+rnd()*.7:1.2+rnd()*.8,tint=rnd();
+      c.globalAlpha=.35+rnd()*.6;c.fillStyle=tint<.15?'#9FD8FF':tint<.25?'#FFD9F2':'#FFFFFF';c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
+    c.globalAlpha=1;
     // Arena: a dark glass dome with a faint holographic grid.
     const bowl=c.createRadialGradient?.(a.x,a.y-a.radius*.3,a.radius*.05,a.x,a.y,a.radius);
-    if(bowl){bowl.addColorStop(0,t.dome[0]);bowl.addColorStop(.75,t.dome[1]);bowl.addColorStop(1,t.dome[2]);}
+    if(bowl){bowl.addColorStop(0,'rgba(30,52,110,.55)');bowl.addColorStop(.75,'rgba(10,18,44,.75)');bowl.addColorStop(1,'rgba(4,8,22,.9)');}
     c.beginPath();c.arc(a.x,a.y,a.radius,0,Math.PI*2);c.fillStyle=bowl||'rgba(10,18,44,.8)';c.fill();
     c.save();c.beginPath();c.arc(a.x,a.y,a.radius,0,Math.PI*2);c.clip();
-    c.strokeStyle=t.grid;c.lineWidth=1;for(let r=72;r<a.radius;r+=72){c.beginPath();c.arc(a.x,a.y,r,0,Math.PI*2);c.stroke();}
-    c.beginPath();c.moveTo(a.x-a.radius,a.y);c.lineTo(a.x+a.radius,a.y);c.moveTo(a.x,a.y-a.radius);c.lineTo(a.x,a.y+a.radius);c.strokeStyle=t.grid;c.stroke();c.restore();
+    c.strokeStyle='rgba(79,227,255,.05)';c.lineWidth=1;for(let r=72;r<a.radius;r+=72){c.beginPath();c.arc(a.x,a.y,r,0,Math.PI*2);c.stroke();}
+    c.beginPath();c.moveTo(a.x-a.radius,a.y);c.lineTo(a.x+a.radius,a.y);c.moveTo(a.x,a.y-a.radius);c.lineTo(a.x,a.y+a.radius);c.strokeStyle='rgba(79,227,255,.05)';c.stroke();c.restore();
     // Holographic rim: soft cyan glow, a crisp core and fine tick marks every 6°.
     c.lineCap='round';
-    for(const [width,alpha] of [[30,.05],[18,.09],[9,.16],[4,.34]] as const){c.beginPath();c.arc(a.x,a.y,a.radius,wall.startAngle,wall.endAngle);c.strokeStyle=rgba(t.rim,alpha);c.lineWidth=width;c.stroke();}
-    c.beginPath();c.arc(a.x,a.y,a.radius,wall.startAngle,wall.endAngle);c.strokeStyle=t.rimCore;c.lineWidth=Math.max(1.6,wall.width);c.stroke();
-    c.lineCap='butt';c.strokeStyle=rgba(t.rim,.4);c.lineWidth=1;
+    for(const [width,alpha] of [[18,.06],[9,.13],[4,.3]] as const){c.beginPath();c.arc(a.x,a.y,a.radius,wall.startAngle,wall.endAngle);c.strokeStyle=rgba(OCEAN.colors.accent,alpha);c.lineWidth=width;c.stroke();}
+    c.beginPath();c.arc(a.x,a.y,a.radius,wall.startAngle,wall.endAngle);c.strokeStyle='#D8FBFF';c.lineWidth=Math.max(1.6,wall.width);c.stroke();
+    c.lineCap='butt';c.strokeStyle='rgba(120,235,255,.35)';c.lineWidth=1;
     // Skip ticks over the exit gap (centred straight down, at π/2).
     const gapHalf=wall.startAngle-Math.PI/2+.04;
     for(let deg=0;deg<360;deg+=6){const t=deg*Math.PI/180;if(Math.abs(t-Math.PI/2)<gapHalf)continue;
@@ -381,7 +386,7 @@ export class Renderer {
     const blit=(layer:CanvasSurface)=>{c.setTransform(1,0,0,1,0,0);c.drawImage(layer as CanvasImageSource,ox,oy);c.setTransform(this.ratio,0,0,this.ratio,ox,oy);};
     c.setTransform(this.ratio,0,0,this.ratio,ox,oy);
 
-    const backdropKey=wall.exitHalfWidth+':'+this.canvas.width+':'+this.theme;
+    const backdropKey=wall.exitHalfWidth+':'+this.canvas.width;
     if(!this.backdrop&&this.host.createSurface)this.backdrop=this.host.createSurface();
     if(this.backdrop){
       if(this.backdropKey!==backdropKey){this.backdrop.width=this.cache.width;this.backdrop.height=this.cache.height;const bc=this.backdrop.getContext('2d');if(bc){bc.setTransform(this.ratio,0,0,this.ratio,0,0);this.drawBackdrop(bc,wall);}this.backdropKey=backdropKey;}
