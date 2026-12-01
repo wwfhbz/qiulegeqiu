@@ -2,7 +2,7 @@ import {expect,it} from 'vitest';
 import {Game} from '../src/Game';
 import {C} from '../src/GameConfig';
 import {EndlessField} from '../src/endless/EndlessField';
-import {ENDLESS_V8,ENDLESS_V9,ENDLESS_V10,ENDLESS_CURRENT,endlessCellKind,descentInterval} from '../src/endless/EndlessRules';
+import {ENDLESS_V8,ENDLESS_V9,ENDLESS_V10,ENDLESS_V11,ENDLESS_CURRENT,endlessCellKind,descentInterval} from '../src/endless/EndlessRules';
 import {EndlessBest} from '../src/endless/EndlessBest';
 import {Cell} from '../src/campaign/Patterns';
 
@@ -10,7 +10,7 @@ const kindsAt=(stage:number)=>{const seen=new Set<number>();for(let i=0;i<2000;i
 const sink=(f:EndlessField,rows:number)=>{for(let i=0;i<rows;i++)(f as unknown as {descend():void}).descend();};
 
 it('1.8 为当前无尽规则：特殊砖按阶段加入——6 阶段硬砖、8 炸弹、14 三击砖、24 钢砖',()=>{
- expect(ENDLESS_CURRENT).toBe(ENDLESS_V10);
+ expect(ENDLESS_CURRENT).toBe(ENDLESS_V11);
  expect([...kindsAt(5)]).toEqual([Cell.Normal]);
  expect(kindsAt(6).has(Cell.Hard2)).toBe(true);expect(kindsAt(7).has(Cell.Bomb)).toBe(false);
  expect(kindsAt(8).has(Cell.Bomb)).toBe(true);expect(kindsAt(13).has(Cell.Hard3)).toBe(false);

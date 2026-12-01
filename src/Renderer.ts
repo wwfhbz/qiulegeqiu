@@ -47,7 +47,7 @@ export class Renderer {
   private startHint=new StartHint();
   private cache:CanvasSurface;
   private badges?:CanvasSurface;private badgeKinds:PowerKind[]=['triple','wide','halve','life','bomb','plus3','pierce','fire','lightning'];
-  private backdrop?:CanvasSurface;private backdropKey='';
+  private backdrop?:CanvasSurface;private backdropKey='';private exitMark=0;
   private bricks:CanvasSurface[]=[];private brickKey='';
   private glows=new Map<string,CanvasSurface|null>();
   private stopObserver?:()=>void;
@@ -377,6 +377,9 @@ export class Renderer {
     this.roundOver=ready||!p.balls.some(ball=>ball.alive);
     this.consume(p.effects.events,p.effects.eventSeq,now);
     const c = this.ctx, a = C.arena, wall=p.wall;
+    // Endless 1.10: announce each widening of the bottom opening (a new run starts narrow again, so a drop just resets the mark).
+    if(wall.exitHalfWidth>this.exitMark+.05&&this.exitMark>0&&p.endless){this.popup('clear','出口变宽！','难度提升',a.x,wall.endpointY-150,now,OCEAN.colors.warning,40,1500);this.ring(a.x,wall.endpointY,now,800,10,wall.exitHalfWidth*1.3,OCEAN.colors.warning,4);}
+    this.exitMark=wall.exitHalfWidth;
     // Screen shake decays quickly; reduced on weak devices.
     let sx=0,sy=0;if(now<this.shakeUntil){const k=(this.shakeUntil-now)/(OCEAN.motion.shakeSeconds*1000),amp=this.shakePower*k*k*(low?.5:1);sx=(Math.random()*2-1)*amp;sy=(Math.random()*2-1)*amp;}
     c.setTransform(this.ratio, 0, 0, this.ratio, 0, 0); c.clearRect(0, 0, VIEW.width, VIEW.height);
