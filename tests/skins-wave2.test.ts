@@ -2,7 +2,8 @@ import {it,expect} from 'vitest';
 import {SKIN_CATALOG,findSkin,skinPrice} from '../src/campaign/SkinCatalog';
 import {ShardWallet} from '../src/campaign/Shards';
 import {Wardrobe} from '../wechat-game/src/Wardrobe';
-import {paintPaddleSkin,paintSkinTrail,paintSkinBalls} from '../src/SkinPaint';
+import {paintPaddleSkin,paintSkinTrail,paintSkinBalls,setSkinArt,hasSkinArt,loadSkinArt,SKIN_ART_IDS} from '../src/SkinPaint';
+import {readdirSync,statSync} from 'node:fs';
 import {TRAIL_SKINS,PADDLE_SKINS,isTrailSkin,isPaddleSkin,migratePaddle} from '../shared/Skins';
 
 const memory=()=>{const m=new Map<string,unknown>();return {read:(k:string)=>m.get(k),write:(k:string,v:unknown)=>{m.set(k,JSON.parse(JSON.stringify(v)));}};};
@@ -31,4 +32,18 @@ it('每款新皮肤的绘制（挡板、拖尾、球头）都能在任意时间�
  for(const now of [0,1234,98765]){for(const id of ['frost','thunder','dragon'] as const)paintPaddleSkin(ctx,id,400,1018,129,12,now);
   for(const id of ['prism','phoenix','galaxy'] as const){paintSkinTrail(ctx,id,balls,18,now);paintSkinBalls(ctx,id,balls,true,now);}}
  expect(calls.n).toBeGreaterThan(500);
+});
+it('你提供的原图作为皮肤贴图：6 张透明 PNG 都在，加载后挡板和拖尾改用原图绘制（未加载时用手绘版兜底）',()=>{
+ const files=readdirSync('public/skin-art').filter(f=>f.endsWith('.png')).sort();expect(files).toEqual([...SKIN_ART_IDS].map(id=>id+'.png').sort());
+ let total=0;for(const f of files){const size=statSync('public/skin-art/'+f).size;expect(size).toBeLessThan(40000);total+=size;}expect(total).toBeLessThan(120000);
+ // Loader: one image per sprite, from the given base path; onload registers it.
+ const made:{src:string;width:number;height:number;onload?:(()=>void)|null}[]=[];loadSkinArt('assets/skins/',()=>{const im={src:'',width:256,height:100,onload:null as (()=>void)|null};made.push(im);return im;});
+ expect(made.map(m=>m.src)).toEqual(SKIN_ART_IDS.map(id=>'assets/skins/'+id+'.png'));expect(hasSkinArt('dragon')).toBe(false);
+ for(const m of made)m.onload?.();for(const id of SKIN_ART_IDS)expect(hasSkinArt(id)).toBe(true);
+ const draws:unknown[][]=[];const {ctx}=fakeCtx();(ctx as unknown as {drawImage:(...a:unknown[])=>void}).drawImage=(...a)=>{draws.push(a);};
+ paintPaddleSkin(ctx,'dragon',400,1018,129,12,0);expect(draws).toHaveLength(1);expect(draws[0][0]).toBe(made[SKIN_ART_IDS.indexOf('dragon')]);
+ const ball={x:200,y:300,vx:-200,vy:-300,radius:4.5,alive:true};paintSkinTrail(ctx,'phoenix',[ball],18,0);expect(draws).toHaveLength(2);
+ // Old skins are still painted by hand.
+ paintPaddleSkin(ctx,'gold',400,1018,129,12,0);paintSkinTrail(ctx,'comet',[ball],18,0);expect(draws).toHaveLength(2);
+ setSkinArt('frost',{} as CanvasImageSource,0,0);// zero-size images are ignored (stay on the loaded art)
 });

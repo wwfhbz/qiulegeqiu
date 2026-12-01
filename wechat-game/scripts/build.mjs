@@ -40,6 +40,8 @@ export async function buildWechatGame({configRoot=CLIENT_ROOT,development=false,
   fs.mkdirSync(join(stage,'assets'),{recursive:true});
   // The ranking art ships as a JPEG (~140KB, the web PNG is 1.4MB); the image has no transparency.
   fs.copyFileSync(join(CLIENT_ROOT,'assets/ranking-scene.jpg'),join(stage,'assets/ranking-scene.jpg'));
+  // 2.25 artwork skins (transparent PNG sprites, ~60KB together), shared with the web build's public/skin-art.
+  fs.mkdirSync(join(stage,'assets/skins'),{recursive:true});for(const f of fs.readdirSync(join(REPO_ROOT,'public/skin-art')).filter(f=>f.endsWith('.png')))fs.copyFileSync(join(REPO_ROOT,'public/skin-art',f),join(stage,'assets/skins',f));
   fs.writeFileSync(join(stage,'game.json'),JSON.stringify(gameConfig,null,2)+'\n');
   const project=JSON.parse(fs.readFileSync(join(CLIENT_ROOT,'project.config.json'),'utf8'));Object.assign(project,{appid:config.appid,miniprogramRoot:'./',projectname:GAME_NAME,description:`${GAME_NAME} 微信小游戏 V${MINIGAME_VERSION}`});
   fs.writeFileSync(join(stage,'project.config.json'),JSON.stringify(project,null,2)+'\n');

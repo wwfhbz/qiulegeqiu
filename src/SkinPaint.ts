@@ -16,6 +16,35 @@ export function starPath(c:CanvasRenderingContext2D,x:number,y:number,r:number,r
 /** A feather / flame tongue: a curved leaf shape from (x,y) pointing along angle a. */
 export function featherPath(c:CanvasRenderingContext2D,x:number,y:number,len:number,width:number,a:number){const cs=Math.cos(a),sn=Math.sin(a),P=(u:number,v:number)=>[x+u*cs-v*sn,y+u*sn+v*cs] as const;
  const [tx,ty]=P(len,0),[l1x,l1y]=P(len*.35,-width),[r1x,r1y]=P(len*.5,width*.7);c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(l1x,l1y,tx,ty);c.quadraticCurveTo(r1x,r1y,x,y);c.closePath();}
+/**
+ * 2.25 artwork skins: the player-supplied art for the second wave, cut out to transparent sprites
+ * (public/skin-art/*.png). Hosts load them once with loadSkinArt; until an image has loaded (or in tests)
+ * the hand-painted version below is used, so nothing ever waits on an image.
+ */
+export const SKIN_ART_IDS=['frost','thunder','dragon','prism','phoenix','galaxy'] as const;
+export type SkinArtId=typeof SKIN_ART_IDS[number];
+interface SkinArt {img:CanvasImageSource;w:number;h:number}
+const ART:Partial<Record<SkinArtId,SkinArt>>={};
+/** Paddle art: drawn width as a multiple of the paddle width, and the art's height fraction that sits on the paddle line. */
+const PADDLE_ART:Partial<Record<SkinArtId,{width:number;line:number}>>={frost:{width:1.3,line:.5},thunder:{width:1.22,line:.5},dragon:{width:1.3,line:.62}};
+/** Trail art: where the ball sits in the sprite, which way the art is flying (radians) and its drawn width in game units. */
+const TRAIL_ART:Partial<Record<SkinArtId,{hx:number;hy:number;angle:number;width:number;upright:boolean}>>={
+ galaxy:{hx:164.7,hy:71.3,angle:-.54,width:76,upright:true},
+ phoenix:{hx:180,hy:48,angle:-.52,width:96,upright:true},
+ prism:{hx:85,hy:206,angle:Math.PI/2,width:44,upright:false},
+};
+export function setSkinArt(id:SkinArtId,img:CanvasImageSource,w:number,h:number){if(w>0&&h>0)ART[id]={img,w,h};}
+export function hasSkinArt(id:string){return !!ART[id as SkinArtId];}
+/** Load every art sprite from base (e.g. 'assets/skins/' in WeChat, '/skin-art/' on the web). */
+type ArtImage={src:string;width?:number;height?:number;onload?:((...args:never[])=>unknown)|null};
+export function loadSkinArt(base:string,create:()=>ArtImage|undefined|null){
+ for(const id of SKIN_ART_IDS){try{const im=create();if(!im)return;im.onload=()=>setSkinArt(id,im as unknown as CanvasImageSource,im.width??0,im.height??0);im.src=base+id+'.png';}catch{/* No image support: keep the painted fallback. */}}}
+function paddleArt(c:CanvasRenderingContext2D,id:SkinArtId,x:number,y:number,w:number,h:number){const art=ART[id],spec=PADDLE_ART[id];if(!art||!spec)return false;
+ const dw=w*spec.width,dh=dw*art.h/art.w;c.drawImage(art.img,x-dw/2,y+h/2-dh*spec.line,dw,dh);return true;}
+function trailArt(c:CanvasRenderingContext2D,id:SkinArtId,ball:SkinBall){const art=ART[id],spec=TRAIL_ART[id];if(!art||!spec)return false;
+ const move=Math.atan2(ball.vy,ball.vx),k=spec.width/art.w;c.save();c.translate(ball.x,ball.y);c.rotate(move-spec.angle);
+ // Keep a bird (or the comet's lit side) upright when flying leftwards.
+ if(spec.upright&&Math.cos(move)<0)c.scale(1,-1);c.scale(k,k);c.drawImage(art.img,-spec.hx,-spec.hy,art.w,art.h);c.restore();return true;}
 const RAINBOW=['#FF5E6A','#FFB347','#FFE45C','#6BF2A0','#4FD5FF','#7A8CFF','#D07CFF'];
 /** Jagged lightning from (x1,y1) to (x2,y2); flickers with the 60ms frame bucket. */
 function bolt(c:CanvasRenderingContext2D,x1:number,y1:number,x2:number,y2:number,amp:number,seed:number,segments=7){c.beginPath();c.moveTo(x1,y1);
@@ -37,6 +66,7 @@ export function paintSkinBalls(c:CanvasRenderingContext2D,trail:TrailSkin,balls:
 /** A paddle skin drawn over the paddle rectangle centred on x (same size as the plain paddle). */
 export function paintPaddleSkin(c:CanvasRenderingContext2D,skin:Exclude<PaddleSkin,'default'>,x:number,y:number,w:number,h:number,now:number){
    const left=x-w/2,r=h/2;c.save();
+   if((skin==='frost'||skin==='thunder'||skin==='dragon')&&paddleArt(c,skin,x,y,w,h)){c.restore();return;}
    c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.roundRect(left,y+3,w,h,r);c.fill();
    if(skin==='neon'){
     const g=c.createLinearGradient(left,0,left+w,0);g?.addColorStop(0,'#FF4FD8');g?.addColorStop(.5,'#7A5CFF');g?.addColorStop(1,'#4FE3FF');
@@ -122,6 +152,7 @@ export function paintPaddleSkin(c:CanvasRenderingContext2D,skin:Exclude<PaddleSk
 export function paintSkinTrail(c:CanvasRenderingContext2D,trail:Exclude<TrailSkin,'none'>,balls:readonly SkinBall[],base:number,now:number){
    let drawn=0;c.save();c.lineCap='round';
    for(const ball of balls)if(ball.alive){if(++drawn>24)break;
+    if((trail==='prism'||trail==='phoenix'||trail==='galaxy')&&trailArt(c,trail,ball))continue;
     const speed=Math.hypot(ball.vx,ball.vy)||1,ux=ball.vx/speed,uy=ball.vy/speed,px=-uy,py=ux,r=ball.radius;
     if(trail==='heart'){
      for(let k=0;k<4;k++){const d=r*2.6+k*12,sway=Math.sin(now/140+k*1.7+ball.x*.05)*2.6*k/3,x=ball.x-ux*d+px*sway,y=ball.y-uy*d+py*sway,hr=r*(1.3-k*.18);

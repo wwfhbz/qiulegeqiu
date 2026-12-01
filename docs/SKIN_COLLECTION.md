@@ -44,6 +44,11 @@
 | 银河星辰 | 拖尾 | 传说 | 100 | ★28 |
 | 神龙之刃 | 挡板 | 传说 | 100 | ★30 |
 
+## 原图贴图（V2.25）
+第二批 6 款使用玩家提供的效果图，抠成透明 PNG 放在 `public/skin-art/`（网页直接引用；微信构建时复制到 `dist/assets/skins/`）。
+锚点、尺寸和飞行方向在 `src/SkinPaint.ts` 的 `PADDLE_ART` / `TRAIL_ART`。图片未加载完成时使用同文件里的手绘版。
+换图：用同名 PNG 替换即可（保持透明背景，单张建议 40KB 以内）。
+
 ## 兼容与迁移
 - 存储键与之前完全相同（`wechat-trails / wechat-paddles / wechat-trail / wechat-paddle / wechat-trail-trials /
   wechat-trial-day / wechat-shards / wechat-stars`），升级后碎片余额、永久皮肤、试用到期时间、星星进度都保留。
