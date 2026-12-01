@@ -3,6 +3,7 @@ import {drawModePicker,drawLevelMap,type MapView,modePickerLayout,drawResultPage
 import {OCEAN} from '../../shared/VisualTheme';
 import {neonButton,glowText,NEON,type NeonAccent} from '../../shared/CanvasUI';
 import {drawCollection,drawSkinDetail,type CollectionView} from './Collection';
+import {drawWelfare,type WelfareView} from './WelfareView';
 import {skinKey} from '../../src/campaign/SkinCatalog';
 import {GAME_NAME} from '../../shared/Brand';
 import type {CanvasSurface} from '../../src/platform/Contracts';
@@ -26,6 +27,11 @@ export class Panel {
  showResult(title:string,lines:string[],actions:Action[],view:ResultView){this.show(title,lines,actions);this.resultView=view;}
  /** 2.22 皮肤收藏馆: full-screen page; taps are reported as ids to the App. */
  collection?:{view:CollectionView;onHit:(id:string)=>void;scroll:number;maxScroll:number};
+ /** 2.23 福利中心: full-screen page; taps are reported as ids to the App. */
+ welfare?:{view:WelfareView;onHit:(id:string)=>void};
+ showWelfare(view:WelfareView,onHit:(id:string)=>void){this.show('福利中心',[],[]);this.welfare={view,onHit};}
+ /** Red dot on the picker's 福利 key (something waits to be claimed). */
+ welfareDot=false;
  showCollection(view:CollectionView,onHit:(id:string)=>void){const scroll=this.collection?.view.tab===view.tab?this.collection.scroll:0;this.show('皮肤收藏馆',[],[]);this.collection={view,onHit,scroll,maxScroll:0};}
  /** Shard count shown as a badge on the mode picker's 皮肤 key. */
  shards=0;
@@ -34,8 +40,8 @@ export class Panel {
  /** Star total shown on the mode picker's level-map button. */
  mapStars='0/36';
  showMap(actions:Action[],view:MapView){this.show('关卡地图',[],actions);this.mapView=view;}
- show(title:string,lines:string[],actions:Action[]){this.friend?.hide();this.friend=undefined;this.collection=undefined;this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;this.title=title;this.lines=lines;this.actions=actions;}
- close(){this.friend?.hide();this.friend=undefined;this.collection=undefined;this.title='';this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;}
+ show(title:string,lines:string[],actions:Action[]){this.friend?.hide();this.friend=undefined;this.collection=undefined;this.welfare=undefined;this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;this.title=title;this.lines=lines;this.actions=actions;}
+ close(){this.friend?.hide();this.friend=undefined;this.collection=undefined;this.welfare=undefined;this.title='';this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;}
  showRanking(view:RankingView,actions:RankingAction[],inspect?:(row:import('../../src/online/ranking/Presentation').RankingScore)=>void){this.show('全球历史排行榜',[view.note||'',...view.items.map(row=>`${row.rank}. ${row.display_name} ${row.score}`)],actions);this.ranking=new RankingCanvas(view,actions,inspect,this.canvasFactory?()=>this.rankSurface??=this.canvasFactory!():undefined);}
  showFriends(friend:FriendBoard){this.show('好友排行榜',[],[]);this.friend=friend;}
  scroll(dy:number,x:number,startY:number){if(this.collection&&!this.collection.view.detail){const k=this.collection;k.scroll=Math.max(0,Math.min(k.maxScroll,k.scroll-dy));return;}if(this.friend){this.friend.scroll(dy,x,startY);return;}if(this.ranking&&inside(this.ranking.body,x,startY))this.ranking.scroll(dy);}
@@ -44,7 +50,9 @@ export class Panel {
  private accentFor(label:string):NeonAccent{const text=label.replace('▶ ','');return text.includes('闯关')?'cyan':text.includes('无尽')?'pink':text.startsWith('提交')?'gold':text.startsWith('关闭')||text.startsWith('取消')?'dim':'cyan';}
  draw(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,now=0,animate=true,lowDevice=false,art?:CanvasImageSource,pixelRatio=1){
   if(!this.open)return;if(this.friend){this.friend.draw(c,width,top,bottom,pixelRatio);return;}if(this.ranking){this.ranking.draw(c,width,top,bottom,now,animate,lowDevice,art,pixelRatio);return;}this.hits=[];c.textBaseline='alphabetic';
-  if(this.reviveView){const r=drawReviveCard(c,width,this.screen?.height??bottom,this.reviveView,now);if(this.actions[0])this.hits.push({rect:r.watch,run:this.actions[0].run});if(this.actions[1])this.hits.push({rect:r.skip,run:this.actions[1].run});return;}
+  if(this.reviveView){const r=drawReviveCard(c,width,this.screen?.height??bottom,this.reviveView,now),by=(p:string)=>this.actions.find(x=>x.label.startsWith(p));
+   for(const [rect,a] of [[r.card,by('使用复活卡')],[r.watch,by('▶ 看视频复活')],[r.skip,by('放弃')]] as const)if(rect&&a)this.hits.push({rect,run:a.run});return;}
+  if(this.welfare){const sc=this.screen??{height:bottom,top,muted:false},k=this.welfare;for(const h of drawWelfare(c,width,sc.height,top,bottom,k.view,now))this.hits.push({rect:h.rect,run:()=>k.onHit(h.id)});return;}
   if(this.collection){const sc=this.screen??{height:bottom,top,muted:false},k=this.collection,detail=k.view.detail?k.view.cards.find(x=>skinKey(x.skin.kind,x.skin.id)===k.view.detail):undefined;
    const r=drawCollection(c,width,sc.height,top,bottom,k.view,now,k.scroll);k.maxScroll=r.maxScroll;k.scroll=Math.min(k.scroll,r.maxScroll);
    // The detail sheet is modal: only its own buttons answer while it is open.
@@ -56,8 +64,8 @@ export class Panel {
    const reward=this.resultView.reward&&by(this.resultView.reward);if(v.reward&&reward)this.hits.push({rect:v.reward,run:reward.run});
    ([[v.submit,'提交本次成绩'],[v.rows[0],'闯关模式'],[v.rows[1],'无尽模式'],[v.tools[0],'查看全球排行榜'],[v.tools[1],'分享成绩']] as const).forEach(([rect,label])=>{const a=by(label);if(a)this.hits.push({rect,run:a.run});});return;}
   if(this.title==='选择游戏模式'){const sc=this.screen??{height:bottom,top,muted:false},v=modePickerLayout(width,sc.height,sc.top,bottom);
-   drawModePicker(c,width,sc.height,v,this.actions[1]?.label.startsWith('▶')?1:0,sc.muted,now,this.mapStars,this.shards);
-   [...v.rows,v.map,...v.tools].forEach((rect,i)=>{const a=this.actions[i];if(a)this.hits.push({rect,run:a.run});});return;}
+   drawModePicker(c,width,sc.height,v,this.actions[1]?.label.startsWith('▶')?1:0,sc.muted,now,this.mapStars,this.shards,this.welfareDot);
+   [...v.rows,v.map,...v.tools,v.welfare].forEach((rect,i)=>{const a=this.actions[i];if(a)this.hits.push({rect,run:a.run});});return;}
   // Candy card (same family as the revive and result pages): dimmed game, rounded card, gold primary buttons.
   const screenH=this.screen?.height??bottom;c.fillStyle='rgba(3,5,12,.8)';c.fillRect(0,0,width,screenH);
   const w=Math.min(360,width-28),x=(width-w)/2,pad=16,inner=w-pad*2;
