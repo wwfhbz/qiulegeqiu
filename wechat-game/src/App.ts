@@ -71,7 +71,7 @@ export class MiniGameApp {
   this.platform=new WechatPlatform(wx);this.canvas=this.platform.createCanvas();this.arena=this.platform.createCanvas();const cache=this.platform.createCanvas();
   this.panel.configureRankingCache(()=>this.platform.createCanvas());
 
-  const rankingImage=wx.createImage?.();if(rankingImage){rankingImage.onload=()=>{this.rankingArt=rankingImage as unknown as CanvasImageSource;};rankingImage.src="assets/ranking-scene.png";}
+  const rankingImage=wx.createImage?.();if(rankingImage){rankingImage.onload=()=>{this.rankingArt=rankingImage as unknown as CanvasImageSource;};rankingImage.src="assets/ranking-scene.jpg";}
   this.ctx=context(this.canvas);context(this.arena);context(cache);
   this.api=new WechatApi(wx,config);this.profile=new Profile(wx);this.cloud=new CloudSync(wx,this.api);
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
@@ -109,6 +109,7 @@ export class MiniGameApp {
   if(this.api.authenticated&&!this.offlinePreference)void this.sync.probe();
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
   wx.onHide(()=>this.hide());wx.onShow(()=>{this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();});wx.onWindowResize?.(()=>this.resize());
+  this.watchUpdates();
   wx.showShareMenu({menus:['shareAppMessage']});wx.onShareAppMessage(()=>this.shareData());this.makeShareImage();
  }
  resize(){this.profile?.clearButton();const w=this.wx.getWindowInfo();const menu=this.wx.getMenuButtonBoundingClientRect?.();this.view=layout(w.windowWidth,w.windowHeight,w.safeArea?.top,w.safeArea?.bottom,menu?.bottom,menu?.top,menu?.left);this.dpr=Math.min(w.pixelRatio||1,2);
@@ -116,7 +117,7 @@ export class MiniGameApp {
  run(){this.platform.start(now=>this.frame(now));}
  dispose(){this.profile.clearButton();this.panel.close();this.platform.dispose();this.renderer.dispose();this.game.dispose();}
  hide(){this.profile.clearButton();this.panel.friend?.hide();this.platform.suspend();this.game.audio.suspend();this.active=false;this.previous=0;this.touch=undefined;this.steer.end();this.game.pause();if(this.online)void this.sync.flush().catch(()=>{});}
- frame(now:number){if(!this.active)return;if(this.panel.title!=='我的资料')this.profile.clearButton();const dt=this.previous?Math.min(.1,Math.max(0,(now-this.previous)/1000)):0;this.previous=now;
+ frame(now:number){if(!this.active)return;if(this.updateReady&&!this.updatePrompted)this.promptUpdate();if(this.panel.title!=='我的资料')this.profile.clearButton();const dt=this.previous?Math.min(.1,Math.max(0,(now-this.previous)/1000)):0;this.previous=now;
   // Before the first choice the picker stays up; if another panel closes over it, show it again.
   if(this.picking&&!this.panel.open)this.modePicker();
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
@@ -398,6 +399,15 @@ export class MiniGameApp {
  private selectedPaddle(){return this.wardrobe.selectedPaddle();}
  private selectedTrail(){return this.wardrobe.selectedTrail();}
  /** Interstitials only at a natural pause (opening the menu), never in the first 3 runs and at most every 3 minutes. */
+ /**
+  * Forced update: when WeChat has downloaded a newer version, ask the player to restart (no cancel button).
+  * The prompt waits until no run is in progress and no video is playing, so a live run is never cut off.
+  */
+ private updateReady=false;private updatePrompted=false;
+ private watchUpdates(){try{const m=this.wx.getUpdateManager?.();if(!m)return;m.onUpdateReady(()=>{this.updateReady=true;this.promptUpdate();});m.onUpdateFailed?.(()=>{/* Retried by WeChat on the next cold start. */});}catch{/* Old base libraries have no update manager. */}}
+ private promptUpdate(){if(!this.updateReady||this.updatePrompted||this.busy||this.game.state==='running'||this.game.awaitingRevive)return;this.updatePrompted=true;
+  if(this.game.state==='paused')this.overlayResume=false;
+  this.wx.showModal({title:'发现新版本',content:'新版本已经准备好，重启后即可使用。你的进度、碎片和皮肤都会保留。',showCancel:false,confirmText:'立即重启',success:()=>{try{this.wx.getUpdateManager?.()?.applyUpdate();}catch{/* Applied on the next cold start. */}}});}
  private maybeInterstitial(){const runs=Number(this.platform.read(SETTING.runs))||0,now=Date.now();if(runs<3||now-this.lastInterstitial<180000)return;this.lastInterstitial=now;this.ads.showInterstitial();}
  /** One-time card after the second finished run: how to find the game again from 我的小程序. */
  private drawGuide(c:CanvasRenderingContext2D,now:number){
