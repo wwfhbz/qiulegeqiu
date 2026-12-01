@@ -1,5 +1,6 @@
-import {ENDLESS_RULES_VERSION,ENDLESS_V1_RULES_VERSION,ENDLESS_V2_RULES_VERSION,ENDLESS_V3_RULES_VERSION,ENDLESS_V4_RULES_VERSION,ENDLESS_V5_RULES_VERSION,ENDLESS_V6_RULES_VERSION,ENDLESS_V7_RULES_VERSION,ENDLESS_V8_RULES_VERSION,ENDLESS_V9_RULES_VERSION} from '../../shared/Challenge';
+import {ENDLESS_RULES_VERSION,ENDLESS_V1_RULES_VERSION,ENDLESS_V2_RULES_VERSION,ENDLESS_V3_RULES_VERSION,ENDLESS_V4_RULES_VERSION,ENDLESS_V5_RULES_VERSION,ENDLESS_V6_RULES_VERSION,ENDLESS_V7_RULES_VERSION,ENDLESS_V8_RULES_VERSION,ENDLESS_V9_RULES_VERSION,ENDLESS_V10_RULES_VERSION} from '../../shared/Challenge';
 import type {LevelConfig} from '../Levels';
+import {C} from '../GameConfig';
 import type {PowerKind} from '../PowerRules';
 /**
  * Endless mode ("压迫下沉") rules. Shared by the client and the server verifier, so everything here
@@ -72,6 +73,8 @@ export interface EndlessVariant {
  readonly adHelp?:boolean;
  /** 1.9+: lives at the start and the most a run can hold (earlier versions: 3 and 3). */
  readonly lives?:{readonly start:number;readonly max:number};
+ /** 1.10+: the bottom opening widens with the stage (see endlessExitHalfWidth). */
+ readonly exit?:{readonly startStage:number;readonly everyStages:number;readonly steps:number;readonly maxHalfWidth:number};
 }
 /** endless-1.0.0: drops every 8 → 30 bricks; the wall stopped 80% down the bowl. */
 export const ENDLESS_V1:EndlessVariant={drops:{start:8,growEvery:250,max:30},floor:'legacy'};
@@ -114,7 +117,13 @@ export const ENDLESS_V8:EndlessVariant={...ENDLESS_V7,reviveRows:20};
 export const ENDLESS_V9:EndlessVariant={...ENDLESS_V8,special:true,refill:{below:350,factor:.5,minTicks:90},dropSpacing:{ticks:132,pending:20},adHelp:true};
 /** endless-1.9.0: one life at the start; +1 life drops raise it to at most two. */
 export const ENDLESS_V10:EndlessVariant={...ENDLESS_V9,lives:{start:1,max:2}};
-export const ENDLESS_CURRENT=ENDLESS_V10;
+/**
+ * endless-1.10.0: from stage 4 the opening widens every 3 stages, 13 equal steps, fully open at stage 40.
+ * Fully open, the opening's edges sit on the endless death line (y 787): half-width 206.3 from the 80.7 start,
+ * i.e. the visible gap grows from 160 to about 411.
+ */
+export const ENDLESS_V11:EndlessVariant={...ENDLESS_V10,exit:{startStage:4,everyStages:3,steps:13,maxHalfWidth:206.3}};
+export const ENDLESS_CURRENT=ENDLESS_V11;
 /** Lives at the start of a run and the cap for +1 life drops. */
 export function endlessLives(variant:EndlessVariant=ENDLESS_CURRENT){return variant.lives??{start:ENDLESS.lives,max:ENDLESS.lives};}
 /**
@@ -152,6 +161,9 @@ export const ENDLESS_LEVEL:LevelConfig={number:1,name:'无尽模式',speedScale:
 
 /** One reviewed version registry shared by Game and API replay dispatch. Unknown versions never fall back. */
 export const ENDLESS_VARIANTS:Readonly<Record<string,EndlessVariant>>={
- [ENDLESS_V1_RULES_VERSION]:ENDLESS_V1,[ENDLESS_V2_RULES_VERSION]:ENDLESS_V2,[ENDLESS_V3_RULES_VERSION]:ENDLESS_V3,[ENDLESS_V4_RULES_VERSION]:ENDLESS_V4,[ENDLESS_V5_RULES_VERSION]:ENDLESS_V5,[ENDLESS_V6_RULES_VERSION]:ENDLESS_V6,[ENDLESS_V7_RULES_VERSION]:ENDLESS_V7,[ENDLESS_V8_RULES_VERSION]:ENDLESS_V8,[ENDLESS_V9_RULES_VERSION]:ENDLESS_V9,[ENDLESS_RULES_VERSION]:ENDLESS_V10,
+ [ENDLESS_V1_RULES_VERSION]:ENDLESS_V1,[ENDLESS_V2_RULES_VERSION]:ENDLESS_V2,[ENDLESS_V3_RULES_VERSION]:ENDLESS_V3,[ENDLESS_V4_RULES_VERSION]:ENDLESS_V4,[ENDLESS_V5_RULES_VERSION]:ENDLESS_V5,[ENDLESS_V6_RULES_VERSION]:ENDLESS_V6,[ENDLESS_V7_RULES_VERSION]:ENDLESS_V7,[ENDLESS_V8_RULES_VERSION]:ENDLESS_V8,[ENDLESS_V9_RULES_VERSION]:ENDLESS_V9,[ENDLESS_V10_RULES_VERSION]:ENDLESS_V10,[ENDLESS_RULES_VERSION]:ENDLESS_V11,
 };
+/** Half-width of the bowl's bottom opening at a stage (geometry only; the start matches ENDLESS_LEVEL's 160 gap). */
+export function endlessExitHalfWidth(variant:EndlessVariant,stage:number){const base=(ENDLESS_LEVEL.exitWidth!+C.arena.wallWidth)/2,e=variant.exit;if(!e)return base;
+ const step=stage<e.startStage?0:Math.min(e.steps,1+Math.floor((stage-e.startStage)/e.everyStages));return Math.round((base+(e.maxHalfWidth-base)*step/e.steps)*10)/10;}
 export function endlessVersion(variant:EndlessVariant){const version=Object.keys(ENDLESS_VARIANTS).find(key=>ENDLESS_VARIANTS[key]===variant);if(!version)throw Error('未知无尽规则配置');return version;}

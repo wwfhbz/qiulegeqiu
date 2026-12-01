@@ -9,12 +9,12 @@ import { C } from './GameConfig';
 import { Blocks } from './Blocks';
 import { Boss } from './campaign/Boss';
 import { Cell } from './campaign/Patterns';
-import { ARENA_WALL, inExitSector,wallForLevel } from './ArenaGeometry';
+import { ARENA_WALL, arenaWall, inExitSector,wallForLevel } from './ArenaGeometry';
 import { FRAME, isBallInDeathZone } from './WorldGeometry';
 import { Effects } from './Effects';
 import { PowerUps, type PowerKind } from './PowerUps';
 import { EndlessField } from './endless/EndlessField';
-import { ENDLESS,ENDLESS_CURRENT,endlessSettings,FIRE_OFFSETS_LEGACY,endlessPower,endlessBonus,dropEvery,endlessSpeed,DROP_SALT,BONUS_SALT,type BonusKind } from './endless/EndlessRules';
+import { ENDLESS,ENDLESS_CURRENT,endlessSettings,FIRE_OFFSETS_LEGACY,endlessPower,endlessBonus,dropEvery,endlessSpeed,endlessStage,endlessExitHalfWidth,DROP_SALT,BONUS_SALT,type BonusKind } from './endless/EndlessRules';
 export interface Ball { x: number; y: number; vx: number; vy: number; radius: number; alive: boolean; previousX?: number; previousY?: number; outsideArena?: boolean; motion?:MotionState }
 export function reflect(b: Ball, nx: number, ny: number) {
   const dot = b.vx * nx + b.vy * ny;
@@ -185,7 +185,8 @@ export class Physics {
   readonly powers = new PowerUps();
   private pool: Ball[] = [];
   onSound?: (kind: SoundKind, combo?: number) => void;
-  get wall(){return wallForLevel(this.level);}
+  /** Endless 1.10+: the opening widens with the stage; everything else keeps the level's fixed opening. */
+  get wall(){const field=this.endless;return field?.variant.exit?arenaWall(endlessExitHalfWidth(field.variant,endlessStage(field.descents))):wallForLevel(this.level);}
   get wideDuration(){return this.endless?endlessSettings(this.endless.variant).wideSeconds:C.power.duration;}
   private get wideScale(){return this.endless?endlessSettings(this.endless.variant).wideScale:C.power.wideScale;}
   get paddleWidth() { return C.paddle.width * (this.level.paddleScale??1) * (this.wideRemaining > 0 ? this.wideScale : 1); }
