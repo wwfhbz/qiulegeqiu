@@ -27,7 +27,9 @@ export function modePickerLayout(width:number,height:number,top:number,bottom:nu
  // Health advisory (健康游戏忠告) on the screen every session opens on.
  const healthY=y;y+=healthH;
  // The version footer only shows when it fits below the advisory (small phones drop it).
- return {hero:heroRect,logoY,tagY:tagH?tagY:undefined,rows,map,tools,healthY,footY:y+12<=bottom?Math.min(bottom-8,y+6):undefined,tight,compact:false};
+ // 福利 gift key at the top right (clear of the hero, which is centred).
+ const welfare={x:width-side-52,y:top+4,width:52,height:56};
+ return {hero:heroRect,logoY,tagY:tagH?tagY:undefined,rows,map,tools,healthY,welfare,footY:y+12<=bottom?Math.min(bottom-8,y+6):undefined,tight,compact:false};
 }
 
 /**
@@ -134,7 +136,7 @@ export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:nu
  c.restore();
 }
 
-export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:number,v:ReturnType<typeof modePickerLayout>,selected:number,muted:boolean,now=0,stars='0/36',shards=0){
+export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:number,v:ReturnType<typeof modePickerLayout>,selected:number,muted:boolean,now=0,stars='0/36',shards=0,welfareDot=false){
  c.save();backdrop(c,width,height,now);
  // Hero: a little arena with a brick dome, a bouncing ball, a sliding paddle and an orbiting spark.
  const h=v.hero,cx=h.x+h.width/2,cy=h.y+h.height/2,r=h.width/2;
@@ -165,16 +167,19 @@ export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:nu
  void muted;pillTools(c,v.tools,[{label:'设置',icon:'gear',color:'#FFD24D'},{label:'收藏馆',icon:'spark',color:'#FF8CC6'},{label:'排行榜',icon:'trophy',color:'#FFD24D'}]);
  // Shard count on the 皮肤 key, always in sight.
  const skin=v.tools[1];if(skin)shardChip(c,skin.x+skin.width-14,skin.y-2,shards,20);
+ drawGift(c,v.welfare,welfareDot,now);
  HEALTH_ADVICE.forEach((line,i)=>canvasText(c,line,width/2,v.healthY+7+i*14,width-32,10,'rgba(200,210,235,.62)','center'));
  if(v.footY!==undefined)canvasText(c,`每局结束后可重新选择模式 · V${MINIGAME_VERSION}`,width/2,v.footY,width-40,11,OCEAN.colors.muted,'center');
  c.restore();
 }
 
-export interface ReviveView {score:number;left:number;max:number;endless:boolean}
+export interface ReviveView {score:number;left:number;max:number;endless:boolean;
+ /** 2.23: revive cards in stock (a no-ad button), and whether a rewarded video can be offered. */
+ cards?:number;ads?:boolean}
 /** Revive card over the dimmed game: glowing heart, score, a gold "watch video" button and a quiet "give up". */
 export function drawReviveCard(c:CanvasRenderingContext2D,width:number,height:number,view:ReviveView,now=0){
  c.save();c.fillStyle='rgba(3,5,12,.78)';c.fillRect(0,0,width,height);
- const w=Math.min(340,width-40),h=372,x=(width-w)/2,y=Math.max(40,(height-h)/2-20),cx=width/2;
+ const withCard=(view.cards??0)>0,withAd=view.ads!==false,extra=(withCard?58:0)-(withAd?0:58),w=Math.min(340,width-40),h=372+extra,x=(width-w)/2,y=Math.max(40,(height-h)/2-20),cx=width/2;
  c.fillStyle='#5A2AB8';c.beginPath();c.roundRect(x,y+6,w,h,26);c.fill();
  const bg=c.createLinearGradient(0,y,0,y+h);bg?.addColorStop(0,'#2A2266');bg?.addColorStop(.6,'#151A46');bg?.addColorStop(1,'#0E1236');c.fillStyle=bg||'#151A46';c.beginPath();c.roundRect(x,y,w,h,26);c.fill();
  c.strokeStyle='rgba(255,255,255,.14)';c.lineWidth=1;c.stroke();
@@ -183,18 +188,23 @@ export function drawReviveCard(c:CanvasRenderingContext2D,width:number,height:nu
  c.fillStyle='#FF5E8A';c.beginPath();c.moveTo(cx,hy+hr*.9);c.bezierCurveTo(cx-hr*1.5,hy-hr*.1,cx-hr*.7,hy-hr*1.15,cx,hy-hr*.35);c.bezierCurveTo(cx+hr*.7,hy-hr*1.15,cx+hr*1.5,hy-hr*.1,cx,hy+hr*.9);c.fill();
  c.fillStyle='rgba(255,255,255,.55)';c.beginPath();c.ellipse(cx-hr*.45,hy-hr*.35,hr*.18,hr*.12,-.6,0,Math.PI*2);c.fill();
  c.font=`900 24px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#FFFFFF';c.fillText('生命耗尽',cx,y+98,w-32);
- canvasText(c,'看完一段视频，+1 条命继续本局',cx,y+126,w-32,13,'#C9D6EE','center');
+ canvasText(c,withAd?'看完一段视频，+1 条命继续本局':'使用复活卡，+1 条命继续本局',cx,y+126,w-32,13,'#C9D6EE','center');
  canvasText(c,view.endless?'并一次清掉最底部 20 行砖':'下一球随机送：×3球 / 闪电 / 火球 / 穿透',cx,y+146,w-32,12,view.endless?'#8FA6C8':'#FFD98A','center');
  const sy=y+176;canvasText(c,'本局得分',cx,sy,w-32,12,'#A9C1DE','center');
  const score=view.score.toLocaleString('zh-CN');c.font=`900 34px ${OCEAN.fonts.numbers}`;c.fillStyle='rgba(140,60,0,.7)';c.fillText(score,cx,sy+30,w-32);
  const gold=c.createLinearGradient(0,sy+14,0,sy+46);gold?.addColorStop(0,'#FFFFFF');gold?.addColorStop(.5,'#FFE27A');gold?.addColorStop(1,'#FFB31F');c.fillStyle=gold||'#FFE27A';c.fillText(score,cx,sy+28,w-32);
- const watch={x:x+20,y:y+h-106,width:w-40,height:50},skip={x:x+20,y:y+h-48,width:w-40,height:34};
- c.fillStyle='#C9770A';c.beginPath();c.roundRect(watch.x,watch.y+5,watch.width,watch.height,18);c.fill();
- const g2=c.createLinearGradient(0,watch.y,0,watch.y+watch.height);g2?.addColorStop(0,'#FFE27A');g2?.addColorStop(1,'#FFB31F');c.fillStyle=g2||'#FFD24D';c.beginPath();c.roundRect(watch.x,watch.y,watch.width,watch.height,18);c.fill();
- c.font=`900 17px ${OCEAN.fonts.body}`;const label='看视频复活',lw=c.measureText(label).width,lx=cx-(lw+30)/2;drawIcon(c,'film',lx+11,watch.y+watch.height/2,22,'#5A2C00');c.fillStyle='#5A2C00';c.textAlign='left';c.fillText(label,lx+30,watch.y+watch.height/2);
- canvasText(c,`还可复活 ${view.left} 次（每局 ${view.max} 次）· 复活后照常上榜`,cx,watch.y-14,w-28,11,'#7E93B5','center');
+ const skip={x:x+20,y:y+h-48,width:w-40,height:34};let top=skip.y-58;
+ const watch=withAd?{x:x+20,y:top,width:w-40,height:50}:undefined;if(watch)top-=58;
+ const card=withCard?{x:x+20,y:top,width:w-40,height:50}:undefined;
+ if(card){c.fillStyle='rgba(47,199,154,.35)';c.beginPath();c.roundRect(card.x,card.y+5,card.width,card.height,18);c.fill();
+  const g1=c.createLinearGradient(0,card.y,0,card.y+card.height);g1?.addColorStop(0,'#9FF7DF');g1?.addColorStop(1,'#2FC79A');c.fillStyle=g1||'#2FC79A';c.beginPath();c.roundRect(card.x,card.y,card.width,card.height,18);c.fill();
+  canvasText(c,`使用复活卡（剩 ${view.cards}）`,cx,card.y+card.height/2,card.width-24,17,'#063A2C','center');}
+ if(watch){c.fillStyle='#C9770A';c.beginPath();c.roundRect(watch.x,watch.y+5,watch.width,watch.height,18);c.fill();
+  const g2=c.createLinearGradient(0,watch.y,0,watch.y+watch.height);g2?.addColorStop(0,'#FFE27A');g2?.addColorStop(1,'#FFB31F');c.fillStyle=g2||'#FFD24D';c.beginPath();c.roundRect(watch.x,watch.y,watch.width,watch.height,18);c.fill();
+  c.font=`900 17px ${OCEAN.fonts.body}`;const label='看视频复活',lw=c.measureText(label).width,lx=cx-(lw+30)/2;drawIcon(c,'film',lx+11,watch.y+watch.height/2,22,'#5A2C00');c.fillStyle='#5A2C00';c.textAlign='left';c.fillText(label,lx+30,watch.y+watch.height/2);}
+ canvasText(c,`还可复活 ${view.left} 次（每局 ${view.max} 次）· 复活后照常上榜`,cx,(card??watch??skip).y-14,w-28,11,'#7E93B5','center');
  canvasText(c,'放弃，查看结算',cx,skip.y+skip.height/2,w-40,13,'#8FA6C8','center');
- c.restore();return {watch,skip};
+ c.restore();return {watch,card,skip};
 }
 
 export interface MapView {readonly names:readonly string[];readonly stars:readonly number[];readonly open:readonly boolean[];readonly boss:readonly boolean[];readonly total:number;readonly max:number}
@@ -228,4 +238,16 @@ export function drawLevelMap(c:CanvasRenderingContext2D,width:number,height:numb
   c.font=`700 14px ${OCEAN.fonts.body}`;for(let k=0;k<3;k++){c.fillStyle=k<stars?'#FFD24D':'rgba(255,255,255,.2)';c.fillText('★',cx+(k-1)*16,r.y+r.height-11);}c.globalAlpha=1;});
  c.restore();
  return {nodes,close};
+}
+
+/** The picker's 福利 key: a gift box that bobs gently, with a red dot while a reward is waiting. */
+function drawGift(c:CanvasRenderingContext2D,r:{x:number;y:number;width:number;height:number},dot:boolean,now:number){
+ c.save();const cx=r.x+r.width/2,bob=dot?Math.sin(now/260)*2:0,by=r.y+20+bob;
+ const g=c.createLinearGradient(0,by-12,0,by+14);g?.addColorStop(0,'#FF8CC6');g?.addColorStop(1,'#E0458F');
+ c.fillStyle=g||'#FF6FB1';c.beginPath();c.roundRect(cx-15,by-4,30,20,5);c.fill();c.fillStyle='#FF6FB1';c.beginPath();c.roundRect(cx-17,by-12,34,10,4);c.fill();
+ c.fillStyle='#FFD24D';c.fillRect(cx-3,by-12,6,28);
+ c.strokeStyle='#FFD24D';c.lineWidth=3;c.beginPath();c.ellipse(cx-6,by-15,6,4,-.5,0,Math.PI*2);c.stroke();c.beginPath();c.ellipse(cx+6,by-15,6,4,.5,0,Math.PI*2);c.stroke();
+ canvasText(c,'福利',cx,r.y+r.height-8,r.width,12,'#FFE27A','center');
+ if(dot){c.fillStyle='#FF4F6D';c.beginPath();c.arc(cx+17,by-14,6,0,Math.PI*2);c.fill();c.lineWidth=1.5;c.strokeStyle='#FFFFFF';c.stroke();}
+ c.restore();
 }

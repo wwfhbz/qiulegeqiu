@@ -47,6 +47,8 @@ import {SKIN_CATALOG,findSkin,skinKey,skinsOf,type SkinKind} from '../../src/cam
 import {Wardrobe} from './Wardrobe';
 import {Analytics} from './Analytics';
 import {RewardGate} from './RewardGate';
+import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,WELFARE_KEYS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
+import type {WelfareView,WelfareTab} from './WelfareView';
 import type {CollectionView} from './Collection';
 import {LEVELS} from '../../src/Levels';
 import type {Wx,Canvas,Config,TouchEvent} from './Platform';
@@ -56,7 +58,7 @@ function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/
 /** Candy key in custom colours (top, bottom, drop edge): the dark gear key and the pink skins key. */
 function flatCandy(c:CanvasRenderingContext2D,r:Rect,[top,bottom,edge]:[string,string,string]){c.fillStyle=edge;c.beginPath();c.roundRect(r.x,r.y+3,r.width,r.height,12);c.fill();const g=c.createLinearGradient(0,r.y,0,r.y+r.height);g?.addColorStop(0,top);g?.addColorStop(1,bottom);c.fillStyle=g||bottom;c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,12);c.fill();c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1;c.stroke();}
 export class MiniGameApp {
- readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
+ readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly inventory!:Inventory;readonly daily!:DailyBonus;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
  readonly platform:WechatPlatform;readonly profile:Profile;private cloud:CloudSync;private scoreShareImage?:string;private sharing=false;
  private rankingArt?:CanvasImageSource;
  private backgroundFill?:CanvasGradient|string;
@@ -75,11 +77,14 @@ export class MiniGameApp {
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
   // Level map stars (this phone only; never part of scoring).
   this.progress=new CampaignProgress({read:()=>{const v=this.platform.read(STARS_KEY);return typeof v==='string'?v:null;},write:v=>this.platform.write(STARS_KEY,v)});
-  this.game.onLevelCleared=(level,stars)=>{this.progress.record(level,stars);if(stars===3){const got=this.shards.earnThreeStars(level);this.addRunShards(got);if(got)this.shardGain(got,`第${level}关首次三星`);}this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;};this.game.onLevelEntered=level=>this.progress.reach(level);
+  this.game.onLevelCleared=(level,stars)=>{this.progress.record(level,stars);if(stars===3){this.daily.record('stars3',1);const got=this.shards.earnThreeStars(level);this.addRunShards(got);if(got)this.shardGain(got,`第${level}关首次三星`);}this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;};this.game.onLevelEntered=level=>this.progress.reach(level);
   this.shards=new ShardWallet({read:()=>this.platform.read(SHARDS_KEY),write:v=>this.platform.write(SHARDS_KEY,v)});
   // 2.22: skins owned / worn / on trial (same storage keys as every earlier version) and anonymous shop stats.
   this.wardrobe=new Wardrobe({read:key=>this.platform.read(key),write:(key,value)=>this.platform.write(key,value)},this.shards,()=>this.progress.total,(kind,id)=>{if(!this.renderer)return;if(kind==='trail')this.renderer.trail=id as TrailSkin;else this.renderer.paddleSkin=id as PaddleSkin;});
-  this.analytics=new Analytics(wx);this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;
+  this.analytics=new Analytics(wx);
+  // 2.23 福利中心: stocked items, 7-day sign-in and daily tasks (local, like shards).
+  const welfareStore={read:(key:string)=>this.platform.read(key),write:(key:string,value:unknown)=>this.platform.write(key,value)};
+  this.inventory=new Inventory(welfareStore);this.daily=new DailyBonus(welfareStore,reward=>this.payReward(reward));this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;
   // V2.15 unlocked trails by stars alone: keep those for good, once (new unlocks follow the 12-star + video rule).
   if(this.platform.read(TRAIL_GRANDFATHER_KEY)!==true){const own=this.platform.read(SETTING.trails),list:string[]=Array.isArray(own)?own.filter((v):v is string=>typeof v==='string'&&isTrailSkin(v)):[];for(const [id,need] of Object.entries(LEGACY_TRAIL_STAR_UNLOCKS))if(this.progress.total>=need&&!list.includes(id))list.push(id);this.platform.write(SETTING.trails,list);this.platform.write(TRAIL_GRANDFATHER_KEY,true);}
   // 2.17: paddles that 2.15/2.16 unlocked by lifetime stars become owned for good (new skins are bought with shards).
@@ -91,7 +96,8 @@ export class MiniGameApp {
   this.vibrationOn=this.platform.read(SETTING.vibrate)!==false;
   this.ads=new WechatAds(wx,config.ads??AD_UNITS);
   // A revive is only offered when a rewarded video can play and (online) the server verifies revives for ranking.
-  this.game.canOfferRevive=()=>this.ads.rewardedAvailable&&(!this.online||this.sync.rewardsSupported);
+  // A revive card in stock counts as a way to revive, even without an ad (same verified revive event and cap).
+  this.game.canOfferRevive=()=>(this.ads.rewardedAvailable||this.inventory.count('revive')>0)&&(!this.online||this.sync.rewardsSupported);
   // A shared score card opens straight into the same mode.
   try{const mode=wx.getLaunchOptionsSync?.().query?.mode;if(mode==='endless'||mode==='campaign'){this.game.setMode(mode);this.platform.write(MODE_KEY,mode);}}catch{/* Optional API. */}
   if(this.platform.read(MODE_KEY)==='endless')this.game.setMode('endless');
@@ -116,7 +122,7 @@ export class MiniGameApp {
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
   else if(this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='levelComplete'||this.game.state==='gameOver')){if(this.game.state==='gameOver'&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.countRun();}if(!this.guide)this.practicePanel();}
   else if(!this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='gameOver'||this.game.state==='victory')&&this.lastEnd===this.game.journal.generation)this.resultPage();
-  this.game.update(dt);this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.draw(now);this.drawShardPop();
+  this.game.update(dt);this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.draw(now);this.drawShardPop();
   if(!this.game.practice&&(this.game.state==='gameOver'||this.game.state==='victory')&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.result();}
   // The banner lives only at the bottom of the result page, never during play.
   if(this.panel.resultView&&!this.guide)this.ads.showBanner(this.view.width,this.view.height,this.view.bottom);else this.ads.hideBanner();
@@ -147,14 +153,21 @@ export class MiniGameApp {
   else if(action&&g.state!=='ready'&&!this.busy){const centerY=v.arena.y+(C.arena.y-VIEW.y)*v.scale;button({x:v.width/2-70,y:centerY-22,width:140,height:44},action.label.replace('▶ ',''),()=>void this.activate());}
   // After a lost life (never at a level start): an optional rewarded video for +3 balls on the next launch.
   if(!this.panel.open&&!this.busy&&g.state==='ready'){const r={x:v.width/2-96,y:v.arena.y+v.arena.height-60,width:192,height:38};
+   const mint=(rect:Rect,label:string,run:()=>void)=>{c.fillStyle='rgba(20,110,85,.9)';c.beginPath();c.roundRect(rect.x,rect.y+3,rect.width,rect.height,19);c.fill();const mg=c.createLinearGradient(0,rect.y,0,rect.y+rect.height);mg?.addColorStop(0,'#9FF7DF');mg?.addColorStop(1,'#2FC79A');c.fillStyle=mg||'#2FC79A';c.beginPath();c.roundRect(rect.x,rect.y,rect.width,rect.height,19);c.fill();c.font=`900 14px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#063A2C';c.fillText(label,rect.x+rect.width/2,rect.y+rect.height/2,rect.width-24);this.actions.push({rect,run});};
    const film=(rect:Rect,label:string,run:()=>void)=>{candyButton(c,rect,'gold',19);drawIcon(c,'film',rect.x+26,rect.y+rect.height/2,18,'#6A3A00');c.font=`800 14px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#5A2C00';c.fillText(label,rect.x+rect.width/2+12,rect.y+rect.height/2,rect.width-56);this.actions.push({rect,run});};
    if(g.boostArmed)canvasText(c,'下一球 +3 已就绪，点击球场发射',v.width/2,r.y+r.height/2,v.width-24,12,NEON.gold,'center');
    else if(g.supplyArmed)canvasText(c,'开局补给已就绪：+3 球 · 30 秒护盾，点击球场发射',v.width/2,r.y+r.height/2,v.width-24,12,NEON.gold,'center');
    else if(g.canBoost&&this.ads.rewardedAvailable&&(!this.online||this.sync.rewardsSupported))film(r,'看视频：下一球 +3',()=>void this.watchReward('boost'));
    // Endless start supply: offered before the first launch when the server (or an offline run) can verify it.
+   // Endless start supply: a stocked item first (no video), otherwise the video; both only where the run can verify it.
+   else if(g.canSupply&&this.inventory.count('supply')>0&&this.supplyVerifiable)mint({x:v.width/2-120,y:r.y,width:240,height:r.height},`使用开局补给（剩 ${this.inventory.count('supply')}）`,()=>this.useItem('supply'));
    else if(g.canSupply&&this.supplyOffered)film({x:v.width/2-120,y:r.y,width:240,height:r.height},'看视频开局：+3 球 · 30 秒护盾',()=>void this.watchReward('supply'));}
   // Endless rescue: while the wall presses the line, a one-off button clears the bottom 5 rows (the video pauses the game).
-  if(!this.panel.open&&!this.busy&&g.state==='running'&&g.canRescue&&this.ads.rewardedAvailable&&(!this.online||this.sync.supplySupported)){
+  if(!this.panel.open&&!this.busy&&g.state==='running'&&g.canRescue&&(!this.online||this.sync.supplySupported)&&this.inventory.count('rescue')>0){
+   // A stocked rescue: used at once, no video.
+   const r={x:v.width/2-100,y:v.arena.y+v.arena.height*.58,width:200,height:38};c.fillStyle='rgba(20,110,85,.9)';c.beginPath();c.roundRect(r.x,r.y+3,r.width,r.height,19);c.fill();const mg=c.createLinearGradient(0,r.y,0,r.y+r.height);mg?.addColorStop(0,'#9FF7DF');mg?.addColorStop(1,'#2FC79A');c.fillStyle=mg||'#2FC79A';c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,19);c.fill();
+   c.font=`900 14px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#063A2C';c.fillText(`救命！使用压线救援（剩 ${this.inventory.count('rescue')}）`,r.x+r.width/2,r.y+r.height/2,r.width-16);this.actions.push({rect:r,run:()=>this.useItem('rescue')});}
+  else if(!this.panel.open&&!this.busy&&g.state==='running'&&g.canRescue&&this.ads.rewardedAvailable&&(!this.online||this.sync.supplySupported)){
    const r={x:v.width/2-100,y:v.arena.y+v.arena.height*.58,width:200,height:38};candyButton(c,r,'gold',19);drawIcon(c,'film',r.x+26,r.y+r.height/2,18,'#6A3A00');c.font=`800 14px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#5A2C00';c.fillText('救命！看视频清底部 5 行',r.x+r.width/2+12,r.y+r.height/2,r.width-56);this.actions.push({rect:r,run:()=>void this.watchReward('rescue')});}
   // Touch strip under the arena: a quiet hint; dragging here steers the paddle (see down/move).
   // Joined to the arena's bottom edge: same width, rounded bottom corners, and a swipe hint (the real paddle is the only paddle).
@@ -229,24 +242,29 @@ export class MiniGameApp {
  }
  readonly ads:WechatAds;private vibrationOn=true;private guide=false;private lastInterstitial=0;
  /** Lives ran out and a rewarded video can bring the run back (up to MAX_REVIVES per run, still ranked). */
- private revivePanel(){const g=this.game,endless=g.mode==='endless';
-  this.panel.showRevive(REVIVE_TITLE,[`本局得分 ${g.score.total}`,`看完一段视频即可复活：+1 条命继续本局${endless?'，并一次清掉最底部 20 行砖':'，下一球随机送一种特效（×3球 / 闪电 / 火球 / 穿透）'}`,`本局还可复活 ${g.revivesLeft} 次（共 ${MAX_REVIVES} 次）· 复活后成绩照常上榜`],[
-   {label:'▶ 看视频复活',run:()=>void this.watchReward('revive')},
-   {label:'放弃，查看结算',run:()=>{this.panel.close();g.endRun();}},
-  ],{score:g.score.total,left:g.revivesLeft,max:MAX_REVIVES,endless});}
+ private revivePanel(){const g=this.game,endless=g.mode==='endless',cards=this.inventory.count('revive'),ads=this.ads.rewardedAvailable;
+  const actions:Action[]=[];if(ads)actions.push({label:'▶ 看视频复活',run:()=>void this.watchReward('revive')});
+  actions.push({label:'放弃，查看结算',run:()=>{this.panel.close();g.endRun();}});
+  if(cards>0)actions.push({label:`使用复活卡（剩 ${cards}）`,run:()=>this.useItem('revive')});
+  this.panel.showRevive(REVIVE_TITLE,[`本局得分 ${g.score.total}`,`${ads?'看完一段视频':'使用复活卡'}即可复活：+1 条命继续本局${endless?'，并一次清掉最底部 20 行砖':'，下一球随机送一种特效（×3球 / 闪电 / 火球 / 穿透）'}`,`本局还可复活 ${g.revivesLeft} 次（共 ${MAX_REVIVES} 次）· 复活后成绩照常上榜`],actions,{score:g.score.total,left:g.revivesLeft,max:MAX_REVIVES,endless,cards,ads});}
  /** Every rewarded video goes through here: the reward is only granted when the video was watched to the end. */
- private async watchReward(kind:'revive'|'boost'|'skip'|'shards'|'shards-here'|'shards-shop'|'double'|'supply'|'rescue'|`trial:${'trail'|'paddle'}:${string}`){
+ private async watchReward(kind:'revive'|'boost'|'skip'|'shards'|'shards-here'|'shards-shop'|'double'|'supply'|'rescue'|'sign2'|'chest2'|`task2:${string}`|`item:${ItemKind}`|`trial:${'trail'|'paddle'}:${string}`){
   // One video at a time (busy + RewardGate), one reward per fully watched video, nothing ever deducted.
   if(this.busy||this.rewardGate.busy)return;this.busy=true;const g=this.game,generation=g.journal.generation;
   // The rescue is bought mid-run: hold the game still while the video plays, resume afterwards either way.
   const hold=kind==='rescue'&&g.state==='running';if(hold)g.pause();
-  const source=kind.startsWith('trial:')?'trial':kind;this.analytics.track('ad_click',{source});
+  const source=kind.startsWith('trial:')?'trial':kind.startsWith('task2:')?'task2':kind.startsWith('item:')?'item':kind;this.analytics.track('ad_click',{source});
   try{let watched=false;const result=await this.rewardGate.run(()=>this.ads.showRewarded(),()=>{watched=true;});this.previous=0;
    if(result==='busy')return;
    if(!watched){this.toast(result==='closed'?'完整看完视频才能领取奖励':'暂时没有可播放的视频，请稍后再试');return;}
    this.analytics.track('ad_complete',{source});
    const granted=(reward:string,amount=1)=>this.analytics.track('reward_grant',{source,reward,amount});
    if(kind==='shards'||kind==='shards-here'||kind==='shards-shop'){const got=this.shards.earnVideo(dayKey());if(got){this.shardGain(got,'看视频奖励');granted('shards',got);}else this.toast('今日视频碎片已领完');if(kind==='shards-here')this.refreshEndCard();else this.refreshCollection();return;}
+   // 福利中心: double a sign-in / task / chest claim, or one bag item.
+   if(kind==='sign2'){const r=this.daily.claimSign(2);if(r){granted('signin',2);this.analytics.track('signin_claim',{day:this.daily.signState().count,times:2});}this.refreshWelfare();return;}
+   if(kind==='chest2'){if(this.daily.claimChest(2)){granted('chest',2);this.analytics.track('task_claim',{task:'chest',times:2});}this.refreshWelfare();return;}
+   if(kind.startsWith('task2:')){const task=kind.slice(6) as TaskId;if(this.daily.claimTask(task,2)){granted('task',2);this.analytics.track('task_claim',{task,times:2});}this.refreshWelfare();return;}
+   if(kind.startsWith('item:')){const item=kind.slice(5) as ItemKind;const got=this.inventory.earnVideo(item);if(got){granted('item',got);this.analytics.track('item_video',{item});this.toast(`${ITEMS[item].name} +1（库存 ${this.inventory.count(item)}）`);}else this.toast('今天这件道具的视频已领完，或背包已满');this.refreshWelfare();return;}
    if(kind==='double'){const n=this.doubleOffer;if(n){this.runShards.doubled=true;this.shards.earnBonus(n);this.shardGain(n,'本局碎片翻倍');granted('shards',n);}this.refreshEndCard();return;}
    if(kind.startsWith('trial:')){const [,k,id]=kind.split(':') as [string,SkinKind,string];if(this.wardrobe.startTrial(k,id)){granted('trial');this.toast('可免费试用 2 小时（明天可再试用 1 次）');}else this.toast('今天的试用已用完，明天再来或攒碎片兑换吧');this.refreshCollection();return;}
    if(g.journal.generation!==generation)return;
@@ -258,7 +276,9 @@ export class MiniGameApp {
   }finally{this.busy=false;if(hold&&g.journal.generation===generation&&g.state==='paused')g.start();}
  }
  /** Start supply can be offered: an ad is ready and the run will either stay offline or the server verifies it. */
- private get supplyOffered(){return this.ads.rewardedAvailable&&(this.offlinePreference||!this.sync.featuresKnown||this.sync.supplySupported);}
+ private get supplyOffered(){return this.ads.rewardedAvailable&&this.supplyVerifiable;}
+ /** The run can carry a start supply: offline, server not yet known (checked at the online choice), or a server that verifies it. */
+ private get supplyVerifiable(){return this.offlinePreference||!this.sync.featuresKnown||this.sync.supplySupported;}
  /** Shards this run (or this campaign clear) earned from play, for the result page's "×2" video. */
  private runShards={key:'',amount:0,doubled:false};
  private get runKey(){const g=this.game;return g.mode==='endless'?`e${g.journal.generation}`:`c${g.journal.generation}:${g.levels.current.number}`;}
@@ -300,6 +320,41 @@ export class MiniGameApp {
  private privacyPage(){this.panel.show('隐私与账号',['成绩与昵称仅用于排行榜；可随时申请更正、注销或删除。'],[
   {label:'隐私保护说明',run:()=>this.wx.showModal({title:'隐私保护说明',content:privacy,showCancel:false}),half:true},{label:'用户协议',run:()=>this.wx.showModal({title:'用户协议',content:agreement,showCancel:false}),half:true},
   {label:'账号及隐私申诉',run:()=>void this.appeal()},{label:'返回设置',run:()=>this.settings()}]);}
+ /** 2.23 福利中心: sign-in, daily tasks and the item bag. */
+ private welfareTab:WelfareTab='sign';
+ private welfareView():WelfareView{const d=this.daily,sign=d.signState(),tasks=d.tasks(),chest=d.chestState();
+  return {tab:this.welfareTab,ads:this.ads.rewardedAvailable,shards:this.shards.balance,sign:{...sign,rewards:WELFARE.signIn},
+   tasks:tasks.map(t=>({id:t.id,text:t.text,value:t.value,goal:t.goal,done:t.done,claimed:t.claimed,reward:t.reward})),chest:{...chest,reward:WELFARE.chest},
+   items:ITEM_KINDS.map(kind=>({kind,name:ITEMS[kind].name,desc:ITEMS[kind].desc,count:this.inventory.count(kind),cap:WELFARE.itemCap,videosLeft:this.inventory.videosLeft(kind)})),
+   dots:{sign:!sign.signed,tasks:tasks.some(t=>t.done&&!t.claimed)||chest.ready}};}
+ private welfareCenter(tab?:WelfareTab){if(this.game.state==='running'){this.game.pause();this.overlayResume=true;}if(tab)this.welfareTab=tab;this.panel.showWelfare(this.welfareView(),id=>this.onWelfare(id));}
+ private refreshWelfare(){if(this.panel.welfare)this.panel.showWelfare(this.welfareView(),id=>this.onWelfare(id));}
+ private onWelfare(id:string){
+  if(id==='close'){this.panel.close();if(this.overlayResume&&this.game.state==='paused')this.game.start();this.overlayResume=false;this.previous=0;return;}
+  if(id.startsWith('tab:')){this.welfareTab=id.slice(4) as WelfareTab;this.refreshWelfare();return;}
+  if(id==='sign:1'){const r=this.daily.claimSign(1);if(r)this.analytics.track('signin_claim',{day:this.daily.signState().count,times:1});this.refreshWelfare();return;}
+  if(id==='sign:2'){void this.watchReward('sign2');return;}
+  if(id.startsWith('task:')){const [,task,times]=id.split(':') as [string,TaskId,string];if(times==='2'){void this.watchReward(`task2:${task}`);return;}if(this.daily.claimTask(task,1))this.analytics.track('task_claim',{task,times:1});this.refreshWelfare();return;}
+  if(id==='chest:1'){if(this.daily.claimChest(1))this.analytics.track('task_claim',{task:'chest',times:1});this.refreshWelfare();return;}
+  if(id==='chest:2'){void this.watchReward('chest2');return;}
+  if(id.startsWith('item:')){void this.watchReward(id as `item:${ItemKind}`);return;}
+ }
+ /** Pay a sign-in / task / chest reward: shards go to the wallet (with the gem banner), items into the bag. */
+ private payReward(r:Reward){if(r.shards){this.shards.earnBonus(r.shards);this.shardGain(r.shards,'福利奖励');}
+  const items=ITEM_KINDS.filter(k=>r[k]);let lost=0;for(const k of items)lost+=(r[k]??0)-this.inventory.add(k,r[k]??0);
+  if(items.length)this.toast(`获得 ${rewardText({supply:r.supply,rescue:r.rescue,revive:r.revive})}${lost?`（背包已满，${lost} 个未放入）`:''}`);}
+ /** Use one stocked item: only when the effect applies right now; the item is spent only if it took effect. */
+ private useItem(kind:ItemKind){const g=this.game;if(this.inventory.count(kind)<=0)return;
+  const ok=kind==='supply'?g.armSupply():kind==='rescue'?g.rescue():g.revive();
+  if(!ok)return;this.inventory.use(kind);this.analytics.track('item_use',{item:kind});
+  if(kind==='revive'){this.panel.close();this.toast('复活成功，继续加油！');}else this.toast(kind==='supply'?'开局补给已就绪：+3 球 · 30 秒护盾':'已清掉底部 5 行！');}
+ /** Daily task progress from play: bricks broken (batched) and the endless stage reached. */
+ private taskMark={generation:-1,bricks:0,stage:0,pending:0,flushAt:0};
+ private trackTasks(){const g=this.game,m=this.taskMark,now=Date.now();
+  if(m.generation!==g.journal.generation){if(m.pending)this.daily.record('bricks',m.pending);this.taskMark={generation:g.journal.generation,bricks:g.journal.bricksDestroyed,stage:0,pending:0,flushAt:now+3000};return;}
+  const bricks=g.journal.bricksDestroyed;m.pending+=Math.max(0,bricks-m.bricks);m.bricks=bricks;
+  if(m.pending&&(now>=m.flushAt||m.pending>=200)){this.daily.record('bricks',m.pending);m.pending=0;m.flushAt=now+3000;}
+  if(g.mode==='endless'&&g.reachedLevel>m.stage){m.stage=g.reachedLevel;this.daily.record('stage',m.stage);}}
  /** 2.22 皮肤收藏馆: opened from the mode picker, the top-bar ★ key and every older skins entry point. */
  private skins(){this.collection();}
  private collectionTab:SkinKind='paddle';private collectionDetail?:string;
@@ -332,7 +387,7 @@ export class MiniGameApp {
  get trialsLeft(){return this.wardrobe.trialsLeft();}
  /** Shards from play: the first run of each day, and every 10 stages of an endless run (paid once per run). */
  private endlessPaid={generation:-1,milestones:0};
- private earnPlayShards(){const g=this.game;if(g.state!=='running')return;
+ private earnPlayShards(){const g=this.game;if(g.state!=='running')return;this.trackTasks();
   const daily=this.shards.earnDaily(dayKey());if(daily){this.addRunShards(daily);this.shardGain(daily,'今日第一局');}
   if(g.mode!=='endless')return;if(this.endlessPaid.generation!==g.journal.generation)this.endlessPaid={generation:g.journal.generation,milestones:0};
   const reached=ShardWallet.endlessMilestones(g.reachedLevel);if(reached>this.endlessPaid.milestones){const got=this.shards.earnEndless(reached-this.endlessPaid.milestones);this.endlessPaid.milestones=reached;this.addRunShards(got);if(got)this.shardGain(got,`无尽第 ${g.reachedLevel} 阶段`);}
@@ -439,10 +494,12 @@ export class MiniGameApp {
  }
  /** The mode picker panel; it has no close button, so a mode must be chosen to play. */
  /** Full-screen pages (mode picker and result page) cover the game, HUD and top bar. */
- private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection;}
+ private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection||!!this.panel.welfare;}
  private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：12 关逐关突破 · 死了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
   {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
-  {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>void this.board()}]);}
+  {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>void this.board()},{label:'福利',run:()=>this.welfareCenter()}]);
+  // Once a day, a returning player (at least one finished run) sees today's sign-in when the picker opens.
+  const today=dayKey();if(!this.daily.signState(today).signed&&(Number(this.platform.read(SETTING.runs))||0)>=1&&this.platform.read(WELFARE_KEYS.popup)!==today){this.platform.write(WELFARE_KEYS.popup,today);this.welfareCenter('sign');}}
  /** Level map: any open level can be replayed (campaign is unranked since 2.16; progress and stars are saved). */
  private levelMap(){const p=this.progress;this.panel.mapStars=`${p.total}/${MAX_STARS}`;
   this.panel.showMap([{label:'关闭',run:()=>this.modePicker()},...LEVELS.map(l=>({label:`第${l.number}关`,run:()=>{if(!p.unlocked(l.number))return;this.picking=false;this.online=false;this.lastEnd=-1;this.panel.close();this.game.startPractice(l.number);this.renderer.resize();}}))],
@@ -459,7 +516,7 @@ export class MiniGameApp {
  });}
  /** Every finished run (endless game over, or a campaign level lost) counts toward the guide and interstitial pacing. */
  private countRun(){const runs=(Number(this.platform.read(SETTING.runs))||0)+1;this.platform.write(SETTING.runs,runs);if(runs>=2&&this.platform.read(SETTING.guide)!==true){this.platform.write(SETTING.guide,true);this.guide=true;}}
- private result(){this.countRun();this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total}).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
+ private result(){this.countRun();if(this.game.mode==='endless')this.daily.record('endless',1);this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total}).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
  /** Full-screen result page; it stays up (also after the leaderboard or a dialog closes) until a mode is chosen. */
  private resultPage(){const g=this.game,endless=g.mode==='endless',field=g.physics.endless,s=g.journal.summary(g.score.total,g.reachedLevel,g.state==='victory'),reward=this.rewardAction();
   const view={mode:g.mode,title:g.state==='victory'?'全部关卡突破！':endless?'挑战结束':'生命耗尽',score:g.score.total,
