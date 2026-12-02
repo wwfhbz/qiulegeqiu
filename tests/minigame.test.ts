@@ -20,7 +20,7 @@ it.each([[320,568],[375,812],[430,932],[768,1024]])('分辨率%s×%s安全区和
  const f=fixture(w,h);const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});expect(()=>app.frame(1)).not.toThrow();
 });
 it('水平触屏控制、多指隔离、取消手势，挡板平滑而不瞬移',()=>{
- const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v1','off');const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');const v=layout(375,812,44,778,80);app.frame(100);
+ const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','off');const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');const v=layout(375,812,44,778,80);app.frame(100);
  const y=v.arena.y+v.arena.height-20,old=app.game.physics.paddleX;
  f.events.down(f.touch(1,190,y));f.events.move(f.touch(1,350,y));const target=app.game.physics.targetX;
  f.events.down(f.touch(2,10,y));f.events.move(f.touch(2,10,y));expect(app.game.physics.targetX).toBe(target);
@@ -56,14 +56,14 @@ it('生产禁止HTTP、本地开发可显式HTTP；分享不携带凭据或未�
  let share:(()=>{title:string;query?:string})|undefined;f.wx.onShareAppMessage=fn=>{share=fn;};new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});expect(share!().title).toContain('球球出击');expect(share!().query).toBe('source=friend');expect(JSON.stringify(share!())).not.toMatch(/token|openid|session/);
 });
 it('异步微信登录在后台完成时仍保持暂停，不会回到前台自动发射',async()=>{
- const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v1','on');let pending:Parameters<Wx['login']>[0]|undefined;f.wx.login=o=>{pending=o;};f.wx.showModal=o=>o.success?.({confirm:true});f.wx.request=o=>o.success({statusCode:200,data:o.url.endsWith('/wechat/login')?{token:'b'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+60000}:{csrfToken:'csrf',rulesVersion:RULES_VERSION,player:null,best:null}});
+ const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','on');let pending:Parameters<Wx['login']>[0]|undefined;f.wx.login=o=>{pending=o;};f.wx.showModal=o=>o.success?.({confirm:true});f.wx.request=o=>o.success({statusCode:200,data:o.url.endsWith('/wechat/login')?{token:'b'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+60000}:{csrfToken:'csrf',rulesVersion:RULES_VERSION,player:null,best:null}});
  const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});const starting=(app as unknown as {activate():Promise<void>}).activate();await vi.waitFor(()=>expect(pending).toBeDefined());f.events.hide();pending!.success({code:'late-login'});await starting;expect(app.game.state).toBe('paused');expect(app.game.journal.tick).toBe(0);f.events.show();expect(app.game.state).toBe('paused');
 });
 it('选择单机不会继承上一轮联网标记或暗中调用微信登录',async()=>{
- const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v1','off');const login=vi.fn(f.wx.login);f.wx.login=login;const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});const testApp=app as unknown as {online:boolean;activate():Promise<void>};testApp.online=true;await testApp.activate();expect(app.game.state).toBe('running');expect(testApp.online).toBe(false);expect(login).not.toHaveBeenCalled();expect(f.requests).toHaveLength(0);
+ const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','off');const login=vi.fn(f.wx.login);f.wx.login=login;const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});const testApp=app as unknown as {online:boolean;activate():Promise<void>};testApp.online=true;await testApp.activate();expect(app.game.state).toBe('running');expect(testApp.online).toBe(false);expect(login).not.toHaveBeenCalled();expect(f.requests).toHaveLength(0);
 });
 it('选择联网但API失败时立即降级单机，仍可暂停和重新开始',async()=>{
- const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v1','on');f.wx.showModal=o=>o.success?.({confirm:true});f.wx.login=o=>o.success({code:'failed-api-login'});const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await (app as unknown as {activate():Promise<void>}).activate();expect(app.game.state).toBe('running');expect(app.api.authenticated).toBe(false);app.game.pause();expect(app.game.state).toBe('paused');app.game.reset();expect(app.game.lives).toBe(3);expect(app.game.state).toBe('ready');
+ const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','on');f.wx.showModal=o=>o.success?.({confirm:true});f.wx.login=o=>o.success({code:'failed-api-login'});const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await (app as unknown as {activate():Promise<void>}).activate();expect(app.game.state).toBe('running');expect(app.api.authenticated).toBe(false);app.game.pause();expect(app.game.state).toBe('paused');app.game.reset();expect(app.game.lives).toBe(3);expect(app.game.state).toBe('ready');
 });
 
 it('新版品牌与Canvas HUD读取同一个真实生命源，逐轮立即显示5至0',()=>{

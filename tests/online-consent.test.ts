@@ -5,7 +5,7 @@ import {RULES_VERSION} from '../shared/Challenge';
 import type {Wx} from '../wechat-game/src/Platform';
 
 type Private={chooseMode(m:'campaign'|'endless'):void;activate():Promise<void>;online:boolean;offlinePreference:boolean;settings():void;submitState:string;sync:{submit():Promise<{verificationStatus:string}>}};
-const NET='qiulegeqiu:wechat-online:v1';
+const NET='qiulegeqiu:wechat-online:v2';
 type Privacy=(o:{success:()=>void;fail:()=>void})=>void;
 /** A phone whose WeChat login and server work. `privacy` is WeChat's own privacy popup (agree / refuse / never answers). */
 function phone(privacy:'agree'|'refuse'|'hang'|'none'='agree',f=wxFixture()){const modals:string[]=[],toasts:string[]=[],asks={n:0},players:{nickname:string;regionCode:string}[]=[];let registered=false;
@@ -78,4 +78,19 @@ it('已有榜单名字的老玩家：自动提交时不会改名或重复登记'
   for(let k=0;k<6000&&g.state!=='gameOver';k++){if(g.state==='ready')g.start();for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(1/120);}
   if(g.awaitingRevive)g.endRun();a.frame(100);a.frame(116);await vi.waitFor(()=>expect(p.submitState).toBe('done'));expect(players).toHaveLength(0);expect(submit).toHaveBeenCalledTimes(1);
  }finally{a.dispose();}
+});
+it('2.30.1 联网默认打开：新玩家设置里开关是开的、主页显示「联网已开启」，启动时不联网不弹窗',()=>{
+ const {f,modals,asks}=phone('agree');const a=app(f),p=a as unknown as Private;
+ try{expect(f.requests).toHaveLength(0);expect(asks.n).toBe(0);expect(modals).toEqual([]);
+  f.texts.length=0;a.frame(32);expect(f.texts.some(t=>t.startsWith('联网已开启 · 开局时自动登录'))).toBe(true);
+  p.settings();expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(true);expect(a.panel.lines[0]).toBe('联网：已开启（开局时自动登录）');expect(a.panel.actions.some(x=>x.label==='立即登录')).toBe(true);
+  // Turning it off is remembered.
+  a.panel.actions.find(x=>x.label==='联网与云存档')!.run();expect(f.storage.get(NET)).toBe('off');expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(false);
+ }finally{a.dispose();}
+});
+it('2.30.1 旧版本误记的单机（v1 的 off）作废，恢复默认联网；v1 的 on 保留',()=>{
+ const one=phone('agree');one.f.storage.set('qiulegeqiu:wechat-online:v1','off');const a=app(one.f),p=a as unknown as Private;
+ try{expect((a as unknown as {offlinePreference:boolean}).offlinePreference).toBe(false);p.settings();expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(true);}finally{a.dispose();}
+ const two=phone('agree');two.f.storage.set('qiulegeqiu:wechat-online:v1','on');const b=app(two.f);
+ try{expect(two.f.storage.get(NET)).toBe('on');}finally{b.dispose();}
 });

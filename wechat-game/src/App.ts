@@ -11,7 +11,8 @@ import {drawHud} from './GameChrome';
 import {HapticTracker} from '../../src/Haptics';
 import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
-const NET_KEY='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=15000;
+/** 2.30.1: v2 key. A stored v1 'off' is ignored: 2.29.x could store it when WeChat's dialog failed (not a real choice). */
+const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=15000;
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
 const CONSENT_TIMEOUT_MS=30000;
 const STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
@@ -118,7 +119,8 @@ export class MiniGameApp {
   this.cloudSave=new CloudSave({read:k=>this.platform.read(k),write:(k,v)=>this.platform.write(k,v),remove:k=>{try{wx.removeStorageSync(k);}catch{/* best effort */}}},this.api,{
    reload:s=>this.cloudReload(s),choose:async(local,cloud)=>(await this.modal('选择要保留的进度',`本机：${this.saveLine(local)}\n云端：${this.saveLine(cloud)}\n另一台设备也玩过。选「用云端」会替换本机进度。`,'用云端','保留本机')).confirm?'cloud':'local'});
   // 2.29: remember the network choice; players who already logged in before count as having agreed.
-  {const v=this.platform.read(NET_KEY);this.netConsent=v==='on'||v==='off'?v:this.api.authenticated?'on':undefined;if(this.netConsent&&v!==this.netConsent)this.platform.write(NET_KEY,this.netConsent);this.offlinePreference=this.netConsent==='off';}
+  // 2.30.1: online is the default — nothing stored yet still means on (WeChat's privacy popup confirms it on the first run).
+  {const v=this.platform.read(NET_KEY),old=this.platform.read(NET_KEY_V1);this.netConsent=v==='on'||v==='off'?v:old==='on'||this.api.authenticated?'on':undefined;if(this.netConsent&&v!==this.netConsent)this.platform.write(NET_KEY,this.netConsent);this.offlinePreference=this.netConsent==='off';}
   if(this.api.authenticated)void this.cloudSave.sync();
   else if(this.netConsent==='on')void this.loginWithPrivacy().catch(e=>{this.loginError=(e as Error).message||'未知原因';/* the next run or launch tries again */});
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
@@ -328,15 +330,15 @@ export class MiniGameApp {
    {label:'绑定网页账号',run:()=>void this.bind(),half:true},{label:'隐私与账号',run:()=>this.privacyPage(),half:true},
   ];
   // 2.29: one switch for online play + cloud save (applies from the next run).
-  const netOn=this.netConsent==='on';
+  const netOn=this.netConsent!=='off';// default on (undefined = not confirmed yet, still on)
   // The switch never waits on other work: it flips at once, and logging in happens in the background.
   actions.splice(3,0,{label:'联网与云存档',icon:'trophy',toggle:netOn,run:()=>{if(netOn){this.setNetConsent('off');this.toast('已切换为单机模式，进度只存本机');this.settings();return;}
    void this.officialConsent().then(c=>{this.settings();if(c!=='on'){if(c===undefined)this.toast('没有完成隐私授权，请稍后再试');return;}
     if(this.api.authenticated){this.toast('已联网，进度会自动云端备份');void this.cloudSave.sync();return;}
     this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.toast('已开启联网，网络连接后会自动登录');});});}});
-  if(netOn&&!this.api.authenticated)actions.splice(4,0,{label:'重新登录',icon:'restart',run:()=>{this.toast('正在登录…');this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.wx.showModal({title:'登录没有成功',content:this.loginError,showCancel:false});if(this.panel.title==='设置')this.settings();});}});
+  if(netOn&&!this.api.authenticated)actions.splice(4,0,{label:this.loginError?'重新登录':'立即登录',icon:'restart',run:()=>{this.toast('正在登录…');this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.wx.showModal({title:'登录没有成功',content:this.loginError,showCancel:false});if(this.panel.title==='设置')this.settings();});}});
   actions.push({label:'完成',primary:true,run:done});
-  const net=netOn?(this.api.authenticated?'联网：已登录':`联网：未登录${this.loginError?`（${this.loginError}）`:''}`):'联网：已关闭（单机模式）';
+  const net=netOn?(this.api.authenticated?'联网：已登录':this.netConsent===undefined&&!this.loginError?'联网：已开启（开局时自动登录）':`联网：未登录${this.loginError?`（${this.loginError}）`:''}`):'联网：已关闭（单机模式）';
   this.panel.show('设置',[this.me?.best?`我的历史最高：${this.me.best.score}，排名 ${this.me.best.rank}`:net],actions);
  }
  /** One level down from settings: policies and the account appeal, so the settings card fits small phones. */
@@ -484,7 +486,7 @@ export class MiniGameApp {
   try{await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:()=>j(Error('refused'))})),CONSENT_TIMEOUT_MS,'timeout');this.setNetConsent('on');return 'on';}
   catch(error){if((error as Error).message==='refused'){this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');return 'off';}return undefined;}}
  /** Online status for the mode picker footer. */
- private get netStatus(){return this.netConsent==='on'?(this.api.authenticated?'已联网 · 进度云端备份':this.loginError?'联网未成功 · 可在设置中重新登录':'联网已开启 · 连接后自动备份'):this.netConsent==='off'?'单机模式 · 进度只存本机':'';}
+ private get netStatus(){return this.netConsent!=='off'?(this.api.authenticated?'已联网 · 进度云端备份':this.loginError?'联网未成功 · 可在设置中重新登录':this.netConsent===undefined?'联网已开启 · 开局时自动登录':'联网已开启 · 连接后自动备份'):'单机模式 · 进度只存本机';}
  /** A WeChat callback that never answers (seen in the dev tools and while a privacy guide is under review) must not lock the game. */
  private within<T>(work:Promise<T>,ms:number,message:string){return new Promise<T>((resolve,reject)=>{const t=setTimeout(()=>reject(Error(message)),ms);work.then(v=>{clearTimeout(t);resolve(v);},e=>{clearTimeout(t);reject(e);});});}
  /** 2.29.4: why the last login failed (shown in settings with a retry), cleared on success. */
