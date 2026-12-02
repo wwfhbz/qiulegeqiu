@@ -26,7 +26,7 @@ it('微信换码只访问官方HTTPS，丢弃session_key，错误不泄露secret
  vi.stubEnv('WECHAT_APP_ID','wx0123456789abcdef');vi.stubEnv('WECHAT_APP_SECRET','a'.repeat(32));
  const fetcher=vi.fn(async(url:URL)=>{expect(url.origin).toBe('https://api.weixin.qq.com');expect(url.pathname).toBe('/sns/jscode2session');expect(url.searchParams.get('js_code')).toBe('private-code');return new Response(JSON.stringify({openid:'server-only-openid',session_key:'must-not-return'}));});
  vi.stubGlobal('fetch',fetcher);expect(await productionWechat()!.exchange('private-code')).toEqual({openid:'server-only-openid'});
- vi.stubGlobal('fetch',async()=>{throw Error('secret='+process.env.WECHAT_APP_SECRET);});await expect(productionWechat()!.exchange('private-code')).rejects.toThrow('微信登录暂不可用');
+ vi.stubGlobal('fetch',async()=>{throw Error('secret='+process.env.WECHAT_APP_SECRET);});const failed=await productionWechat()!.exchange('private-code').catch(e=>e as Error);expect(failed.message).toContain('连接不上微信登录接口');expect(failed.message).not.toContain(process.env.WECHAT_APP_SECRET!);expect(failed.message).not.toContain('private-code');
 });
 it('安全Bearer会话持久映射微信玩家，旧码重放拒绝、过期拒绝、不会设置网页Cookie',async()=>{
  const s=await setup();const a=await login(s,'user:a');expect(a.statusCode).toBe(200);expect(a.headers['set-cookie']).toBeUndefined();expect(a.body).not.toContain('openid');expect(a.body).not.toContain('session_key');
@@ -119,4 +119,12 @@ it('微信配置容错：去掉两边空格/引号/Windows 换行；格式不对
  vi.stubEnv('WECHAT_APP_ID','wx0123');await expect(productionWechat()!.exchange('c')).rejects.toThrow('WECHAT_APP_ID 应为 wx 加 16 位（当前长度 6）');
  vi.stubEnv('WECHAT_APP_ID','wx0123456789abcdef');vi.stubEnv('WECHAT_APP_SECRET','zz'+secret);
  const e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('WECHAT_APP_SECRET 应为 32 位字母数字（当前长度 34）');expect(e.message).not.toContain(secret);
+});
+it('微信换码失败时说明原因：密钥错误 / AppID 不一致 / 服务器连不上微信（只含错误码，不含密钥）',async()=>{
+ const secret='b'.repeat(32);vi.stubEnv('WECHAT_APP_ID','wx0123456789abcdef');vi.stubEnv('WECHAT_APP_SECRET',secret);
+ const reply=(body:unknown)=>vi.stubGlobal('fetch',async()=>new Response(JSON.stringify(body)));
+ reply({errcode:40125,errmsg:'invalid appsecret'});let e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('AppSecret 不正确');expect(e.message).toContain('40125');expect(e.message).not.toContain(secret);
+ reply({errcode:40029,errmsg:'invalid code'});e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('AppID 与服务器 WECHAT_APP_ID 相同');
+ reply({errcode:99999});e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('微信错误码 99999');
+ vi.stubGlobal('fetch',async()=>{throw Error('ECONNREFUSED');});e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('连接不上微信登录接口');
 });

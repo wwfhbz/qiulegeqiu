@@ -4,6 +4,12 @@ import {transaction} from './db.js';
 import {ApiError} from './moderation.js';
 export const tokenHash=(s:string)=>createHash('sha256').update(s).digest('hex');
 export interface WechatProvider {appId:string;exchange(code:string):Promise<{openid:string}>}
+/** jscode2session error codes worth naming for whoever configures the server. */
+const WECHAT_ERRORS:Readonly<Record<number,string>>={
+ 40001:'微信登录配置错误：AppSecret 不正确，请在服务器上核对或重置 WECHAT_APP_SECRET',40125:'微信登录配置错误：AppSecret 不正确，请在服务器上核对或重置 WECHAT_APP_SECRET',
+ 40013:'微信登录配置错误：AppID 不正确，请核对服务器上的 WECHAT_APP_ID',40029:'登录码无效：请确认开发者工具 / 小游戏使用的 AppID 与服务器 WECHAT_APP_ID 相同',
+ 40163:'登录码已使用，请重试',45011:'登录过于频繁，请稍后重试',40226:'该微信账号被限制登录',[-1]:'微信系统繁忙，请稍后重试',
+};
 /** Real official exchange only. Missing credentials disables login, never fabricates success. */
 export function productionWechat():WechatProvider|undefined{
  // Tolerate the usual copy-paste noise in the env file: surrounding spaces, quotes and a Windows line ending.
@@ -16,10 +22,13 @@ export function productionWechat():WechatProvider|undefined{
   if(!/^[0-9a-f]{32}$/i.test(secret))throw new ApiError(503,`微信登录配置无效：WECHAT_APP_SECRET 应为 32 位字母数字（当前长度 ${secret.length}）`);
   const url=new URL('https://api.weixin.qq.com/sns/jscode2session');
   url.search=new URLSearchParams({appid:appId,secret,js_code:code,grant_type:'authorization_code'}).toString();
-  try{const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});const data=await response.json() as {errcode?:number;openid?:string};
-   if(!response.ok||data.errcode||typeof data.openid!=='string'||!data.openid||data.openid.length>128)throw new Error('exchange rejected');
-   return {openid:data.openid}; // session_key is intentionally discarded and never logged or returned.
-  }catch{throw new ApiError(503,'微信登录暂不可用，请重试；单机游戏不受影响');}
+  let data:{errcode?:number;openid?:string};
+  try{const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});data=await response.json() as typeof data;if(!response.ok&&!data?.errcode)throw new Error('http');}
+  catch{throw new ApiError(503,'服务器连接不上微信登录接口（api.weixin.qq.com），请检查服务器网络后重试；单机游戏不受影响');}
+  // WeChat's own error code says what is wrong (never contains the secret); session_key is discarded and never returned.
+  if(data.errcode){const hint=WECHAT_ERRORS[data.errcode]??'微信登录暂不可用，请重试';throw new ApiError(503,`${hint}（微信错误码 ${data.errcode}）`);}
+  if(typeof data.openid!=='string'||!data.openid||data.openid.length>128)throw new ApiError(503,'微信登录暂不可用，请重试；单机游戏不受影响');
+  return {openid:data.openid};
  }};
 }
 export function identityForSession(db:Db,sessionId:string){return db.prepare('SELECT i.* FROM wechat_identities i JOIN wechat_sessions w ON w.identity_id=i.id WHERE w.session_id=?').get(sessionId);}
