@@ -47,6 +47,7 @@ import {SKIN_CATALOG,findSkin,skinKey,skinsOf,type SkinKind} from '../../src/cam
 import {Wardrobe} from './Wardrobe';
 import {Analytics} from './Analytics';
 import {RewardGate} from './RewardGate';
+import {CloudSave,type SaveSummary} from './CloudSave';
 import {loadSkinArt} from '../../src/SkinPaint';
 import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
 import type {WelfareView,WelfareTab} from './WelfareView';
@@ -59,7 +60,7 @@ function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/
 /** Candy key in custom colours (top, bottom, drop edge): the dark gear key and the pink skins key. */
 function flatCandy(c:CanvasRenderingContext2D,r:Rect,[top,bottom,edge]:[string,string,string]){c.fillStyle=edge;c.beginPath();c.roundRect(r.x,r.y+3,r.width,r.height,12);c.fill();const g=c.createLinearGradient(0,r.y,0,r.y+r.height);g?.addColorStop(0,top);g?.addColorStop(1,bottom);c.fillStyle=g||bottom;c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,12);c.fill();c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1;c.stroke();}
 export class MiniGameApp {
- readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly inventory!:Inventory;readonly daily!:DailyBonus;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
+ readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly cloudSave!:CloudSave;readonly inventory!:Inventory;readonly daily!:DailyBonus;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
  readonly platform:WechatPlatform;readonly profile:Profile;private cloud:CloudSync;private scoreShareImage?:string;private sharing=false;
  private rankingArt?:CanvasImageSource;
  private backgroundFill?:CanvasGradient|string;
@@ -83,7 +84,7 @@ export class MiniGameApp {
   this.game.onLevelCleared=(level,stars)=>{this.progress.record(level,stars);if(stars===3){this.daily.record('stars3',1);const got=this.shards.earnThreeStars(level);this.addRunShards(got);if(got)this.shardGain(got,`第${level}关首次三星`);}this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;};this.game.onLevelEntered=level=>this.progress.reach(level);
   this.shards=new ShardWallet({read:()=>this.platform.read(SHARDS_KEY),write:v=>this.platform.write(SHARDS_KEY,v)});
   // 2.22: skins owned / worn / on trial (same storage keys as every earlier version) and anonymous shop stats.
-  this.wardrobe=new Wardrobe({read:key=>this.platform.read(key),write:(key,value)=>this.platform.write(key,value)},this.shards,()=>this.progress.total,(kind,id)=>{if(!this.renderer)return;if(kind==='trail')this.renderer.trail=id as TrailSkin;else this.renderer.paddleSkin=id as PaddleSkin;});
+  this.wardrobe=new Wardrobe({read:key=>this.platform.read(key),write:(key,value)=>this.platform.write(key,value)},this.shards,()=>this.progress.total,(kind,id)=>{if(!this.renderer)return;if(kind==='trail')this.renderer.trail=id as TrailSkin;else this.renderer.paddleSkin=id as PaddleSkin;},()=>this.game?.endlessBest.stage??0);
   this.analytics=new Analytics(wx);
   // 2.23 福利中心: stocked items, 7-day sign-in and daily tasks (local, like shards).
   const welfareStore={read:(key:string)=>this.platform.read(key),write:(key:string,value:unknown)=>this.platform.write(key,value)};
@@ -110,6 +111,10 @@ export class MiniGameApp {
   // Learn once whether the server verifies the endless start supply, so it can be offered before the first launch.
   // Only for players who already chose online play: nothing touches the network before that consent.
   if(this.api.authenticated&&!this.offlinePreference)void this.sync.probe();
+  // 2.27 cloud save: back up / restore progress once the player has logged in (same consent as online play).
+  this.cloudSave=new CloudSave({read:k=>this.platform.read(k),write:(k,v)=>this.platform.write(k,v),remove:k=>{try{wx.removeStorageSync(k);}catch{/* best effort */}}},this.api,{
+   reload:s=>this.cloudReload(s),choose:async(local,cloud)=>(await this.modal('选择要保留的进度',`本机：${this.saveLine(local)}\n云端：${this.saveLine(cloud)}\n另一台设备也玩过。选「用云端」会替换本机进度。`,'用云端','保留本机')).confirm?'cloud':'local'});
+  if(this.api.authenticated)void this.cloudSave.sync();
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
   wx.onHide(()=>this.hide());wx.onShow(()=>{this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();});wx.onWindowResize?.(()=>this.resize());
   this.watchUpdates();
@@ -119,12 +124,12 @@ export class MiniGameApp {
   this.canvas.width=Math.round(w.windowWidth*this.dpr);this.canvas.height=Math.round(w.windowHeight*this.dpr);this.backgroundFill=undefined;this.renderer.resize();}
  run(){this.platform.start(now=>this.frame(now));}
  dispose(){this.profile.clearButton();this.panel.close();this.platform.dispose();this.renderer.dispose();this.game.dispose();}
- hide(){this.profile.clearButton();this.panel.friend?.hide();this.platform.suspend();this.game.audio.suspend();this.active=false;this.previous=0;this.touch=undefined;this.steer.end();this.game.pause();if(this.online)void this.sync.flush().catch(()=>{});}
- frame(now:number){if(!this.active)return;if(this.updateReady&&!this.updatePrompted)this.promptUpdate();if(this.panel.title!=='我的资料')this.profile.clearButton();const dt=this.previous?Math.min(.1,Math.max(0,(now-this.previous)/1000)):0;this.previous=now;
+ hide(){void this.cloudSave?.push(true);this.profile.clearButton();this.panel.friend?.hide();this.platform.suspend();this.game.audio.suspend();this.active=false;this.previous=0;this.touch=undefined;this.steer.end();this.game.pause();if(this.online)void this.sync.flush().catch(()=>{});}
+ frame(now:number){if(!this.active)return;void this.cloudSave.push();if(this.updateReady&&!this.updatePrompted)this.promptUpdate();if(this.panel.title!=='我的资料')this.profile.clearButton();const dt=this.previous?Math.min(.1,Math.max(0,(now-this.previous)/1000)):0;this.previous=now;
   // Before the first choice the picker stays up; if another panel closes over it, show it again.
   if(this.picking&&!this.panel.open)this.modePicker();
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
-  else if(this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='levelComplete'||this.game.state==='gameOver')){if(this.game.state==='gameOver'&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.countRun();}if(!this.guide)this.practicePanel();}
+  else if(this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='levelComplete'||this.game.state==='gameOver')){if(this.game.state==='gameOver'&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);}if(!this.guide)this.practicePanel();}
   else if(!this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='gameOver'||this.game.state==='victory')&&this.lastEnd===this.game.journal.generation)this.resultPage();
   this.game.update(dt);this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.draw(now);this.drawShardPop();
   if(!this.game.practice&&(this.game.state==='gameOver'||this.game.state==='victory')&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.result();}
@@ -383,7 +388,7 @@ export class MiniGameApp {
   else if(id==='detail:unequip')this.wardrobe.equip(kind,kind==='trail'?'none':'default');
   else if(id==='detail:redeem'){const r=this.wardrobe.redeem(kind,skin);if(r==='ok'){this.analytics.track('redeem_success',{skin:skinKey(kind,skin),rarity:entry.rarity,price:status.price});this.toast(`${entry.name}已永久拥有并装备`);}else this.toast(r==='short'?'碎片不足':r==='locked'?'星星不够，暂未开放':'已经拥有');}
   else if(id==='detail:trial'){void this.watchReward(`trial:${kind}:${skin}`);return;}
-  else if(id==='detail:locked')this.toast(`再拿 ${status.starsNeeded} 颗星就能兑换${entry.name}`);
+  else if(id==='detail:locked')this.toast(`再拿 ${status.starsNeeded} 星，或无尽打到第 ${entry.stars} 阶段，就能兑换${entry.name}`);
   else if(id==='detail:short')this.toast(`还差 ${status.missing} 片：三星通关、无尽阶段、每日首局都能得碎片`);
   this.refreshCollection();
  }
@@ -446,9 +451,20 @@ export class MiniGameApp {
    }
   }catch(error){this.online=false;this.toast((error as Error).message);}finally{this.busy=false;if(this.game.journal.generation===generation&&this.game.state===state)activateCentralAction(this.game);if(!this.active)this.game.pause();this.previous=0;}
  }
- private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:()=>j(Error('未获得隐私授权，可继续单机'))}));await this.api.login();this.cloud.resume();}
+ private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:()=>j(Error('未获得隐私授权，可继续单机'))}));await this.api.login();void this.cloudSave.sync();this.cloud.resume();}
  private modal(title:string,content:string,confirmText='确定',cancelText='取消',editable=false,initialValue=''){// wx.showModal fails outright on button texts over 4 characters.
   const four=(s:string)=>[...s].slice(0,4).join('');return new Promise<{confirm:boolean;content?:string}>(resolve=>this.wx.showModal({title,content:editable?initialValue:content,placeholderText:editable?content:undefined,confirmText:four(confirmText),cancelText:four(cancelText),editable,success:resolve,fail:()=>resolve({confirm:false})}));}
+ /** 2.27 result-page goal: the closest skin the player does not own yet. */
+ private skinGoal():string|undefined{const open=SKIN_CATALOG.map(s=>this.wardrobe.status(s)).filter(s=>!s.owned);if(!open.length)return undefined;
+  const ready=open.find(s=>s.canRedeem);if(ready)return `可以兑换「${ready.skin.name}」了，去收藏馆看看`;
+  const unlocked=open.filter(s=>s.starsNeeded===0).sort((a,b)=>a.missing-b.missing)[0];if(unlocked)return `再攒 ${unlocked.missing} 碎片就能兑换「${unlocked.skin.name}」`;
+  const next=open.sort((a,b)=>a.skin.stars-b.skin.stars)[0];return `再拿 ${next.starsNeeded} 星或无尽到第 ${next.skin.stars} 阶段，开放「${next.skin.name}」`;}
+ private saveLine(s:SaveSummary){return `碎片 ${s.shards} · 皮肤 ${s.skins} 款 · ★${s.stars} · 无尽第 ${s.best} 阶段`;}
+ /** The cloud copy is in storage now; reload the game so every system reads it (the old in-memory state is frozen). */
+ private cloudReload(s:SaveSummary){this.wx.showModal({title:'已找回云端进度',content:`${this.saveLine(s)}\n点击确定重新载入游戏。`,showCancel:false,confirmText:'重新载入',
+  success:()=>{try{if(this.wx.restartMiniProgram){this.wx.restartMiniProgram({});return;}if(this.wx.exitMiniProgram){this.wx.exitMiniProgram({});return;}}catch{/* fall through */}
+   // Old base library: stop the game loop so stale in-memory progress can never be written over the restored copy.
+   this.active=false;this.toast('请关闭后重新打开游戏');}});}
  private toast(message:string){this.wx.showToast({title:message,icon:'none'});}
  /** Shard reward banner: a gold card with a gem slides in under the capsule for ~2.4s (replaces the plain toast). */
  private shardPop?:{amount:number;note:string;at:number};
@@ -529,12 +545,16 @@ export class MiniGameApp {
  });}
  /** Every finished run (endless game over, or a campaign level lost) counts toward the guide and interstitial pacing. */
  private countRun(){const runs=(Number(this.platform.read(SETTING.runs))||0)+1;this.platform.write(SETTING.runs,runs);if(runs>=2&&this.platform.read(SETTING.guide)!==true){this.platform.write(SETTING.guide,true);this.guide=true;}}
- private result(){this.countRun();if(this.game.mode==='endless')this.daily.record('endless',1);this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total}).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
+ /** 2.26 anonymous play funnel: how far each finished run got, how long it lasted and whether it was revived. */
+ private trackRunEnd(runs:number){const g=this.game,last=g.journal.events.at(-1),seconds=Math.round((last?.tick??0)*C.step),data={mode:g.mode,reached:g.reachedLevel,seconds,revives:g.revivesUsed,score:g.score.total};
+  this.analytics.track('run_end',data);if(g.mode==='campaign')this.analytics.track('level_fail',{level:g.levels.current.number,seconds,revives:g.revivesUsed});
+  if(runs===1)this.analytics.track('first_run',data);}
+ private result(){this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);if(this.game.mode==='endless')this.daily.record('endless',1);this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total}).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
  /** Full-screen result page; it stays up (also after the leaderboard or a dialog closes) until a mode is chosen. */
  private resultPage(){const g=this.game,endless=g.mode==='endless',field=g.physics.endless,s=g.journal.summary(g.score.total,g.reachedLevel,g.state==='victory'),reward=this.rewardAction();
   const view={mode:g.mode,title:g.state==='victory'?'全部关卡突破！':endless?'挑战结束':'生命耗尽',score:g.score.total,
    stats:[[endless?'到达阶段':'到达关卡',endless?`第${g.reachedLevel}阶段`:`第${g.levels.current.number}关`],['消除砖块',g.journal.bricksDestroyed.toLocaleString('zh-CN')],endless?['砖墙下沉',`${field?.descents??0} 行`]:['挑战用时',`${Math.round(s.durationMs/1000)} 秒`]] as [string,string][],
-   submitLabel:this.online?'提交成绩':'单机局 · 不上传',note:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
+   goal:this.skinGoal(),submitLabel:this.online?'提交成绩':'单机局 · 不上传',note:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
   this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'十二关突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
   {label:'提交本次成绩',run:()=>void this.scoreEntry()}, {label:'查看全球排行榜',half:true,run:()=>void this.board()}, {label:'分享成绩',half:true,run:()=>void this.shareScore()},
   {label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},{label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},

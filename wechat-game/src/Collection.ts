@@ -96,7 +96,7 @@ export function drawCollection(c:CanvasRenderingContext2D,width:number,height:nu
   const ny=preview.y+preview.height+16;text(c,s.skin.name,r.x+12,ny,r.width-24,15,'#FFFFFF',900);
   const sy=ny+22,bw=r.width-24;
   if(s.owned){text(c,s.equipped?'✓ 已拥有 · 使用中':'✓ 已拥有 · 点击装备',r.x+12,sy,bw,12,'#7FF5D6',800);}
-  else if(s.starsNeeded>0){drawIcon(c,'spark',r.x+19,sy,13,'#FFD24D');text(c,`★${s.skin.stars} 开放 · 还差 ${s.starsNeeded} 星`,r.x+30,sy,bw-18,12,'#FFD98A',800);}
+  else if(s.starsNeeded>0){drawIcon(c,'spark',r.x+19,sy,13,'#FFD24D');text(c,`★${s.skin.stars} 或无尽第 ${s.skin.stars} 阶段开放`,r.x+30,sy,bw-18,12,'#FFD98A',800);}
   else{drawGem(c,r.x+20,sy,15);text(c,s.missing?`${v.shards}/${s.price}`:`${s.price} 可兑换`,r.x+32,sy,bw-20,12,s.missing?'#EAF6FF':'#7FF5D6',800,'left',OCEAN.fonts.numbers);
    const by=sy+13;c.fillStyle='rgba(255,255,255,.12)';c.beginPath();c.roundRect(r.x+12,by,bw,6,3);c.fill();const p=Math.min(1,v.shards/s.price);if(p>0){c.fillStyle=s.missing?tier.color:'#7FF5D6';c.beginPath();c.roundRect(r.x+12,by,Math.max(6,bw*p),6,3);c.fill();}}
   if(s.trialHours>0&&!s.owned)text(c,`试用中 · 剩 ${s.trialHours} 小时`,r.x+12,r.y+r.height-12,bw,10,'#FFD98A',700);
@@ -119,7 +119,7 @@ export function drawSkinDetail(c:CanvasRenderingContext2D,width:number,height:nu
  const w=Math.min(380,width-24),x=(width-w)/2,pad=16,inner=w-pad*2;
  const actions:{id:string;label:string;tone:'gold'|'ghost'|'mint'|'locked'|'film'}[]=[];
  if(s.owned)actions.push(s.equipped?{id:'unequip',label:'使用中 · 点击卸下',tone:'mint'}:{id:'equip',label:'装备',tone:'gold'});
- else if(s.starsNeeded>0)actions.push({id:'locked',label:`再拿 ${s.starsNeeded} 颗星开放兑换`,tone:'locked'});
+ else if(s.starsNeeded>0)actions.push({id:'locked',label:`再拿 ${s.starsNeeded} 星，或无尽到第 ${s.skin.stars} 阶段`,tone:'locked'});
  else if(s.missing===0)actions.push({id:'redeem',label:`兑换并装备（${s.price} 碎片）`,tone:'gold'});
  // Short of shards: the voluntary video when one is available, otherwise a plain note of what is missing.
  else actions.push(v.ads&&v.videosLeft>0?{id:'video',label:`看视频 +${v.videoReward} 碎片（还差 ${s.missing} 片）`,tone:'film'}:{id:'short',label:`还差 ${s.missing} 片碎片`,tone:'locked'});
@@ -133,7 +133,7 @@ export function drawSkinDetail(c:CanvasRenderingContext2D,width:number,height:nu
  c.font=`900 12px ${OCEAN.fonts.body}`;const rw=c.measureText(tier.name).width+16;c.fillStyle=tier.color;c.beginPath();c.roundRect(x+pad,cy+4,rw,22,11);c.fill();text(c,tier.name,x+pad+rw/2,cy+15,rw,12,'#14123A',900,'center');
  text(c,s.skin.name,x+pad+rw+10,cy+15,inner-rw-10,22,'#FFFFFF',900);cy+=30;
  text(c,`${s.skin.kind==='paddle'?'挡板皮肤':'拖尾特效'} · ${s.skin.desc}`,x+pad,cy+10,inner,12,'#C9D6EE',600);cy+=20;
- text(c,s.starsNeeded>0?`★ 需要累计 ${s.skin.stars} 星开放（当前 ${v.stars}）`:`★ ${s.skin.stars} 星资格已达成`,x+pad,cy+10,inner,12,s.starsNeeded>0?'#FFD98A':'#7FF5D6',700);cy+=22;
+ text(c,s.starsNeeded>0?`开放：★${s.skin.stars}（当前 ${v.stars}）或无尽第 ${s.skin.stars} 阶段（最佳 ${s.bestStage}）`:`★ 开放资格已达成（★${s.skin.stars} 或无尽第 ${s.skin.stars} 阶段）`,x+pad,cy+10,inner,12,s.starsNeeded>0?'#FFD98A':'#7FF5D6',700);cy+=22;
  // Price and progress.
  drawGem(c,x+pad+10,cy+10,20);text(c,s.owned?'已永久拥有':`${Math.min(v.shards,s.price)} / ${s.price} 碎片`,x+pad+26,cy+10,inner-30,14,s.owned?'#7FF5D6':'#FFE27A',900,'left',OCEAN.fonts.numbers);
  if(!s.owned){text(c,s.missing?`还差 ${s.missing} 片`:'可以兑换！',x+pad+inner,cy+10,inner*.5,12,s.missing?'#A9C1DE':'#7FF5D6',800,'right');

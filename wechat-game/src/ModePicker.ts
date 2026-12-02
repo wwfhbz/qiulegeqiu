@@ -62,7 +62,9 @@ export function resultLayout(width:number,height:number,top:number,bottom:number
 }
 export interface ResultView {mode:'campaign'|'endless';title:string;score:number;stats:[string,string][];submitLabel:string;note:string;canSubmit:boolean;
  /** Optional rewarded-video offer under the score card (double this run's shards, or the daily shard video). */
- reward?:string}
+ reward?:string;
+ /** 2.27: the nearest skin goal (shards still missing, or the stars / endless stage that open it). */
+ goal?:string}
 
 // Deterministic stars (fractions of the screen), so the page never flickers between frames.
 const STARS=[[.12,.18,1.5],[.78,.12,1],[.64,.34,1.5],[.28,.46,1],[.88,.52,1],[.08,.72,1.5],[.46,.84,1],[.92,.88,1],[.36,.06,1],[.56,.62,1],[.18,.94,1],[.72,.76,1.5]];
@@ -129,7 +131,7 @@ export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:nu
  if(v.noteY!==undefined&&view.note)canvasText(c,view.note,cx,v.noteY,k.width-32,11,'#7E93B5','center');
  // Rewarded offer under the card: a gold film button (double this run's shards, or the daily shard video).
  if(v.reward&&view.reward){const r=v.reward;goldButton(c,r,r.height/2,false);c.font=`800 15px ${OCEAN.fonts.body}`;const tw=Math.min(c.measureText(view.reward).width,r.width-64),tx=cx-(tw+28)/2;drawIcon(c,'film',tx+10,r.y+r.height/2,20,'#5A2C00');c.fillStyle='#5A2C00';c.textAlign='left';c.textBaseline='middle';c.fillText(view.reward,tx+28,r.y+r.height/2,r.width-64);}
- c.font=`700 13px ${OCEAN.fonts.body}`;c.fillStyle='#A9C1DE';c.textAlign='center';c.textBaseline='middle';c.fillText('再来一局 · 选择模式',cx,v.againY,width-40);
+ c.font=`${view.goal?800:700} 13px ${OCEAN.fonts.body}`;c.fillStyle=view.goal?'#FFD98A':'#A9C1DE';c.textAlign='center';c.textBaseline='middle';c.fillText(view.goal?`目标：${view.goal}`:'再来一局 · 选择模式',cx,v.againY,width-40);
  modeCards(c,v.rows,endless?1:0,true,true,'刚刚玩过');
  pillTools(c,v.tools,[{label:'排行榜',icon:'trophy',color:'#FFD24D'},{label:'分享成绩',icon:'share',color:'#EAF6FF'}]);
  if(v.footY!==undefined)canvasText(c,`${GAME_NAME} · V${MINIGAME_VERSION}`,cx,v.footY,width-40,11,OCEAN.colors.muted,'center');
@@ -201,7 +203,9 @@ export function drawReviveCard(c:CanvasRenderingContext2D,width:number,height:nu
   canvasText(c,`使用复活卡（剩 ${view.cards}）`,cx,card.y+card.height/2,card.width-24,17,'#063A2C','center');}
  if(watch){c.fillStyle='#C9770A';c.beginPath();c.roundRect(watch.x,watch.y+5,watch.width,watch.height,18);c.fill();
   const g2=c.createLinearGradient(0,watch.y,0,watch.y+watch.height);g2?.addColorStop(0,'#FFE27A');g2?.addColorStop(1,'#FFB31F');c.fillStyle=g2||'#FFD24D';c.beginPath();c.roundRect(watch.x,watch.y,watch.width,watch.height,18);c.fill();
-  c.font=`900 17px ${OCEAN.fonts.body}`;const label='看视频复活',lw=c.measureText(label).width,lx=cx-(lw+30)/2;drawIcon(c,'film',lx+11,watch.y+watch.height/2,22,'#5A2C00');c.fillStyle='#5A2C00';c.textAlign='left';c.fillText(label,lx+30,watch.y+watch.height/2);}
+  // 2.27: the button names both rewards, not just the extra life.
+  const my=watch.y+watch.height/2-7;c.font=`900 17px ${OCEAN.fonts.body}`;const label='看视频复活',lw=c.measureText(label).width,lx=cx-(lw+30)/2;drawIcon(c,'film',lx+11,my,22,'#5A2C00');c.fillStyle='#5A2C00';c.textAlign='left';c.textBaseline='middle';c.fillText(label,lx+30,my);
+  canvasText(c,view.endless?'+1 条命 · 清掉底部 20 行':'+1 条命 · 下一球送特效',cx,watch.y+watch.height/2+12,watch.width-24,11,'#7A4A00','center');}
  canvasText(c,`还可复活 ${view.left} 次（每局 ${view.max} 次）· 复活后照常上榜`,cx,(card??watch??skip).y-14,w-28,11,'#7E93B5','center');
  canvasText(c,'放弃，查看结算',cx,skip.y+skip.height/2,w-40,13,'#8FA6C8','center');
  c.restore();return {watch,card,skip};

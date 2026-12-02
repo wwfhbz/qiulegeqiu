@@ -101,6 +101,20 @@ export async function createApp(options:AppOptions={}) {
    return {id:proof.player_id};
   });
  });
+ // 2.27 cloud save: the mini game's local progress (shards, skins, stars, items...), one copy per WeChat identity.
+ // Optimistic concurrency: a write names the revision it was based on; a stale write gets 409 and the client resolves.
+ const cloudIdentity=(req:FastifyRequest)=>{if(!req.headers.authorization)throw new ApiError(403,'云存档仅限微信小游戏');const s=session(req)!,identity=identityForSession(db,s.id);if(!identity)throw new ApiError(403,'需要微信登录');return String(identity.id);};
+ const cloudData=z.record(z.string().regex(/^qiulegeqiu:(?:wechat-[a-z0-9-]+|endless-best):v\d+$/),z.unknown()).refine(d=>Object.keys(d).length<=40,'存档字段过多');
+ app.get('/api/cloud-save',async(req)=>{const identity=cloudIdentity(req);rate(`cloudget:${identity}`,120,3600000);
+  const row=db.prepare('SELECT revision,data,updated_at FROM cloud_saves WHERE identity_id=?').get(identity);
+  return {save:row?{revision:Number(row.revision),data:json<Record<string,unknown>>(row.data),savedAt:Number(row.updated_at)}:null};});
+ app.post('/api/cloud-save',async(req)=>{const identity=cloudIdentity(req);rate(`cloudput:${identity}`,120,3600000);
+  const body=z.object({baseRevision:z.number().int().min(0),data:cloudData}).strict().parse(req.body),text=JSON.stringify(body.data);
+  if(text.length>32*1024)throw new ApiError(413,'存档过大');
+  return transaction(db,()=>{const row=db.prepare('SELECT revision FROM cloud_saves WHERE identity_id=?').get(identity),current=row?Number(row.revision):0;
+   if(current!==body.baseRevision)throw new ApiError(409,'云端存档已在其他设备更新','save_conflict');
+   const revision=current+1;db.prepare('INSERT INTO cloud_saves VALUES(?,?,?,?) ON CONFLICT(identity_id) DO UPDATE SET revision=excluded.revision,data=excluded.data,updated_at=excluded.updated_at').run(identity,revision,text,now());
+   return {revision,savedAt:now()};});});
  app.get('/api/health',async()=>{db.prepare('SELECT 1').get();return {ok:true,challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES,rulesVersion:RULES_VERSION,database:'ready',supportedRulesVersions:activeRules,leaderboard:boardMetadata};});
  app.get('/api/me',async(req,reply)=>{
   const rules=selectedRules(req);
