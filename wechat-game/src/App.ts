@@ -120,7 +120,7 @@ export class MiniGameApp {
   // 2.29: remember the network choice; players who already logged in before count as having agreed.
   {const v=this.platform.read(NET_KEY);this.netConsent=v==='on'||v==='off'?v:this.api.authenticated?'on':undefined;if(this.netConsent&&v!==this.netConsent)this.platform.write(NET_KEY,this.netConsent);this.offlinePreference=this.netConsent==='off';}
   if(this.api.authenticated)void this.cloudSave.sync();
-  else if(this.netConsent==='on')void this.loginWithPrivacy().catch(()=>{/* offline for now: the next run or launch tries again */});
+  else if(this.netConsent==='on')void this.loginWithPrivacy().catch(e=>{this.loginError=(e as Error).message||'未知原因';/* the next run or launch tries again */});
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
   wx.onHide(()=>this.hide());wx.onShow(()=>{this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();});wx.onWindowResize?.(()=>this.resize());
   this.watchUpdates();
@@ -334,8 +334,10 @@ export class MiniGameApp {
    void this.modal('开启联网',NET_SUMMARY,'同意联网','取消').then(r=>{if(!r.confirm)return;this.setNetConsent('on');if(this.panel.title==='设置')this.settings();
     if(this.api.authenticated){this.toast('已联网，进度会自动云端备份');void this.cloudSave.sync();return;}
     this.loginWithPrivacy().then(()=>this.toast('已联网，进度会自动云端备份'),()=>this.toast('已开启联网，网络连接后会自动登录'));});}});
+  if(netOn&&!this.api.authenticated)actions.splice(4,0,{label:'重新登录',icon:'restart',run:()=>{this.toast('正在登录…');this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.wx.showModal({title:'登录没有成功',content:this.loginError,showCancel:false});if(this.panel.title==='设置')this.settings();});}});
   actions.push({label:'完成',primary:true,run:done});
-  this.panel.show('设置',[this.me?.best?`我的历史最高：${this.me.best.score}，排名 ${this.me.best.rank}`:'只改设置，不影响本局'],actions);
+  const net=netOn?(this.api.authenticated?'联网：已登录':`联网：未登录${this.loginError?`（${this.loginError}）`:''}`):'联网：已关闭（单机模式）';
+  this.panel.show('设置',[this.me?.best?`我的历史最高：${this.me.best.score}，排名 ${this.me.best.rank}`:net],actions);
  }
  /** One level down from settings: policies and the account appeal, so the settings card fits small phones. */
  private privacyPage(){this.panel.show('隐私与账号',['成绩与昵称仅用于排行榜；可随时申请更正、注销或删除。'],[
@@ -463,7 +465,7 @@ export class MiniGameApp {
     // logs in by itself. A refusal or a network failure only means this run is not uploaded — the game is always playable.
     if(this.netConsent===undefined&&!this.api.authenticated)await this.askNetConsent();
     if(!this.offlinePreference){try{if(!this.api.authenticated)await this.loginWithPrivacy();this.me=await this.api.me();this.online=true;}
-     catch{this.online=false;this.toast('网络暂不可用，本局按单机进行（进度保存在本机）');}}
+     catch(error){this.online=false;this.loginError=(error as Error).message||'未知原因';this.wx.showModal({title:'本局按单机进行',content:`联网登录没有成功：${this.loginError}\n成绩不会上传，进度保存在本机。可在「设置 → 重新登录」重试。`,showCancel:false});}}
     // A start supply bought before the online choice: an old server could not verify it, so that run stays offline.
     if(this.online&&this.game.supplyArmed){await this.sync.probe();if(!this.sync.supplySupported){this.online=false;this.toast('服务器暂不支持开局补给，本局按单机进行');}}
    }
@@ -475,11 +477,13 @@ export class MiniGameApp {
  private async askNetConsent(){const r=await this.modal('联网与隐私',NET_SUMMARY+'不同意也能正常玩，进度只存在本机，可随时在设置中开启。','同意联网','先单机玩');
   if(r.confirm)this.setNetConsent('on');else{this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');}}
  /** Online status for the mode picker footer. */
- private get netStatus(){return this.netConsent==='on'?(this.api.authenticated?'已联网 · 进度云端备份':'联网已开启 · 连接后自动备份'):this.netConsent==='off'?'单机模式 · 进度只存本机':'';}
+ private get netStatus(){return this.netConsent==='on'?(this.api.authenticated?'已联网 · 进度云端备份':this.loginError?'联网未成功 · 可在设置中重新登录':'联网已开启 · 连接后自动备份'):this.netConsent==='off'?'单机模式 · 进度只存本机':'';}
  /** A WeChat callback that never answers (seen in the dev tools and while a privacy guide is under review) must not lock the game. */
  private within<T>(work:Promise<T>,ms:number,message:string){return new Promise<T>((resolve,reject)=>{const t=setTimeout(()=>reject(Error(message)),ms);work.then(v=>{clearTimeout(t);resolve(v);},e=>{clearTimeout(t);reject(e);});});}
+ /** 2.29.4: why the last login failed (shown in settings with a retry), cleared on success. */
+ private loginError='';
  private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:()=>j(Error('未获得隐私授权，可继续单机'))})),LOGIN_TIMEOUT_MS,'隐私授权未完成，本局可继续单机');
-  await this.within(this.api.login(),LOGIN_TIMEOUT_MS,'登录超时，本局可继续单机');void this.cloudSave.sync();this.cloud.resume();}
+  await this.within(this.api.login(),LOGIN_TIMEOUT_MS,'登录超时，本局可继续单机');this.loginError='';void this.cloudSave.sync();this.cloud.resume();}
  private modal(title:string,content:string,confirmText='确定',cancelText='取消',editable=false,initialValue=''){// wx.showModal fails outright on button texts over 4 characters.
   const four=(s:string)=>[...s].slice(0,4).join('');return new Promise<{confirm:boolean;content?:string}>(resolve=>this.wx.showModal({title,content:editable?initialValue:content,placeholderText:editable?content:undefined,confirmText:four(confirmText),cancelText:four(cancelText),editable,success:resolve,fail:()=>resolve({confirm:false})}));}
  /** 2.27 result-page goal: the closest skin the player does not own yet. */
