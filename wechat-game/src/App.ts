@@ -12,8 +12,8 @@ import {HapticTracker} from '../../src/Haptics';
 import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
 const NET_KEY='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=15000;
-/** Short consent lines for the in-game panel; the full text is in 设置 → 隐私与账号. */
-const NET_LINES=['开启后：成绩上全球排行榜','游戏进度云端备份，换手机或清缓存可找回','使用微信登录识别身份，不获取手机号、通讯录或位置','完整说明见「设置 → 隐私与账号」'];
+/** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
+const CONSENT_TIMEOUT_MS=30000;
 const STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
 const SETTING={music:'qiulegeqiu:wechat-music:v1',sfx:'qiulegeqiu:wechat-sfx:v1',vibrate:'qiulegeqiu:wechat-vibrate:v1',trail:'qiulegeqiu:wechat-trail:v1',trails:'qiulegeqiu:wechat-trails:v1',paddle:'qiulegeqiu:wechat-paddle:v1',paddles:'qiulegeqiu:wechat-paddles:v1',runs:'qiulegeqiu:wechat-runs:v1',guide:'qiulegeqiu:wechat-mp-guide:v1'};
 const REVIVE_TITLE='生命耗尽';
@@ -331,9 +331,9 @@ export class MiniGameApp {
   const netOn=this.netConsent==='on';
   // The switch never waits on other work: it flips at once, and logging in happens in the background.
   actions.splice(3,0,{label:'联网与云存档',icon:'trophy',toggle:netOn,run:()=>{if(netOn){this.setNetConsent('off');this.toast('已切换为单机模式，进度只存本机');this.settings();return;}
-   void this.askInPanel('开启联网',NET_LINES,'同意并联网','取消').then(ok=>{this.settings();if(!ok)return;this.setNetConsent('on');this.settings();
+   void this.officialConsent().then(c=>{this.settings();if(c!=='on'){if(c===undefined)this.toast('没有完成隐私授权，请稍后再试');return;}
     if(this.api.authenticated){this.toast('已联网，进度会自动云端备份');void this.cloudSave.sync();return;}
-    this.loginWithPrivacy().then(()=>this.toast('已联网，进度会自动云端备份'),()=>this.toast('已开启联网，网络连接后会自动登录'));});}});
+    this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.toast('已开启联网，网络连接后会自动登录');});});}});
   if(netOn&&!this.api.authenticated)actions.splice(4,0,{label:'重新登录',icon:'restart',run:()=>{this.toast('正在登录…');this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.wx.showModal({title:'登录没有成功',content:this.loginError,showCancel:false});if(this.panel.title==='设置')this.settings();});}});
   actions.push({label:'完成',primary:true,run:done});
   const net=netOn?(this.api.authenticated?'联网：已登录':`联网：未登录${this.loginError?`（${this.loginError}）`:''}`):'联网：已关闭（单机模式）';
@@ -463,8 +463,8 @@ export class MiniGameApp {
     this.online=false;
     // 2.29: online by default. The privacy consent is asked once (the first time a game starts); afterwards the game
     // logs in by itself. A refusal or a network failure only means this run is not uploaded — the game is always playable.
-    if(this.netConsent===undefined&&!this.api.authenticated)await this.askNetConsent();
-    if(!this.offlinePreference){try{if(!this.api.authenticated)await this.loginWithPrivacy();this.me=await this.api.me();this.online=true;}
+    let consent=this.netConsent;if(consent===undefined&&!this.api.authenticated)consent=await this.officialConsent();
+    if(!this.offlinePreference&&consent!==undefined||this.api.authenticated&&!this.offlinePreference){try{if(!this.api.authenticated)await this.loginWithPrivacy();this.me=await this.api.me();this.online=true;}
      catch(error){this.online=false;this.loginError=(error as Error).message||'未知原因';this.wx.showModal({title:'本局按单机进行',content:`联网登录没有成功：${this.loginError}\n成绩不会上传，进度保存在本机。可在「设置 → 重新登录」重试。`,showCancel:false});}}
     // A start supply bought before the online choice: an old server could not verify it, so that run stays offline.
     if(this.online&&this.game.supplyArmed){await this.sync.probe();if(!this.sync.supplySupported){this.online=false;this.toast('服务器暂不支持开局补给，本局按单机进行');}}
@@ -475,13 +475,14 @@ export class MiniGameApp {
  private netConsent:'on'|'off'|undefined;
  private setNetConsent(v:'on'|'off'){this.netConsent=v;this.platform.write(NET_KEY,v);this.offlinePreference=v==='off';if(v==='off')this.online=false;}
  /**
-  * 2.29.6: the consent is asked in the game's own panel, not wx.showModal — on some clients (seen in the dev tools)
-  * the native dialog silently fails, which was then taken as a refusal and left the player offline for good.
+  * 2.30: the consent is WeChat's own privacy-authorization popup (it shows the 《用户隐私保护指引》), not a dialog of ours.
+  * Agree → remembered and logged in; refuse → single player (remembered, the settings switch turns it back on);
+  * no answer in time (seen in the dev tools) → this run is offline and nothing is remembered.
   */
- private askInPanel(title:string,lines:string[],ok:string,cancel:string){return new Promise<boolean>(resolve=>{
-  this.panel.show(title,lines,[{label:ok,icon:'play',primary:true,run:()=>{this.panel.close();resolve(true);}},{label:cancel,run:()=>{this.panel.close();resolve(false);}}]);});}
- private askNetConsent(){return this.askInPanel('联网与隐私',[...NET_LINES,'不同意也能正常玩，进度只存本机，可随时在设置中开启'],'同意并联网','先单机玩').then(ok=>{
-  if(ok)this.setNetConsent('on');else{this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');}});}
+ private async officialConsent():Promise<'on'|'off'|undefined>{
+  if(!this.wx.requirePrivacyAuthorize){this.setNetConsent('on');return 'on';}
+  try{await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:()=>j(Error('refused'))})),CONSENT_TIMEOUT_MS,'timeout');this.setNetConsent('on');return 'on';}
+  catch(error){if((error as Error).message==='refused'){this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');return 'off';}return undefined;}}
  /** Online status for the mode picker footer. */
  private get netStatus(){return this.netConsent==='on'?(this.api.authenticated?'已联网 · 进度云端备份':this.loginError?'联网未成功 · 可在设置中重新登录':'联网已开启 · 连接后自动备份'):this.netConsent==='off'?'单机模式 · 进度只存本机':'';}
  /** A WeChat callback that never answers (seen in the dev tools and while a privacy guide is under review) must not lock the game. */
@@ -588,17 +589,36 @@ export class MiniGameApp {
  private trackRunEnd(runs:number){const g=this.game,last=g.journal.events.at(-1),seconds=Math.round((last?.tick??0)*C.step),data={mode:g.mode,reached:g.reachedLevel,seconds,revives:g.revivesUsed,score:g.score.total};
   this.analytics.track('run_end',data);if(g.mode==='campaign')this.analytics.track('level_fail',{level:g.levels.current.number,seconds,revives:g.revivesUsed});
   if(runs===1)this.analytics.track('first_run',data);}
- private result(){this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);if(this.game.mode==='endless')this.daily.record('endless',1);this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total}).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
+ private result(){this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);if(this.game.mode==='endless')this.daily.record('endless',1);this.submitState='idle';if(this.online)void this.autoSubmit();this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total}).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
  /** Full-screen result page; it stays up (also after the leaderboard or a dialog closes) until a mode is chosen. */
  private resultPage(){const g=this.game,endless=g.mode==='endless',field=g.physics.endless,s=g.journal.summary(g.score.total,g.reachedLevel,g.state==='victory'),reward=this.rewardAction();
   const view={mode:g.mode,title:g.state==='victory'?'全部关卡突破！':endless?'挑战结束':'生命耗尽',score:g.score.total,
    stats:[[endless?'到达阶段':'到达关卡',endless?`第${g.reachedLevel}阶段`:`第${g.levels.current.number}关`],['消除砖块',g.journal.bricksDestroyed.toLocaleString('zh-CN')],endless?['砖墙下沉',`${field?.descents??0} 行`]:['挑战用时',`${Math.round(s.durationMs/1000)} 秒`]] as [string,string][],
-   goal:this.skinGoal(),submitLabel:this.online?'提交成绩':'单机局 · 不上传',note:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
+   goal:this.skinGoal(),submitLabel:!this.online?'单机局 · 不上传':this.submitState==='done'?'已上榜 · 点此改昵称':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
   this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'十二关突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
-  {label:'提交本次成绩',run:()=>void this.scoreEntry()}, {label:'查看全球排行榜',half:true,run:()=>void this.board()}, {label:'分享成绩',half:true,run:()=>void this.shareScore()},
+  {label:'提交本次成绩',run:()=>{if(!this.online)void this.scoreEntry();else if(this.submitState==='done')void this.changeNickname();else if(this.submitState==='failed')void this.autoSubmit();else this.toast('成绩提交中，请稍候');}}, {label:'查看全球排行榜',half:true,run:()=>void this.board()}, {label:'分享成绩',half:true,run:()=>void this.shareScore()},
   {label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},{label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},
   ...(reward?[reward]:[])
  ],{...view,reward:reward?.label.replace('▶ ','')});}
+ /**
+  * 2.30: an online run is submitted by itself when it ends. A player without a leaderboard name gets 玩家 + 4 digits
+  * (region: China) — no nickname or region form; the name can be changed later. Players who registered keep theirs.
+  */
+ private submitState:'idle'|'busy'|'done'|'failed'='idle';
+ private async autoSubmit(){if(this.submitState==='busy'||!this.online)return;this.submitState='busy';const generation=this.game.journal.generation;this.refreshResult();
+  try{this.me=await this.api.me();if(!this.me.player){await this.autoRegister();this.me=await this.api.me();}
+   const result=await this.sync.submit();if(result.verificationStatus==='verified')void this.cloud.retry();try{this.me=await this.api.me();}catch{/* best effort */}
+   if(this.game.journal.generation!==generation)return;this.submitState='done';const rank=this.me?.best?.rank;
+   this.toast(result.verificationStatus==='verified'?(rank?`成绩已上榜 · 第 ${rank} 名`:'成绩已上榜'):'成绩待复核');}
+  catch(error){if(this.game.journal.generation!==generation)return;this.submitState='failed';this.toast((error as Error).message||'成绩提交失败');}
+  finally{if(this.game.journal.generation===generation)this.refreshResult();}}
+ private async autoRegister(){
+  for(let attempt=0;attempt<6;attempt++){const nickname=`玩家${String(Math.floor(1000+Math.random()*9000))}`;
+   const check=await this.api.request<{available:boolean}>('/players/availability?nickname='+encodeURIComponent(nickname)+'&region='+encodeURIComponent(this.region.code));
+   if(!check.available)continue;await this.api.request('/players',{nickname,regionCode:this.region.code});return;}
+  throw Error('自动登记排行榜名字失败，请稍后重试');}
+ /** Redraw the result page in place (submit status) if it is the page on screen. */
+ private refreshResult(){if(this.panel.resultView)this.resultPage();}
  private async scoreEntry(){return this.task(async()=>{
   if(!this.online)throw Error('本轮单机成绩无法登记；下一轮开始时可选择联网');
   this.me=await this.api.me();const p=this.me.player;
