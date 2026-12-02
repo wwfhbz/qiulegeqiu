@@ -100,7 +100,7 @@ it(`布局（${w}×${h}）：详情页所有按钮在屏幕内；卡片网格不
  expect(L.grid.y+L.grid.height).toBeLessThanOrEqual(L.wallet.y);expect(L.close.y).toBeGreaterThanOrEqual(top);
  for(const c of L.cards){expect(c.x).toBeGreaterThanOrEqual(0);expect(c.x+c.width).toBeLessThanOrEqual(w);}
  const ctx=new Proxy({measureText:(s:string)=>({width:[...s].length*8})},{get:(t,k)=>k in t?t[k as keyof typeof t]:()=>{}}) as unknown as CanvasRenderingContext2D;
- const status={skin:findSkin('trail','heart')!,owned:false,equipped:false,trialHours:0,starsNeeded:0,price:60,missing:18,canRedeem:false};
+ const status={skin:findSkin('trail','heart')!,owned:false,equipped:false,trialHours:0,starsNeeded:0,stageNeeded:0,bestStage:0,price:60,missing:18,canRedeem:false};
  const view:CollectionView={tab:'trail',cards:[status],shards:42,stars:12,collected:1,total:6,ads:true,videoReward:5,videosLeft:5,trialsLeft:1,equippedTrail:'none',equippedPaddle:'default'};
  const hits=drawSkinDetail(ctx,w,h,top,bottom,status,view,0);
  expect(hits.map(x=>x.id)).toEqual(['detail:video','detail:trial','detail:back']);

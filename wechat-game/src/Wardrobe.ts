@@ -17,8 +17,10 @@ export interface SkinStatus {
  skin:SkinEntry;owned:boolean;equipped:boolean;
  /** Hours left on a video trial (0 when none). */
  trialHours:number;
- /** Stars still needed before it can be redeemed (0 once open). */
- starsNeeded:number;price:number;
+ /** Stars still needed before it can be redeemed (0 once open by stars or by the endless stage). */
+ starsNeeded:number;
+ /** Endless stages still needed for the same gate (0 once open), and the endless best so far. */
+ stageNeeded:number;bestStage:number;price:number;
  /** Shards still missing (0 when the balance covers the price). */
  missing:number;
  canRedeem:boolean;
@@ -29,7 +31,8 @@ export type RedeemResult='ok'|'owned'|'locked'|'short'|'unknown';
  * Cosmetic only: nothing here touches physics, hit boxes, scoring or difficulty.
  */
 export class Wardrobe {
- constructor(private store:WardrobeStore,private wallet:ShardWallet,private stars:()=>number,private apply:(kind:SkinKind,id:string)=>void=()=>{}){}
+ /** bestStage (2.26): a skin opens with ★N campaign stars OR an endless best of stage N, whichever comes first. */
+ constructor(private store:WardrobeStore,private wallet:ShardWallet,private stars:()=>number,private apply:(kind:SkinKind,id:string)=>void=()=>{},private bestStage:()=>number=()=>0){}
  ownedTrails():TrailId[]{const list=this.store.read(WARDROBE_KEYS.trails),legacy=this.store.read(WARDROBE_KEYS.trail);
   const ids=Array.isArray(list)?[...new Set(list)].filter((v):v is TrailId=>isTrailSkin(v)&&v!=='none'):[];
   // 2.7 stored the comet as an on/off switch: either value means the comet was unlocked.
@@ -53,8 +56,9 @@ export class Wardrobe {
  }
  equipped(kind:SkinKind,now=Date.now()):string{return kind==='trail'?this.selectedTrail(now):this.selectedPaddle(now);}
  status(skin:SkinEntry,now=Date.now()):SkinStatus{
-  const owned=this.owns(skin.kind,skin.id),price=skinPrice(skin),starsNeeded=Math.max(0,skin.stars-this.stars()),missing=Math.max(0,price-this.wallet.balance);
-  return {skin,owned,equipped:this.equipped(skin.kind,now)===skin.id,trialHours:this.trialHours(skin.kind,skin.id,now),starsNeeded,price,missing,canRedeem:!owned&&starsNeeded===0&&missing===0};
+  const owned=this.owns(skin.kind,skin.id),price=skinPrice(skin),stars=this.stars(),stage=this.bestStage(),open=stars>=skin.stars||stage>=skin.stars;
+  const starsNeeded=open?0:skin.stars-stars,stageNeeded=open?0:skin.stars-stage,missing=Math.max(0,price-this.wallet.balance);
+  return {skin,owned,equipped:this.equipped(skin.kind,now)===skin.id,trialHours:this.trialHours(skin.kind,skin.id,now),starsNeeded,stageNeeded,bestStage:stage,price,missing,canRedeem:!owned&&starsNeeded===0&&missing===0};
  }
  /** Spend the skin's price, keep it for good and wear it at once. Never spends unless every check passes. */
  redeem(kind:SkinKind,id:string):RedeemResult{
