@@ -4,9 +4,12 @@ export interface Canvas {
  width:number;height:number;getContext(kind:'2d'):CanvasRenderingContext2D;
  toTempFilePath?(options:{success:(r:{tempFilePath:string})=>void;fail?:()=>void}):void;
 }
+export interface AuthResult {authSetting?:{'scope.WxFriendInteraction'?:boolean}}
 export interface Wx {
- authorize?(options:{scope:'scope.WxFriendInteraction';success:()=>void;fail:()=>void}):void;
- openSetting?(options:{success:()=>void;fail:()=>void}):void;
+ authorize?(options:{scope:'scope.WxFriendInteraction';success:()=>void;fail:(error?:unknown)=>void}):void;
+ getSetting?(options:{success:(result:AuthResult)=>void;fail:(error?:unknown)=>void}):void;
+ getAppBaseInfo?():{SDKVersion?:string};
+ openSetting?(options:{success:(result:AuthResult)=>void;fail:(error?:unknown)=>void}):void;
  getOpenDataContext?():OpenContext;
  canIUse?(name:string):boolean;
  createUserInfoButton?(options:{type:'text';text:string;withCredentials:false;style:{left:number;top:number;width:number;height:number;lineHeight:number;backgroundColor:string;color:string;textAlign:'center';fontSize:number;borderRadius:number}}):NativeUserButton;
@@ -14,7 +17,7 @@ export interface Wx {
  getFileSystemManager?():{saveFile(options:{tempFilePath:string;success:(r:{savedFilePath:string})=>void;fail:()=>void}):void};
  createCanvas():Canvas;
  createImage?():{src:string;width?:number;height?:number;onload?:(()=>void)|null;onerror?:(()=>void)|null};
- getDeviceInfo?():{benchmarkLevel?:number};
+ getDeviceInfo?():{benchmarkLevel?:number;platform?:string};
  getWindowInfo():{windowWidth:number;windowHeight:number;pixelRatio:number;safeArea?:{top:number;bottom:number;left:number;right:number}};
  getMenuButtonBoundingClientRect?():{bottom:number;left:number;top?:number};
  onTouchStart(fn:(e:TouchEvent)=>void):void;onTouchMove(fn:(e:TouchEvent)=>void):void;onTouchEnd(fn:(e:TouchEvent)=>void):void;onTouchCancel(fn:(e:TouchEvent)=>void):void;
@@ -33,7 +36,7 @@ export interface Wx {
  shareAppMessage(options:{title:string;imageUrl?:string;query?:string}):void;
  createWebAudioContext?():AudioContext;
  vibrateShort?(options:{type?:'heavy'|'medium'|'light';fail?:()=>void}):void;
- requirePrivacyAuthorize?(options:{success:()=>void;fail:()=>void}):void;
+ requirePrivacyAuthorize?(options:{success:()=>void;fail:(error?:unknown)=>void}):void;
  /** We分析 custom events (anonymous operation stats; each event id must be declared in the mini-game admin). */
  reportEvent?(eventId:string,data:Record<string,string|number>):void;
  createRewardedVideoAd?(options:{adUnitId:string}):RewardedVideoAd;

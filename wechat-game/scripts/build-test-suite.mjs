@@ -9,7 +9,7 @@ export function buildTests(client){
  test('开放数据域单独构建且无主域网络/身份依赖，可无DOM读取与绘制空好友榜',()=>{
   const out=resolve(client,'dist'),config=JSON.parse(fs.readFileSync(join(out,'game.json'))),bundle=fs.readFileSync(join(out,getOpenDataEntry(config)),'utf8');assert.equal(config.openDataContext,'open-data');assert.equal(getOpenDataEntry(config),'open-data/index.js');assert(!fs.existsSync(join(out,'open-data/game.js')));assert.doesNotMatch(bundle,/WECHAT_APP_SECRET|jscode2session|localStorage|document\.|\.request\(|openid.*postMessage/);let receive;const texts=[],context=new Proxy({fillText:s=>texts.push(s),measureText:s=>({width:String(s).length*8})},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}}),canvas={width:1,height:1,getContext:()=>context},writes=[];
   const wx={getSharedCanvas:()=>canvas,onMessage:f=>{receive=f;},getUserCloudStorage:o=>o.success({KVDataList:[]}),getFriendCloudStorage:o=>o.success({data:[]}),setUserCloudStorage:o=>{writes.push(o.KVDataList);o.success();}};
-  vm.runInNewContext(bundle,{wx,console,Date,Math,Number,Map,Set,JSON,module:{exports:{}},exports:{}},{timeout:3000});receive({type:'show',mode:'campaign',width:300,height:400,ratio:2});assert.equal(canvas.width,600);assert(texts.includes('还没有同玩好友的有效记录'));assert.equal(writes.length,0);const before=texts.length;receive({type:'hide'});receive({type:'scroll',dy:-20});assert.equal(texts.length,before);
+  vm.runInNewContext(bundle,{wx,console,Date,Math,Number,Map,Set,JSON,setTimeout,clearTimeout,module:{exports:{}},exports:{}},{timeout:3000});receive({type:'show',mode:'campaign',width:300,height:400,ratio:2});assert.equal(canvas.width,600);assert(texts.includes('还没有同玩好友的有效记录'));assert.equal(writes.length,0);const before=texts.length;receive({type:'hide'});receive({type:'scroll',dy:-20});assert.equal(texts.length,before);
  });
  test('配置入口为目录/index.js，拒绝路径越界及旧文件名写法',()=>{
   assert.equal(getOpenDataEntry({openDataContext:'open-data'}),'open-data/index.js');
@@ -24,7 +24,7 @@ export function buildTests(client){
     let out;if(development)out=await buildWechatGame({configRoot:root,development});else{const argv=process.argv;try{process.argv=[argv[0],argv[1],'--release'];out=await cli(root);}finally{process.argv=argv;}}
     const config=JSON.parse(fs.readFileSync(join(out,'game.json'),'utf8')),entry=getOpenDataEntry(config),file=join(out,entry),info=JSON.parse(fs.readFileSync(join(out,'build-info.json'),'utf8'));
     assert.equal(entry,'open-data/index.js');assert.equal(info.openDataEntry,entry);assert(fs.statSync(file).size>0);assert(!fs.existsSync(join(out,'open-data/game.js')));let onMessage;
-    vm.runInNewContext(fs.readFileSync(file,'utf8'),{wx:{getSharedCanvas:()=>({getContext:()=>({})}),onMessage:f=>{onMessage=f;}},console,module:{exports:{}},exports:{}},{timeout:3000});assert.equal(typeof onMessage,'function');
+    vm.runInNewContext(fs.readFileSync(file,'utf8'),{wx:{getSharedCanvas:()=>({getContext:()=>({})}),onMessage:f=>{onMessage=f;}},console,setTimeout,clearTimeout,module:{exports:{}},exports:{}},{timeout:3000});assert.equal(typeof onMessage,'function');
     // Simulate an earlier broken output. Atomic rebuild must replace it, not preserve or depend on it.
     if(attempt<2){fs.writeFileSync(join(out,'open-data/game.js'),'throw Error("stale");');fs.unlinkSync(file);}
    }

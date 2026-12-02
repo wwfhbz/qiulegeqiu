@@ -2,6 +2,7 @@ import {drawGem} from '../../shared/CanvasUI';
 import {RelativeSteer} from '../../src/Steer';
 import {ENDLESS_BEST_KEY} from '../../src/endless/EndlessBest';
 import {CloudSync} from './social/CloudSync';
+import {FriendAccess} from './social/FriendAccess';
 import {FriendBoard} from './social/FriendBoard';
 import {Profile} from './social/Profile';
 import {scoreShare,shareTitle} from './social/Share';
@@ -707,9 +708,14 @@ export class MiniGameApp {
  private async shareScore(){if(this.sharing||(this.game.state!=='gameOver'&&this.game.state!=='victory'))return;this.sharing=true;try{const data=await scoreShare(this.wx,{mode:this.game.mode,score:this.game.score.total});this.wx.shareAppMessage(data);}catch{this.toast('分享暂不可用，可继续游戏');}finally{this.sharing=false;}}
  private friends(){
   this.game.pause();this.boardRevision++;this.boardLoading=false;
-  const friend=new FriendBoard(this.wx,'endless',{global:()=>void this.board(),change:()=>this.friends(),close:()=>this.panel.close(),invite:()=>this.wx.shareAppMessage(this.shareData()),retry:()=>{void this.cloud.retry();},status:()=>this.cloud.status,permissions:()=>{if(this.wx.openSetting)this.wx.openSetting({success:()=>{if(this.panel.friend===friend){friend.resume();void this.cloud.retry();}},fail:()=>this.toast('未更改授权，可继续全球榜或单机')});else this.toast('请在微信右上角设置中管理朋友信息授权');}});
-  this.panel.showFriends(friend);void this.cloud.retry();
-  if(this.wx.authorize)this.wx.authorize({scope:'scope.WxFriendInteraction',success:()=>{if(this.panel.friend===friend)friend.resume();},fail:()=>this.toast('未获得朋友信息授权，可在好友榜的授权设置中管理')});
+  const access=new FriendAccess(this.wx);let accessRevision=0;
+  const apply=(ok:boolean)=>{if(this.panel.friend!==friend||!this.active)return;if(ok){friend.allow();void this.cloud.retry();}else friend.block(access.message);};
+  const refresh=(request=true)=>{const revision=++accessRevision;friend.block('正在检查朋友信息权限…');void access.ensure(request).then(ok=>{if(revision===accessRevision)apply(ok);});};
+  const friend=new FriendBoard(this.wx,'endless',{global:()=>void this.board(),change:()=>this.friends(),close:()=>this.panel.close(),invite:()=>this.wx.shareAppMessage(this.shareData()),retry:()=>refresh(),status:()=>this.cloud.status,permissions:()=>{
+   // openSetting is invoked directly from this explicit tap, never from getSetting/authorize.fail.
+   const revision=++accessRevision;void access.settings().then(ok=>{if(revision===accessRevision)apply(ok);});
+  }});
+  this.panel.showFriends(friend);refresh();
  }
  private myProfile(){this.game.pause();this.boardRevision++;this.boardLoading=false;this.profile.clearButton();this.panel.show('我的资料',['展示昵称：'+this.profile.data.nickname,'榜单昵称：'+(this.me?.player?.display_name||'登记后由服务器管理'),'全球榜可用微信头像昵称，榜单昵称可修改；好友榜始终显示微信资料'],[
   {label:'填写昵称',half:true,run:()=>void this.task(async()=>{const r=await this.modal('本机展示昵称','2～12个中文、字母或数字','保存','取消',true,this.profile.data.nickname);if(r.confirm)this.profile.nickname(r.content||'');this.myProfile();})},
