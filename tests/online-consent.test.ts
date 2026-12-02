@@ -48,3 +48,17 @@ it('老玩家（以前登录过）视为已同意，不弹窗；网络失败时�
   f.wx.request=o=>{f.requests.push(o);o.fail();};a.game.reset();await p.activate();expect(p.online).toBe(false);expect(toasts.some(t=>t.includes('本局按单机进行'))).toBe(true);expect(f.storage.get(NET)).toBe('on');
  }finally{a.dispose();}
 });
+it('隐私授权回调一直不返回时：开关照样能点、能切换；开局不会被卡住（15 秒后放弃登录、按单机进行）',async()=>{
+ vi.useFakeTimers();
+ try{const {f,modals,toasts}=phone(true);f.storage.set(NET,'off');(f.wx as {requirePrivacyAuthorize?:unknown}).requirePrivacyAuthorize=()=>{/* never answers */};
+  const a=app(f),p=a as unknown as Private;
+  try{p.settings();a.panel.actions.find(x=>x.label==='联网与云存档')!.run();await vi.advanceTimersByTimeAsync(10);
+   expect(modals).toEqual(['开启联网']);expect(f.storage.get(NET)).toBe('on');expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(true);
+   a.panel.actions.find(x=>x.label==='联网与云存档')!.run();expect(f.storage.get(NET)).toBe('off');// second tap still works at once
+   a.panel.actions.find(x=>x.label==='联网与云存档')!.run();await vi.advanceTimersByTimeAsync(16000);expect(toasts).toContain('已开启联网，网络连接后会自动登录');
+   // A game start while login hangs: gives up after 15 s and plays offline instead of freezing.
+   a.panel.close();p.chooseMode('endless');a.frame(32);const run=p.activate();await vi.advanceTimersByTimeAsync(16000);await run;
+   expect(p.online).toBe(false);expect((a as unknown as {busy:boolean}).busy).toBe(false);
+  }finally{a.dispose();}
+ }finally{vi.useRealTimers();}
+});
