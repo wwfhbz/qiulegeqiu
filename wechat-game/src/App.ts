@@ -564,7 +564,8 @@ export class MiniGameApp {
  /** End of a practice level: stars, then next level / retry / back to the map. */
  private practicePanel(){const g=this.game,n=g.levels.current.number,cleared=g.state==='levelComplete',actions:Action[]=[];
   if(cleared&&!g.levels.isFinal)actions.push({label:'下一关',icon:'play',primary:true,run:()=>{this.panel.close();g.nextLevel();this.renderer.resize();}});
-  actions.push({label:'再来一次',icon:'restart',primary:!cleared||g.levels.isFinal,run:()=>{this.panel.close();g.startPractice(n);this.renderer.resize();}},{label:'关卡地图',icon:'flag',run:()=>{g.reset();this.levelMap();}});
+  actions.push({label:'再来一次',icon:'restart',primary:!cleared||g.levels.isFinal,run:()=>{this.panel.close();g.startPractice(n);this.renderer.resize();}},// 2.29.3: after a death the second choice goes home (a cleared level still offers the map for replays).
+   cleared?{label:'关卡地图',icon:'flag',run:()=>{g.reset();this.levelMap();}}:{label:'回到主界面',icon:'menu',run:()=>{g.reset();this.modePicker();}});
   const reward=this.rewardAction();if(reward)actions.push({...reward,primary:false});
   this.panel.show(cleared?`第${n}关 · ${g.levels.current.name}  ${'★'.repeat(g.lastStars)}`:`第${n}关 · 生命耗尽`,[cleared?(g.lastStars===3?'完美！3 星，没有丢命':g.lastStars===2?'2 星：丢了 1 条命，不丢命可得 3 星':'1 星：少丢命可以拿更多星'):'从本关重新开始，进度不会丢',`${cleared&&g.levels.isFinal?'十二关全部突破！':'进度已自动保存'} · 总星数 ${this.progress.total}/${MAX_STARS}`],actions);}
  private async history(){return this.task(async()=>{
