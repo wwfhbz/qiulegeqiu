@@ -48,7 +48,7 @@ import {Wardrobe} from './Wardrobe';
 import {Analytics} from './Analytics';
 import {RewardGate} from './RewardGate';
 import {loadSkinArt} from '../../src/SkinPaint';
-import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,WELFARE_KEYS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
+import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
 import type {WelfareView,WelfareTab} from './WelfareView';
 import type {CollectionView} from './Collection';
 import {LEVELS} from '../../src/Levels';
@@ -511,8 +511,8 @@ export class MiniGameApp {
  private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：12 关逐关突破 · 死了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
   {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
   {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>void this.board()},{label:'福利',run:()=>this.welfareCenter()}]);
-  // Once a day, a returning player (at least one finished run) sees today's sign-in when the picker opens.
-  const today=dayKey();if(!this.daily.signState(today).signed&&(Number(this.platform.read(SETTING.runs))||0)>=1&&this.platform.read(WELFARE_KEYS.popup)!==today){this.platform.write(WELFARE_KEYS.popup,today);this.welfareCenter('sign');}}
+  // 2.25.1: no automatic sign-in popup; the game always opens on the mode picker (the 福利 red dot shows what is waiting).
+}
  /** Level map: any open level can be replayed (campaign is unranked since 2.16; progress and stars are saved). */
  private levelMap(){const p=this.progress;this.panel.mapStars=`${p.total}/${MAX_STARS}`;
   this.panel.showMap([{label:'关闭',run:()=>this.modePicker()},...LEVELS.map(l=>({label:`第${l.number}关`,run:()=>{if(!p.unlocked(l.number))return;this.picking=false;this.online=false;this.lastEnd=-1;this.panel.close();this.game.startPractice(l.number);this.renderer.resize();}}))],
