@@ -57,6 +57,7 @@ export async function createApp(options:AppOptions={}) {
   if(!s&&required)throw new ApiError(401,'登录状态已失效，请刷新后重试'); return s||undefined;
  }
  function active(s:Session){if(!s.player_id)throw new ApiError(401,'请先登记昵称');const player=db.prepare('SELECT * FROM players WHERE id=?').get(s.player_id)!;if(player.status!=='active')throw new ApiError(403,'账号已被限制，可提交申诉');return player;}
+ function setAvatar(playerId:string,url:string){db.prepare('INSERT INTO player_avatars VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET avatar_url=excluded.avatar_url,updated_at=excluded.updated_at').run(playerId,url,now());}
  function rate(key:string,max:number,windowMs:number){if(options.rateLimit===false)return;const time=now();db.prepare('DELETE FROM rate_limits WHERE expires_at<=?').run(time);const r=db.prepare('INSERT INTO rate_limits VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count').get(key,time+windowMs)!;if(Number(r.count)>max)throw new ApiError(429,'操作过于频繁，请稍后重试');}
  app.addHook('preHandler',async(req)=>{
   rate(`ip:${req.ip}`,600,60000);
@@ -103,6 +104,8 @@ export async function createApp(options:AppOptions={}) {
  });
  // 2.27 cloud save: the mini game's local progress (shards, skins, stars, items...), one copy per WeChat identity.
  // Optimistic concurrency: a write names the revision it was based on; a stale write gets 409 and the client resolves.
+ /** WeChat avatar URLs only: https on *.qlogo.cn, no credentials, short. */
+ const avatarUrl=z.string().max(512).url().refine(v=>{try{const u=new URL(v);return u.protocol==='https:'&&/(^|\.)qlogo\.cn$/.test(u.hostname)&&!u.username&&!u.password;}catch{return false;}},'头像地址无效');
  const cloudIdentity=(req:FastifyRequest)=>{if(!req.headers.authorization)throw new ApiError(403,'云存档仅限微信小游戏');const s=session(req)!,identity=identityForSession(db,s.id);if(!identity)throw new ApiError(403,'需要微信登录');return String(identity.id);};
  const cloudData=z.record(z.string().regex(/^qiulegeqiu:(?:wechat-[a-z0-9-]+|endless-best):v\d+$/),z.unknown()).refine(d=>Object.keys(d).length<=40,'存档字段过多');
  app.get('/api/cloud-save',async(req)=>{const identity=cloudIdentity(req);rate(`cloudget:${identity}`,120,3600000);
@@ -115,12 +118,16 @@ export async function createApp(options:AppOptions={}) {
    if(current!==body.baseRevision)throw new ApiError(409,'云端存档已在其他设备更新','save_conflict');
    const revision=current+1;db.prepare('INSERT INTO cloud_saves VALUES(?,?,?,?) ON CONFLICT(identity_id) DO UPDATE SET revision=excluded.revision,data=excluded.data,updated_at=excluded.updated_at').run(identity,revision,text,now());
    return {revision,savedAt:now()};});});
+ // 2.31: optional WeChat avatar for the global board (https on WeChat's own avatar CDN only).
+ app.post('/api/players/avatar',async(req)=>{const s=session(req)!,p=active(s);rate(`avatar:${p.id}`,20,86400000);
+  const {avatarUrl:url}=z.object({avatarUrl:avatarUrl.nullable()}).strict().parse(req.body);
+  if(url)setAvatar(String(p.id),url);else db.prepare('DELETE FROM player_avatars WHERE player_id=?').run(p.id);return {avatarUrl:url};});
  app.get('/api/health',async()=>{db.prepare('SELECT 1').get();return {ok:true,challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES,rulesVersion:RULES_VERSION,database:'ready',supportedRulesVersions:activeRules,leaderboard:boardMetadata};});
  app.get('/api/me',async(req,reply)=>{
   const rules=selectedRules(req);
   let s=session(req,false);
   if(!s){rate(`bootstrap:${req.ip}`,120,3600000);const token=randomBytes(32).toString('base64url');s={id:randomUUID(),player_id:null,csrf_token:randomBytes(24).toString('base64url')};db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?)').run(s.id,null,hash(token),s.csrf_token,now(),now()+90*86400000);reply.setCookie(secure?'__Secure-qlgq':'qlgq_dev',token,{path:'/api',httpOnly:true,secure,sameSite:'strict',maxAge:90*86400});}
-  const p=s.player_id?db.prepare('SELECT p.id,p.nickname,p.region_code,p.region_level,p.status,r.prefix FROM players p JOIN regions r ON r.code=p.region_code WHERE p.id=?').get(s.player_id):null;
+  const p=s.player_id?db.prepare('SELECT p.id,p.nickname,p.region_code,p.region_level,p.status,r.prefix,(SELECT a.avatar_url FROM player_avatars a WHERE a.player_id=p.id) AS avatar_url FROM players p JOIN regions r ON r.code=p.region_code WHERE p.id=?').get(s.player_id):null;
   const selected=selection(req);
   return {rulesVersion:rules,...boardOf(selected),csrfToken:s.csrf_token,player:p?{...p,display_name:`${p.prefix}·${p.nickname}`}:null,best:s.player_id?bestFor(selected,s.player_id):null,nicknameChange:s.player_id?nicknameQuota(db,s.player_id,now()):null,...(selection(req).global?historyFields(s.player_id): {})};
  });
@@ -134,10 +141,10 @@ export async function createApp(options:AppOptions={}) {
   return {baseTaken,available,message:!available?'该地区的昵称已被使用，请更换地区或昵称。':baseTaken?'该昵称已有玩家使用，您可以选择其他地区标识。':'昵称可用'};
  });
  app.post('/api/players',async(req,reply)=>{
-  const s=session(req)!;const input=z.object({nickname:z.string().max(100),regionCode:z.string().max(32)}).strict().parse(req.body);const name=await moderateNickname(input.nickname),r=region(db,input.regionCode);if(!r)throw new ApiError(400,'请选择有效地区');
+  const s=session(req)!;const input=z.object({nickname:z.string().max(100),regionCode:z.string().max(32),avatarUrl:avatarUrl.optional()}).strict().parse(req.body);const name=await moderateNickname(input.nickname),r=region(db,input.regionCode);if(!r)throw new ApiError(400,'请选择有效地区');
   if(s.player_id){const p=active(s);if(p.normalized_nickname!==name.normalized||p.region_code!==r.code)throw new ApiError(409,'已绑定玩家身份，不能通过修改昵称冒领或切换账号');return {id:s.player_id};}
   rate(`register:${req.ip}`,10,3600000);
-  try{return transaction(db,()=>{const current=db.prepare('SELECT player_id FROM sessions WHERE id=?').get(s.id)!;const identity=identityForSession(db,s.id);if(current.player_id||identity?.player_id)return {id:current.player_id||identity!.player_id};const pid=randomUUID();db.prepare('INSERT INTO players VALUES(?,?,?,?,?,?,?,?)').run(pid,name.nickname,name.normalized,r.code,r.level,now(),now(),'active');db.prepare('UPDATE sessions SET player_id=? WHERE id=? AND player_id IS NULL').run(pid,s.id);attachWechatPlayer(db,s.id,pid);reply.status(201);return {id:pid};});}
+  try{return transaction(db,()=>{const current=db.prepare('SELECT player_id FROM sessions WHERE id=?').get(s.id)!;const identity=identityForSession(db,s.id);if(current.player_id||identity?.player_id)return {id:current.player_id||identity!.player_id};const pid=randomUUID();db.prepare('INSERT INTO players VALUES(?,?,?,?,?,?,?,?)').run(pid,name.nickname,name.normalized,r.code,r.level,now(),now(),'active');if(input.avatarUrl)setAvatar(pid,input.avatarUrl);db.prepare('UPDATE sessions SET player_id=? WHERE id=? AND player_id IS NULL').run(pid,s.id);attachWechatPlayer(db,s.id,pid);reply.status(201);return {id:pid};});}
   catch(error){if(String(error).includes('UNIQUE constraint failed'))throw new ApiError(409,'该地区的昵称已被使用，请更换地区或昵称。');throw error;}
  });
  app.get('/api/players/nickname',async(req)=>{const p=active(session(req)!);return {nickname:p.nickname,nicknameChange:nicknameQuota(db,String(p.id),now())};});

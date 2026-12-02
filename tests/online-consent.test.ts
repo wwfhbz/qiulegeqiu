@@ -94,3 +94,36 @@ it('2.30.1 旧版本误记的单机（v1 的 off）作废，恢复默认联网�
  const two=phone('agree');two.f.storage.set('qiulegeqiu:wechat-online:v1','on');const b=app(two.f);
  try{expect(two.f.storage.get(NET)).toBe('on');}finally{b.dispose();}
 });
+const finishRun=(a:MiniGameApp)=>{const g=a.game;for(let k=0;k<6000&&g.state!=='gameOver';k++){if(g.state==='ready')g.start();for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(1/120);}if(g.awaitingRevive)g.endRun();a.frame(100);a.frame(116);};
+type Players={nickname:string;regionCode:string;avatarUrl?:string}[];
+it('2.31 已授权过微信资料：自动用微信昵称（去掉表情符号）和微信头像登记全球榜',async()=>{
+ const {f,players}=phone('agree');f.storage.set('qiulegeqiu:local-profile:v1',{nickname:'球球玩家',avatar:'',wechat:{nickname:'小🐳明✨',avatar:'https://thirdwx.qlogo.cn/mmopen/abc/132'}});
+ const a=app(f),p=a as unknown as Private;p.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
+ try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);await vi.waitFor(()=>expect(p.submitState).toBe('done'));
+  expect((players as Players)[0]).toEqual({nickname:'小明',regionCode:'ISO:CN',avatarUrl:'https://thirdwx.qlogo.cn/mmopen/abc/132'});
+ }finally{a.dispose();}
+});
+it('2.31 第一次上榜：微信资料按钮盖在「使用微信头像昵称」上，点一下就用微信头像昵称登记；也可选默认名字',async()=>{
+ let tap:((r:{userInfo?:{nickName:string;avatarUrl:string}})=>void)|undefined;const made:{text:string}[]=[];
+ const one=phone('agree');const {f,players}=one;
+ (f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=(o:{text:string})=>{made.push(o);return {onTap:(fn:typeof tap)=>{tap=fn;},destroy:()=>{}};};
+ const a=app(f),p=a as unknown as Private;p.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
+ try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);
+  await vi.waitFor(()=>expect(a.panel.title).toBe('全球榜显示名'));a.frame(130);await vi.waitFor(()=>expect(tap).toBeDefined());expect(made[0].text).toBe('使用微信头像昵称');
+  tap!({userInfo:{nickName:'阿球',avatarUrl:'https://wx.qlogo.cn/mmhead/q/0'}});
+  await vi.waitFor(()=>expect(p.submitState).toBe('done'));expect((players as Players)[0]).toMatchObject({nickname:'阿球',avatarUrl:'https://wx.qlogo.cn/mmhead/q/0'});expect(a.panel.resultView).toBeDefined();
+ }finally{a.dispose();}
+ const two=phone('agree');(two.f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=()=>({onTap:()=>{},destroy:()=>{}});
+ const b=app(two.f),q=b as unknown as Private;q.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
+ try{q.chooseMode('endless');b.frame(32);await q.activate();finishRun(b);await vi.waitFor(()=>expect(b.panel.title).toBe('全球榜显示名'));
+  b.panel.actions.find(x=>x.label.startsWith('用默认名字'))!.run();await vi.waitFor(()=>expect(q.submitState).toBe('done'));
+  expect((two.players as Players)[0].nickname).toMatch(/^玩家\d{4}$/);expect((two.players as Players)[0].avatarUrl).toBeUndefined();
+ }finally{b.dispose();}
+});
+it('2.31 头像缓存：只加载 https 图片，同一地址只下载一次，加载完成后版本号变化（排行榜据此重画）',async()=>{
+ const {AvatarCache}=await import('../wechat-game/src/social/AvatarCache');const made:{src:string;onload?:(()=>void)|null}[]=[];
+ const cache=new AvatarCache(()=>{const im={src:'',onload:null as (()=>void)|null,onerror:null};made.push(im);return im;});
+ expect(cache.get('http://x/a.png')).toBeUndefined();expect(cache.get(null)).toBeUndefined();expect(made).toHaveLength(0);
+ expect(cache.get('https://thirdwx.qlogo.cn/a')).toBeUndefined();cache.get('https://thirdwx.qlogo.cn/a');expect(made).toHaveLength(1);
+ const v=cache.version;made[0].onload!();expect(cache.version).toBe(v+1);expect(cache.get('https://thirdwx.qlogo.cn/a')).toBe(made[0]);
+});
