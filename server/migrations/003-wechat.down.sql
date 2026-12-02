@@ -6,6 +6,7 @@ CREATE TEMP TABLE rollback_wechat_guard(n INTEGER CHECK(n=0));
 INSERT INTO rollback_wechat_guard SELECT
  (SELECT COUNT(*) FROM wechat_sessions)+(SELECT COUNT(*) FROM wechat_identities)+
  (SELECT COUNT(*) FROM wechat_login_codes)+(SELECT COUNT(*) FROM account_link_tickets);
+DROP TABLE IF EXISTS cloud_saves;
 DROP TABLE account_link_tickets;
 DROP TABLE wechat_login_codes;
 DROP TABLE wechat_sessions;

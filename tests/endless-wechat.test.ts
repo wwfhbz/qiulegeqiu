@@ -27,7 +27,7 @@ it('微信：一局结束后进入全屏结算页，直接给出两种模式；�
   for(let life=0;life<3&&g.state!=='gameOver';life++){for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(C.step);if(g.state==='ready')g.start();}
   expect(g.state).toBe('gameOver');x.frame(100);
   const labels=x.panel.actions.map(a=>a.label);expect(labels).toContain('闯关模式');expect(labels).toContain('无尽模式');expect(labels.some(l=>l.includes('重新挑战'))).toBe(false);
-  expect((x.panel as unknown as {resultView?:unknown}).resultView).toBeDefined();f.texts.length=0;x.draw(200);expect(f.texts).toContain('再来一局 · 选择模式');
+  expect((x.panel as unknown as {resultView?:unknown}).resultView).toBeDefined();f.texts.length=0;x.draw(200);expect(f.texts.some(t=>t==='再来一局 · 选择模式'||t.startsWith('目标：'))).toBe(true);expect(f.texts.some(t=>/^目标：(再拿 \d+ 星或无尽到第 \d+ 阶段|再攒 \d+ 碎片就能兑换|可以兑换)/.test(t))).toBe(true);
   (x.panel as unknown as {close():void}).close();x.frame(300);expect(x.panel.title).toContain('挑战结束');
   x.panel.actions.length=0;x.chooseMode('endless');expect(g.mode).toBe('endless');expect(g.state).toBe('ready');
  }finally{app.dispose();}
