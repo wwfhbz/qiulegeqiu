@@ -1,4 +1,4 @@
-import {paintSkinBalls,paintPaddleSkin,paintSkinTrail,petalPath,heartPath} from './SkinPaint';
+import {paintSkinBalls,paintPaddleSkin,paintSkinTrail,petalPath,heartPath,starPath,featherPath} from './SkinPaint';
 import {OCEAN,brickColorIndex,brickColor,endlessBrickColor,levelBandColors,visualBudget} from '../shared/VisualTheme';
 import {StartHint,START_HINT} from './PlayfieldStart';
 import { POWER_LABELS,type PowerKind } from './PowerRules';
@@ -35,13 +35,13 @@ const POPUP_CHANNELS={combo:0,power:1,clear:2} as const;
  * the wall clock passed to draw(), so presentation can never alter simulation, scoring or replays.
  */
 /** Ball trail skins (ids kept for saved unlocks): 'comet' = 流星 meteor, heart = 爱心, 'rainbow' = 花瓣 blossoms. */
-export type TrailSkin='none'|'comet'|'heart'|'rainbow';
+export type TrailSkin='none'|'comet'|'heart'|'rainbow'|'prism'|'phoenix'|'galaxy';
 /** Paddle skins: default, neon light-saber, burning flame, royal gold. */
-export type PaddleSkin='default'|'neon'|'flame'|'gold';
-const PADDLE_GLOW:Record<Exclude<PaddleSkin,'default'>,string>={neon:'#C46CFF',flame:'#FF7A2E',gold:'#FFD24D'};
+export type PaddleSkin='default'|'neon'|'flame'|'gold'|'frost'|'thunder'|'dragon';
+const PADDLE_GLOW:Record<Exclude<PaddleSkin,'default'>,string>={neon:'#C46CFF',flame:'#FF7A2E',gold:'#FFD24D',frost:'#8FD8FF',thunder:'#A98CFF',dragon:'#FFC44D'};
 /** Normal-brick bands on the 1.11 picture levels (no blue, purple, red or grey: those mean special bricks). */
 const PATTERN_BANDS=['#7FF5D6','#5EE6A8','#7FDB6A','#B5E25A','#E8D85A','#F5B94F'] as const;
-const TRAIL_GLOW:Record<Exclude<TrailSkin,'none'>,string>={comet:'#BDEBFF',heart:'#FF6FB1',rainbow:'#FFB3D4'};
+const TRAIL_GLOW:Record<Exclude<TrailSkin,'none'>,string>={comet:'#BDEBFF',heart:'#FF6FB1',rainbow:'#FFB3D4',prism:'#FFE45C',phoenix:'#FF9A2E',galaxy:'#E07CFF'};
 export class Renderer {
   private ctx: Ctx;
   private startHint=new StartHint();
@@ -87,7 +87,8 @@ export class Renderer {
     q.start=now+rnd()*260;q.x=FRAME.left+rnd()*span;q.y=VIEW.y-10-rnd()*80;q.rot=rnd()*Math.PI*2;q.sway=rnd()*Math.PI*2;q.tone=Math.floor(rnd()*4);
     if(this.trail==='comet'){q.vx=-170-rnd()*80;q.vy=420+rnd()*160;q.vr=0;q.size=12+rnd()*12;q.life=1300+rnd()*500;q.x+=span*.25;}
     else if(this.trail==='heart'){q.vx=0;q.vy=150+rnd()*90;q.vr=(rnd()-.5)*2;q.size=6+rnd()*5;q.life=2300+rnd()*700;}
-    else{q.vx=20+rnd()*30;q.vy=110+rnd()*70;q.vr=(rnd()-.5)*5;q.size=7+rnd()*5;q.life=2600+rnd()*800;}}
+    else if(this.trail==='rainbow'){q.vx=20+rnd()*30;q.vy=110+rnd()*70;q.vr=(rnd()-.5)*5;q.size=7+rnd()*5;q.life=2600+rnd()*800;}
+    else{q.vx=(rnd()-.5)*40;q.vy=140+rnd()*90;q.vr=(rnd()-.5)*4;q.size=this.trail==='phoenix'?8+rnd()*5:3+rnd()*3.5;q.life=1900+rnd()*700;}}
   }
   private drawRain(c:CanvasRenderingContext2D,now:number){
    if(this.trail==='none')return;let any=false;
@@ -97,7 +98,9 @@ export class Renderer {
     c.globalAlpha=Math.min(1,ms/180)*(k>.7?(1-k)/.3:1)*.9;
     if(this.trail==='comet'){const sp=Math.hypot(q.vx,q.vy),ux=q.vx/sp,uy=q.vy/sp,l=q.size*2.4;c.strokeStyle=q.tone%2?'#8EE6FF':'#FFE27A';c.lineWidth=3;c.beginPath();c.moveTo(x,y);c.lineTo(x-ux*l,y-uy*l);c.stroke();c.strokeStyle='#FFFFFF';c.lineWidth=1.4;c.beginPath();c.moveTo(x,y);c.lineTo(x-ux*l*.45,y-uy*l*.45);c.stroke();c.fillStyle='#FFFFFF';c.beginPath();c.arc(x,y,2.6,0,Math.PI*2);c.fill();}
     else if(this.trail==='heart'){c.fillStyle=['#FF5E8A','#FF9BCB','#FF3D7F','#FFC2DA'][q.tone];heartPath(c,x,y,q.size);c.fill();}
-    else{c.fillStyle=['#FF6FAE','#FF8FC0','#FFFFFF','#FF9E7A'][q.tone];petalPath(c,x,y,q.size,q.rot+q.vr*t);c.fill();c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=.8;c.stroke();}}
+    else if(this.trail==='rainbow'){c.fillStyle=['#FF6FAE','#FF8FC0','#FFFFFF','#FF9E7A'][q.tone];petalPath(c,x,y,q.size,q.rot+q.vr*t);c.fill();c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=.8;c.stroke();}
+    else if(this.trail==='phoenix'){c.fillStyle=['#FF7A2E','#FFB02E','#FFD24D','#FF5A1F'][q.tone];featherPath(c,x,y,q.size,q.size*.32,Math.PI/2+Math.sin(t*3+q.sway)*.6);c.fill();}
+    else{const tw=.6+.4*Math.sin(t*9+q.sway);c.fillStyle=this.trail==='prism'?['#FF5E6A','#FFE45C','#4FD5FF','#D07CFF'][q.tone]:['#FFFFFF','#FFD9F2','#BFD8FF','#F0C8FF'][q.tone];starPath(c,x,y,q.size*(.7+.5*tw),q.rot+q.vr*t);c.fill();}}
    if(any)c.restore();
   }
   private lowDevice=false;private sampleCount=0;private sampleTime=0;private previousDraw=0;

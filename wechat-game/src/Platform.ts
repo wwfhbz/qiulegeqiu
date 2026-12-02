@@ -13,7 +13,7 @@ export interface Wx {
  chooseMedia?(options:{count:1;mediaType:['image'];sourceType:['album'];success:(r:{tempFiles:{tempFilePath:string}[]})=>void;fail:()=>void}):void;
  getFileSystemManager?():{saveFile(options:{tempFilePath:string;success:(r:{savedFilePath:string})=>void;fail:()=>void}):void};
  createCanvas():Canvas;
- createImage?():{src:string;onload?:()=>void;onerror?:()=>void};
+ createImage?():{src:string;width?:number;height?:number;onload?:(()=>void)|null;onerror?:(()=>void)|null};
  getDeviceInfo?():{benchmarkLevel?:number};
  getWindowInfo():{windowWidth:number;windowHeight:number;pixelRatio:number;safeArea?:{top:number;bottom:number;left:number;right:number}};
  getMenuButtonBoundingClientRect?():{bottom:number;left:number;top?:number};

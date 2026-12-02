@@ -47,6 +47,7 @@ import {SKIN_CATALOG,findSkin,skinKey,skinsOf,type SkinKind} from '../../src/cam
 import {Wardrobe} from './Wardrobe';
 import {Analytics} from './Analytics';
 import {RewardGate} from './RewardGate';
+import {loadSkinArt} from '../../src/SkinPaint';
 import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,WELFARE_KEYS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
 import type {WelfareView,WelfareTab} from './WelfareView';
 import type {CollectionView} from './Collection';
@@ -72,6 +73,8 @@ export class MiniGameApp {
   this.panel.configureRankingCache(()=>this.platform.createCanvas());
 
   const rankingImage=wx.createImage?.();if(rankingImage){rankingImage.onload=()=>{this.rankingArt=rankingImage as unknown as CanvasImageSource;};rankingImage.src="assets/ranking-scene.jpg";}
+  // 2.25 artwork skins (painted fallback until each image has loaded).
+  loadSkinArt('assets/skins/',()=>wx.createImage?.());
   this.ctx=context(this.canvas);context(this.arena);context(cache);
   this.api=new WechatApi(wx,config);this.profile=new Profile(wx);this.cloud=new CloudSync(wx,this.api);
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());

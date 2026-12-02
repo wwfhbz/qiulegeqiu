@@ -4,9 +4,12 @@ import {viewX} from '../Viewport';
 import {startFromPlayfield} from '../PlayfieldStart';
 import {HapticTracker} from '../Haptics';
 import {RelativeSteer} from '../Steer';
+import {loadSkinArt} from '../SkinPaint';
 /** All browser-only Canvas/input/lifecycle APIs stay in this Web adapter. */
 /** `steer`: extra surfaces (the touch strip under the arena) that steer the paddle like the canvas does. */
 export function createWebHost(canvas:HTMLCanvasElement,canStart:()=>boolean=()=>true,steer:readonly HTMLElement[]=[]):GameHost {
+ // 2.25 artwork skins, served from public/skin-art (painted fallback until loaded).
+ loadSkinArt('/skin-art/',()=>typeof Image==='function'?new Image():undefined);
  let currentRenderer:Renderer|undefined;
  return {get renderer(){return currentRenderer;},mount(game){
   const renderer=new Renderer(canvas,{cache:document.createElement('canvas'),createSurface:()=>document.createElement('canvas'),// Core count is not used: iOS Safari reports 2–4 cores on every iPhone, which turned off glows and

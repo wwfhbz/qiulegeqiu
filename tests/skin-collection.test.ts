@@ -17,9 +17,9 @@ it('价格与奖励集中配置：稀有30/史诗60/传说100；视频每次5片
  expect([RARITY.rare.price,RARITY.epic.price,RARITY.legendary.price]).toEqual([30,60,100]);
  expect(SHARD_RULES).toMatchObject({video:5,videosPerDay:5,dailyFirstGame:2,firstThreeStars:2,endlessStageStep:10,endlessShards:1});
  // The first six keep their 2.17 star gates; each kind has every rarity represented.
- expect(SKIN_CATALOG.map(s=>`${s.kind}:${s.id}:${s.stars}`)).toEqual(['trail:comet:3','paddle:neon:6','trail:heart:9','paddle:flame:12','trail:rainbow:15','paddle:gold:18']);
- expect(SKIN_STAR_GATES).toEqual({'trail:comet':3,'paddle:neon':6,'trail:heart':9,'paddle:flame':12,'trail:rainbow':15,'paddle:gold':18});
- expect(SKIN_CATALOG.map(skinPrice)).toEqual([30,30,60,60,100,100]);expect(skinsOf('paddle')).toHaveLength(3);expect(skinsOf('trail')).toHaveLength(3);
+ expect(SKIN_CATALOG.map(s=>`${s.kind}:${s.id}:${s.stars}`)).toEqual(['trail:comet:3','paddle:neon:6','trail:heart:9','paddle:flame:12','trail:rainbow:15','paddle:gold:18','trail:prism:20','paddle:frost:22','trail:phoenix:24','paddle:thunder:26','trail:galaxy:28','paddle:dragon:30']);
+ expect(SKIN_STAR_GATES).toEqual({'trail:comet':3,'paddle:neon':6,'trail:heart':9,'paddle:flame':12,'trail:rainbow':15,'paddle:gold':18,'trail:prism':20,'paddle:frost':22,'trail:phoenix':24,'paddle:thunder':26,'trail:galaxy':28,'paddle:dragon':30});
+ expect(SKIN_CATALOG.map(skinPrice)).toEqual([30,30,60,60,100,100,30,30,60,60,100,100]);expect(skinsOf('paddle')).toHaveLength(6);expect(skinsOf('trail')).toHaveLength(6);
  expect(new Set(SKIN_CATALOG.map(s=>`${s.kind}:${s.id}`)).size).toBe(SKIN_CATALOG.length);
 });
 it('兑换：星星不够不扣碎片；碎片不够不扣；够了扣对应价格、永久拥有并立即装备；已拥有不重复扣',()=>{
