@@ -45,7 +45,9 @@ it('老玩家（以前登录过）视为已同意，不弹窗；网络失败时�
  const {f,modals,toasts}=phone(true);f.storage.set('qiulegeqiu:wechat-session:v1',{token:'b'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+3600000});
  const a=app(f),p=a as unknown as Private;
  try{expect(f.storage.get(NET)).toBe('on');p.chooseMode('endless');a.frame(32);await p.activate();expect(modals).toEqual([]);expect(p.online).toBe(true);
-  f.wx.request=o=>{f.requests.push(o);o.fail();};a.game.reset();await p.activate();expect(p.online).toBe(false);expect(toasts.some(t=>t.includes('本局按单机进行'))).toBe(true);expect(f.storage.get(NET)).toBe('on');
+  f.wx.request=o=>{f.requests.push(o);o.fail();};a.game.reset();await p.activate();expect(p.online).toBe(false);expect(modals).toContain('本局按单机进行');expect(f.storage.get(NET)).toBe('on');void toasts;
+  // Settings shows why and offers a retry.
+  (a as unknown as {api:{credential?:unknown}}).api.credential=undefined;p.settings();expect(a.panel.lines[0]).toContain('联网：未登录（');expect(a.panel.actions.some(x=>x.label==='重新登录')).toBe(true);
  }finally{a.dispose();}
 });
 it('隐私授权回调一直不返回时：开关照样能点、能切换；开局不会被卡住（15 秒后放弃登录、按单机进行）',async()=>{
