@@ -11,7 +11,9 @@ import {drawHud} from './GameChrome';
 import {HapticTracker} from '../../src/Haptics';
 import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
-const NET_KEY='qiulegeqiu:wechat-online:v1';
+const NET_KEY='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=15000;
+/** Short consent text for dialogs (a very long showModal body can fail on some clients); the full text is in 设置 → 隐私与账号. */
+const NET_SUMMARY='开启联网后会使用微信登录识别你的身份：成绩上全球排行榜，游戏进度（碎片、皮肤、星星、道具等）云端备份，换手机或清缓存可找回。不获取手机号、通讯录或位置。完整说明见「设置 → 隐私与账号」。\n';
 const STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
 const SETTING={music:'qiulegeqiu:wechat-music:v1',sfx:'qiulegeqiu:wechat-sfx:v1',vibrate:'qiulegeqiu:wechat-vibrate:v1',trail:'qiulegeqiu:wechat-trail:v1',trails:'qiulegeqiu:wechat-trails:v1',paddle:'qiulegeqiu:wechat-paddle:v1',paddles:'qiulegeqiu:wechat-paddles:v1',runs:'qiulegeqiu:wechat-runs:v1',guide:'qiulegeqiu:wechat-mp-guide:v1'};
 const REVIVE_TITLE='生命耗尽';
@@ -327,8 +329,11 @@ export class MiniGameApp {
   ];
   // 2.29: one switch for online play + cloud save (applies from the next run).
   const netOn=this.netConsent==='on';
-  actions.splice(3,0,{label:'联网与云存档',icon:'trophy',toggle:netOn,run:()=>{if(netOn){this.setNetConsent('off');this.toast('已切换为单机模式，进度只存本机');this.settings();}
-   else void this.task(async()=>{const r=await this.modal('开启联网',`开启后成绩可上全球排行榜，进度云端备份。\n\n${privacy}`,'同意联网','取消');if(!r.confirm)return;this.setNetConsent('on');await this.loginWithPrivacy();this.toast('已联网，进度会自动云端备份');}).finally(()=>{if(this.panel.title==='设置')this.settings();});}});
+  // The switch never waits on other work: it flips at once, and logging in happens in the background.
+  actions.splice(3,0,{label:'联网与云存档',icon:'trophy',toggle:netOn,run:()=>{if(netOn){this.setNetConsent('off');this.toast('已切换为单机模式，进度只存本机');this.settings();return;}
+   void this.modal('开启联网',NET_SUMMARY,'同意联网','取消').then(r=>{if(!r.confirm)return;this.setNetConsent('on');if(this.panel.title==='设置')this.settings();
+    if(this.api.authenticated){this.toast('已联网，进度会自动云端备份');void this.cloudSave.sync();return;}
+    this.loginWithPrivacy().then(()=>this.toast('已联网，进度会自动云端备份'),()=>this.toast('已开启联网，网络连接后会自动登录'));});}});
   actions.push({label:'完成',primary:true,run:done});
   this.panel.show('设置',[this.me?.best?`我的历史最高：${this.me.best.score}，排名 ${this.me.best.rank}`:'只改设置，不影响本局'],actions);
  }
@@ -467,11 +472,14 @@ export class MiniGameApp {
  /** 2.29 network consent: 'on' (online + cloud save, logs in automatically) or 'off' (single player); undefined = not asked yet. */
  private netConsent:'on'|'off'|undefined;
  private setNetConsent(v:'on'|'off'){this.netConsent=v;this.platform.write(NET_KEY,v);this.offlinePreference=v==='off';if(v==='off')this.online=false;}
- private async askNetConsent(){const r=await this.modal('联网与隐私',`开启联网后：成绩上全球排行榜，游戏进度云端备份（换手机、清缓存可找回）。不同意也能正常玩，进度只存在本机，可随时在设置中开启。\n\n${privacy}`,'同意联网','先单机玩');
+ private async askNetConsent(){const r=await this.modal('联网与隐私',NET_SUMMARY+'不同意也能正常玩，进度只存在本机，可随时在设置中开启。','同意联网','先单机玩');
   if(r.confirm)this.setNetConsent('on');else{this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');}}
  /** Online status for the mode picker footer. */
  private get netStatus(){return this.netConsent==='on'?(this.api.authenticated?'已联网 · 进度云端备份':'联网已开启 · 连接后自动备份'):this.netConsent==='off'?'单机模式 · 进度只存本机':'';}
- private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:()=>j(Error('未获得隐私授权，可继续单机'))}));await this.api.login();void this.cloudSave.sync();this.cloud.resume();}
+ /** A WeChat callback that never answers (seen in the dev tools and while a privacy guide is under review) must not lock the game. */
+ private within<T>(work:Promise<T>,ms:number,message:string){return new Promise<T>((resolve,reject)=>{const t=setTimeout(()=>reject(Error(message)),ms);work.then(v=>{clearTimeout(t);resolve(v);},e=>{clearTimeout(t);reject(e);});});}
+ private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:()=>j(Error('未获得隐私授权，可继续单机'))})),LOGIN_TIMEOUT_MS,'隐私授权未完成，本局可继续单机');
+  await this.within(this.api.login(),LOGIN_TIMEOUT_MS,'登录超时，本局可继续单机');void this.cloudSave.sync();this.cloud.resume();}
  private modal(title:string,content:string,confirmText='确定',cancelText='取消',editable=false,initialValue=''){// wx.showModal fails outright on button texts over 4 characters.
   const four=(s:string)=>[...s].slice(0,4).join('');return new Promise<{confirm:boolean;content?:string}>(resolve=>this.wx.showModal({title,content:editable?initialValue:content,placeholderText:editable?content:undefined,confirmText:four(confirmText),cancelText:four(cancelText),editable,success:resolve,fail:()=>resolve({confirm:false})}));}
  /** 2.27 result-page goal: the closest skin the player does not own yet. */
