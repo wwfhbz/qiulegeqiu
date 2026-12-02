@@ -11,6 +11,7 @@ import {drawHud} from './GameChrome';
 import {HapticTracker} from '../../src/Haptics';
 import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
+const NET_KEY='qiulegeqiu:wechat-online:v1';
 const STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
 const SETTING={music:'qiulegeqiu:wechat-music:v1',sfx:'qiulegeqiu:wechat-sfx:v1',vibrate:'qiulegeqiu:wechat-vibrate:v1',trail:'qiulegeqiu:wechat-trail:v1',trails:'qiulegeqiu:wechat-trails:v1',paddle:'qiulegeqiu:wechat-paddle:v1',paddles:'qiulegeqiu:wechat-paddles:v1',runs:'qiulegeqiu:wechat-runs:v1',guide:'qiulegeqiu:wechat-mp-guide:v1'};
 const REVIVE_TITLE='生命耗尽';
@@ -114,7 +115,10 @@ export class MiniGameApp {
   // 2.27 cloud save: back up / restore progress once the player has logged in (same consent as online play).
   this.cloudSave=new CloudSave({read:k=>this.platform.read(k),write:(k,v)=>this.platform.write(k,v),remove:k=>{try{wx.removeStorageSync(k);}catch{/* best effort */}}},this.api,{
    reload:s=>this.cloudReload(s),choose:async(local,cloud)=>(await this.modal('选择要保留的进度',`本机：${this.saveLine(local)}\n云端：${this.saveLine(cloud)}\n另一台设备也玩过。选「用云端」会替换本机进度。`,'用云端','保留本机')).confirm?'cloud':'local'});
+  // 2.29: remember the network choice; players who already logged in before count as having agreed.
+  {const v=this.platform.read(NET_KEY);this.netConsent=v==='on'||v==='off'?v:this.api.authenticated?'on':undefined;if(this.netConsent&&v!==this.netConsent)this.platform.write(NET_KEY,this.netConsent);this.offlinePreference=this.netConsent==='off';}
   if(this.api.authenticated)void this.cloudSave.sync();
+  else if(this.netConsent==='on')void this.loginWithPrivacy().catch(()=>{/* offline for now: the next run or launch tries again */});
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
   wx.onHide(()=>this.hide());wx.onShow(()=>{this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();});wx.onWindowResize?.(()=>this.resize());
   this.watchUpdates();
@@ -131,7 +135,7 @@ export class MiniGameApp {
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
   else if(this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='levelComplete'||this.game.state==='gameOver')){if(this.game.state==='gameOver'&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);}if(!this.guide)this.practicePanel();}
   else if(!this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='gameOver'||this.game.state==='victory')&&this.lastEnd===this.game.journal.generation)this.resultPage();
-  this.game.update(dt);this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.draw(now);this.drawShardPop();
+  this.game.update(dt);this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.panel.netStatus=this.netStatus;this.draw(now);this.drawShardPop();
   if(!this.game.practice&&(this.game.state==='gameOver'||this.game.state==='victory')&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.result();}
   // The banner lives only at the bottom of the result page, never during play.
   if(this.panel.resultView&&!this.guide)this.ads.showBanner(this.view.width,this.view.height,this.view.bottom);else this.ads.hideBanner();
@@ -321,7 +325,10 @@ export class MiniGameApp {
    {label:'分享小游戏',run:()=>this.wx.shareAppMessage(this.shareData()),half:true},{label:'个人历史记录',run:()=>void this.history(),half:true},
    {label:'绑定网页账号',run:()=>void this.bind(),half:true},{label:'隐私与账号',run:()=>this.privacyPage(),half:true},
   ];
-  if(!inRun)actions.push({label:'单机挑战',run:()=>{this.offlinePreference=true;this.online=false;this.overlayResume=false;this.panel.close();g.reset();},half:true},{label:'联网挑战',run:()=>{this.offlinePreference=false;this.overlayResume=false;this.panel.close();g.reset();},half:true});
+  // 2.29: one switch for online play + cloud save (applies from the next run).
+  const netOn=this.netConsent==='on';
+  actions.splice(3,0,{label:'联网与云存档',icon:'trophy',toggle:netOn,run:()=>{if(netOn){this.setNetConsent('off');this.toast('已切换为单机模式，进度只存本机');this.settings();}
+   else void this.task(async()=>{const r=await this.modal('开启联网',`开启后成绩可上全球排行榜，进度云端备份。\n\n${privacy}`,'同意联网','取消');if(!r.confirm)return;this.setNetConsent('on');await this.loginWithPrivacy();this.toast('已联网，进度会自动云端备份');}).finally(()=>{if(this.panel.title==='设置')this.settings();});}});
   actions.push({label:'完成',primary:true,run:done});
   this.panel.show('设置',[this.me?.best?`我的历史最高：${this.me.best.score}，排名 ${this.me.best.rank}`:'只改设置，不影响本局'],actions);
  }
@@ -447,15 +454,23 @@ export class MiniGameApp {
  private async activate(){if(this.busy)return;this.busy=true;const generation=this.game.journal.generation,state=this.game.state;
   try{if(this.game.state==='ready'&&this.game.readyReason==='initial'){
     this.online=false;
-    if(this.offlinePreference){}else if(this.api.authenticated){this.me=await this.api.me();this.online=true;}
-    else{const network=await this.modal('开始挑战','联网挑战需要微信登录，昵称与地区可在结束后自行登记。也可选择单机，不上传成绩。','联网挑战','单机游玩');
-     if(network.confirm){const consent=await this.modal('隐私说明',privacy,'同意登录','单机游玩');if(consent.confirm){await this.loginWithPrivacy();this.me=await this.api.me();this.online=true;}}
-    }
+    // 2.29: online by default. The privacy consent is asked once (the first time a game starts); afterwards the game
+    // logs in by itself. A refusal or a network failure only means this run is not uploaded — the game is always playable.
+    if(this.netConsent===undefined&&!this.api.authenticated)await this.askNetConsent();
+    if(!this.offlinePreference){try{if(!this.api.authenticated)await this.loginWithPrivacy();this.me=await this.api.me();this.online=true;}
+     catch{this.online=false;this.toast('网络暂不可用，本局按单机进行（进度保存在本机）');}}
     // A start supply bought before the online choice: an old server could not verify it, so that run stays offline.
     if(this.online&&this.game.supplyArmed){await this.sync.probe();if(!this.sync.supplySupported){this.online=false;this.toast('服务器暂不支持开局补给，本局按单机进行');}}
    }
   }catch(error){this.online=false;this.toast((error as Error).message);}finally{this.busy=false;if(this.game.journal.generation===generation&&this.game.state===state)activateCentralAction(this.game);if(!this.active)this.game.pause();this.previous=0;}
  }
+ /** 2.29 network consent: 'on' (online + cloud save, logs in automatically) or 'off' (single player); undefined = not asked yet. */
+ private netConsent:'on'|'off'|undefined;
+ private setNetConsent(v:'on'|'off'){this.netConsent=v;this.platform.write(NET_KEY,v);this.offlinePreference=v==='off';if(v==='off')this.online=false;}
+ private async askNetConsent(){const r=await this.modal('联网与隐私',`开启联网后：成绩上全球排行榜，游戏进度云端备份（换手机、清缓存可找回）。不同意也能正常玩，进度只存在本机，可随时在设置中开启。\n\n${privacy}`,'同意联网','先单机玩');
+  if(r.confirm)this.setNetConsent('on');else{this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');}}
+ /** Online status for the mode picker footer. */
+ private get netStatus(){return this.netConsent==='on'?(this.api.authenticated?'已联网 · 进度云端备份':'联网已开启 · 连接后自动备份'):this.netConsent==='off'?'单机模式 · 进度只存本机':'';}
  private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:()=>j(Error('未获得隐私授权，可继续单机'))}));await this.api.login();void this.cloudSave.sync();this.cloud.resume();}
  private modal(title:string,content:string,confirmText='确定',cancelText='取消',editable=false,initialValue=''){// wx.showModal fails outright on button texts over 4 characters.
   const four=(s:string)=>[...s].slice(0,4).join('');return new Promise<{confirm:boolean;content?:string}>(resolve=>this.wx.showModal({title,content:editable?initialValue:content,placeholderText:editable?content:undefined,confirmText:four(confirmText),cancelText:four(cancelText),editable,success:resolve,fail:()=>resolve({confirm:false})}));}
