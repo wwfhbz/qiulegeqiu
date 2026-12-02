@@ -83,10 +83,10 @@ it('微信：复活卡在无广告时也能复活，最多 2 次，事件照常�
   expect(a.inventory.count('revive')).toBe(3);expect(a.game.journal.events.filter(e=>e.type==='revive')).toHaveLength(2);
  }finally{a.dispose();}
 });
-it('微信：老玩家每天首次打开自动弹签到，一天只弹一次；新玩家不弹',()=>{
- const fresh=wxFixture();const a=mk(fresh);try{expect(a.panel.welfare).toBeUndefined();}finally{a.dispose();}
- const f=wxFixture();f.storage.set('qiulegeqiu:wechat-runs:v1',3);const b=mk(f),p=b as unknown as Private;
- try{expect(b.panel.welfare?.view.tab).toBe('sign');p.onWelfare('close');p.modePicker();expect(b.panel.welfare).toBeUndefined();}finally{b.dispose();}
+it('微信：打开游戏总是主页面（模式选择），不自动弹签到；福利键用红点提示',()=>{
+ for(const runs of [0,3]){const f=wxFixture();if(runs)f.storage.set('qiulegeqiu:wechat-runs:v1',runs);const a=mk(f),p=a as unknown as Private;
+  try{a.frame(32);expect(a.panel.welfare).toBeUndefined();expect(a.panel.title).toBe('选择游戏模式');expect(a.panel.welfareDot).toBe(true);
+   p.modePicker();a.frame(48);expect(a.panel.welfare).toBeUndefined();}finally{a.dispose();}}
 });
 it('微信：任务进度来自游戏（无尽局数、三星、消砖），福利键有红点',()=>{
  const f=wxFixture();const a=mk(f);
