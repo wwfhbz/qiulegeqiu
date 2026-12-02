@@ -334,7 +334,7 @@ export class MiniGameApp {
  private welfareView():WelfareView{const d=this.daily,sign=d.signState(),tasks=d.tasks(),chest=d.chestState();
   return {tab:this.welfareTab,ads:this.ads.rewardedAvailable,shards:this.shards.balance,sign:{...sign,rewards:WELFARE.signIn},
    tasks:tasks.map(t=>({id:t.id,text:t.text,value:t.value,goal:t.goal,done:t.done,claimed:t.claimed,reward:t.reward})),chest:{...chest,reward:WELFARE.chest},
-   items:ITEM_KINDS.map(kind=>({kind,name:ITEMS[kind].name,desc:ITEMS[kind].desc,count:this.inventory.count(kind),cap:WELFARE.itemCap,videosLeft:this.inventory.videosLeft(kind)})),
+   items:ITEM_KINDS.map(kind=>({kind,name:ITEMS[kind].name,desc:ITEMS[kind].desc,count:this.inventory.count(kind),cap:WELFARE.itemCap,videosLeft:this.inventory.videosLeft(kind),price:WELFARE.shardPrice[kind]})),
    dots:{sign:!sign.signed,tasks:tasks.some(t=>t.done&&!t.claimed)||chest.ready}};}
  private welfareCenter(tab?:WelfareTab){if(this.game.state==='running'){this.game.pause();this.overlayResume=true;}if(tab)this.welfareTab=tab;this.panel.showWelfare(this.welfareView(),id=>this.onWelfare(id));}
  private refreshWelfare(){if(this.panel.welfare)this.panel.showWelfare(this.welfareView(),id=>this.onWelfare(id));}
@@ -347,6 +347,11 @@ export class MiniGameApp {
   if(id==='chest:1'){if(this.daily.claimChest(1))this.analytics.track('task_claim',{task:'chest',times:1});this.refreshWelfare();return;}
   if(id==='chest:2'){void this.watchReward('chest2');return;}
   if(id.startsWith('item:')){void this.watchReward(id as `item:${ItemKind}`);return;}
+  if(id.startsWith('buy:')){const kind=id.slice(4) as ItemKind,price=WELFARE.shardPrice[kind];
+   if(this.inventory.count(kind)>=WELFARE.itemCap)this.toast('背包已满');
+   else if(!this.shards.spend(price))this.toast(`碎片不足，需要 ${price} 片`);
+   else{this.inventory.add(kind,1);this.analytics.track('item_buy',{item:kind,price});this.toast(`${ITEMS[kind].name} +1（库存 ${this.inventory.count(kind)}）`);}
+   this.refreshWelfare();return;}
  }
  /** Pay a sign-in / task / chest reward: shards go to the wallet (with the gem banner), items into the bag. */
  private payReward(r:Reward){if(r.shards){this.shards.earnBonus(r.shards);this.shardGain(r.shards,'福利奖励');}

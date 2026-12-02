@@ -103,3 +103,18 @@ it('福利中心四种屏幕布局：每页按钮都在屏幕内',()=>{
     const L=welfareLayout(w,20,h-20);expect(L.body.height).toBeGreaterThan(300);}
   }finally{a.dispose();}}
 });
+it('2.28 碎片换道具：补给/救援 10 片、复活卡 20 片；碎片不足或背包满时不扣碎片',()=>{
+ expect(WELFARE.shardPrice).toEqual({supply:10,rescue:10,revive:20});
+ const f=wxFixture();const a=mk(f),p=a as unknown as Private;
+ try{a.shards.earnBonus(25);p.welfareCenter('bag');a.frame(32);
+  expect(a.panel.welfare!.view.items.map(i=>i.price)).toEqual([10,10,20]);
+  p.onWelfare('buy:revive');expect(a.inventory.count('revive')).toBe(1);expect(a.shards.balance).toBe(5);
+  p.onWelfare('buy:supply');expect(a.inventory.count('supply')).toBe(0);expect(a.shards.balance).toBe(5);// not enough
+  a.shards.earnBonus(200);a.inventory.add('rescue',9);p.onWelfare('buy:rescue');expect(a.inventory.count('rescue')).toBe(9);expect(a.shards.balance).toBe(205);// full
+  f.texts.length=0;a.frame(48);expect(f.texts).toContain('10 碎片换 1 个');expect(f.texts).toContain('20 碎片换 1 个');
+ }finally{a.dispose();}
+});
+it('2.28 福利键有可领取内容时显示「可领取」，领完后恢复「福利」',()=>{
+ const f=wxFixture();const a=mk(f);
+ try{f.texts.length=0;a.frame(32);expect(f.texts).toContain('可领取');a.daily.claimSign(1);f.texts.length=0;a.frame(48);expect(f.texts).toContain('福利');expect(f.texts).not.toContain('可领取');}finally{a.dispose();}
+});

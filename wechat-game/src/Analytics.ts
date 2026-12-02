@@ -5,7 +5,7 @@ import type {Wx} from './Platform';
  * a skin id / rarity / source and small counts. If the base library lacks reportEvent, nothing is sent.
  * Every event id below must be declared (same name) under 小程序后台 → 统计 → 自定义分析 → 事件.
  */
-export const ANALYTICS_EVENTS=['shop_open','skin_preview','redeem_success','ad_click','ad_complete','reward_grant','signin_claim','task_claim','item_use','item_video','run_end','level_fail','first_run'] as const;
+export const ANALYTICS_EVENTS=['shop_open','skin_preview','redeem_success','ad_click','ad_complete','reward_grant','signin_claim','task_claim','item_use','item_video','run_end','level_fail','first_run','item_buy'] as const;
 export type AnalyticsEvent=typeof ANALYTICS_EVENTS[number];
 /** Only these keys may be attached; anything else is dropped before it leaves the device. */
 const ALLOWED=new Set(['skin','kind','rarity','source','reward','amount','price','tab','item','task','day','times','mode','reached','seconds','revives','score','level']);

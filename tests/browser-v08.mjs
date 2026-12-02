@@ -1,7 +1,7 @@
 import {chromium} from '@playwright/test';
 import {writeFileSync,mkdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 const base=process.env.BASE_URL||'http://127.0.0.1:4173',errors=[],levels=[];mkdirSync('docs/screenshots',{recursive:true});
 try{
  const page=await browser.newPage({viewport:{width:1366,height:900}});page.on('pageerror',e=>errors.push(e.message));await page.goto(base);

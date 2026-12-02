@@ -1,6 +1,6 @@
 import {chromium} from '@playwright/test';import assert from 'node:assert/strict';import {mkdirSync,writeFileSync} from 'node:fs';
 import {LEGACY_RULES_VERSION} from '../shared/Challenge.ts';
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});mkdirSync('work/v13',{recursive:true});const results=[];
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});mkdirSync('work/v13',{recursive:true});const results=[];
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});let challenges=0,registered=0;
  await page.route('**/api/**',async route=>{const url=new URL(route.request().url());if(url.pathname==='/api/challenges')challenges++;if(url.pathname==='/api/players')registered++;

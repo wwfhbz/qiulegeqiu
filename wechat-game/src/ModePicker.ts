@@ -247,11 +247,17 @@ export function drawLevelMap(c:CanvasRenderingContext2D,width:number,height:numb
 /** The picker's 福利 key: a gift box that bobs gently, with a red dot while a reward is waiting. */
 function drawGift(c:CanvasRenderingContext2D,r:{x:number;y:number;width:number;height:number},dot:boolean,now:number){
  c.save();const cx=r.x+r.width/2,bob=dot?Math.sin(now/260)*2:0,by=r.y+20+bob;
+ // 2.28: with something to claim the gift glows and gives a little shake every 3.2s (the sign-in no longer pops up by itself).
+ if(dot){const pulse=.5+.5*Math.sin(now/300),halo=c.createRadialGradient(cx,by,4,cx,by,30);halo?.addColorStop(0,`rgba(255,210,77,${.35+.25*pulse})`);halo?.addColorStop(1,'rgba(255,210,77,0)');
+  c.fillStyle=halo||'rgba(255,210,77,.3)';c.beginPath();c.arc(cx,by,30,0,Math.PI*2);c.fill();
+  const t=now%3200,wig=t<640?Math.sin(t/640*Math.PI*4)*.24*(1-t/640):0;c.translate(cx,by+16);c.rotate(wig);c.translate(-cx,-(by+16));
+  c.fillStyle='#FFF4C2';for(let k=0;k<3;k++){const a=now/700+k*2.1,sx=cx+Math.cos(a)*24,sy=by+Math.sin(a)*18;c.globalAlpha=.5+.5*Math.sin(now/200+k);c.beginPath();c.arc(sx,sy,1.6,0,Math.PI*2);c.fill();}c.globalAlpha=1;}
  const g=c.createLinearGradient(0,by-12,0,by+14);g?.addColorStop(0,'#FF8CC6');g?.addColorStop(1,'#E0458F');
  c.fillStyle=g||'#FF6FB1';c.beginPath();c.roundRect(cx-15,by-4,30,20,5);c.fill();c.fillStyle='#FF6FB1';c.beginPath();c.roundRect(cx-17,by-12,34,10,4);c.fill();
  c.fillStyle='#FFD24D';c.fillRect(cx-3,by-12,6,28);
  c.strokeStyle='#FFD24D';c.lineWidth=3;c.beginPath();c.ellipse(cx-6,by-15,6,4,-.5,0,Math.PI*2);c.stroke();c.beginPath();c.ellipse(cx+6,by-15,6,4,.5,0,Math.PI*2);c.stroke();
- canvasText(c,'福利',cx,r.y+r.height-8,r.width,12,'#FFE27A','center');
+ // Label and red dot stay still (only the box shakes).
+ c.restore();c.save();canvasText(c,dot?'可领取':'福利',cx,r.y+r.height-8,r.width+8,12,'#FFE27A','center');
  if(dot){c.fillStyle='#FF4F6D';c.beginPath();c.arc(cx+17,by-14,6,0,Math.PI*2);c.fill();c.lineWidth=1.5;c.strokeStyle='#FFFFFF';c.stroke();}
  c.restore();
 }

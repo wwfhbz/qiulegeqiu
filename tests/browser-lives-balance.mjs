@@ -2,7 +2,7 @@ import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 const base=process.env.BASE_URL||'http://127.0.0.1:4173';
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 const errors=[],results=[],out=process.env.RECORD_LIVES==='1'?'docs':'work/regression-lives';mkdirSync(`${out}/screenshots`,{recursive:true});
 try {
  for(const viewport of [{width:1366,height:768},{width:390,height:844},{width:320,height:568}]){

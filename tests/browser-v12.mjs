@@ -2,7 +2,7 @@ import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {RULES_VERSION,LEGACY_RULES_VERSION} from '../shared/Challenge.ts';
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});const reports=[];mkdirSync('work/v12',{recursive:true});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});const reports=[];mkdirSync('work/v12',{recursive:true});
 try{
  for(const [width,height] of [[1366,768],[390,844],[320,568]]){
   const page=await browser.newPage({viewport:{width,height},hasTouch:width<600}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:4173');await page.waitForFunction(()=>window.ballCore?.physics.blocks.total===600);
