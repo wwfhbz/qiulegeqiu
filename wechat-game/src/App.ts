@@ -12,8 +12,8 @@ import {HapticTracker} from '../../src/Haptics';
 import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
 const NET_KEY='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=15000;
-/** Short consent text for dialogs (a very long showModal body can fail on some clients); the full text is in 设置 → 隐私与账号. */
-const NET_SUMMARY='开启联网后会使用微信登录识别你的身份：成绩上全球排行榜，游戏进度（碎片、皮肤、星星、道具等）云端备份，换手机或清缓存可找回。不获取手机号、通讯录或位置。完整说明见「设置 → 隐私与账号」。\n';
+/** Short consent lines for the in-game panel; the full text is in 设置 → 隐私与账号. */
+const NET_LINES=['开启后：成绩上全球排行榜','游戏进度云端备份，换手机或清缓存可找回','使用微信登录识别身份，不获取手机号、通讯录或位置','完整说明见「设置 → 隐私与账号」'];
 const STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
 const SETTING={music:'qiulegeqiu:wechat-music:v1',sfx:'qiulegeqiu:wechat-sfx:v1',vibrate:'qiulegeqiu:wechat-vibrate:v1',trail:'qiulegeqiu:wechat-trail:v1',trails:'qiulegeqiu:wechat-trails:v1',paddle:'qiulegeqiu:wechat-paddle:v1',paddles:'qiulegeqiu:wechat-paddles:v1',runs:'qiulegeqiu:wechat-runs:v1',guide:'qiulegeqiu:wechat-mp-guide:v1'};
 const REVIVE_TITLE='生命耗尽';
@@ -331,7 +331,7 @@ export class MiniGameApp {
   const netOn=this.netConsent==='on';
   // The switch never waits on other work: it flips at once, and logging in happens in the background.
   actions.splice(3,0,{label:'联网与云存档',icon:'trophy',toggle:netOn,run:()=>{if(netOn){this.setNetConsent('off');this.toast('已切换为单机模式，进度只存本机');this.settings();return;}
-   void this.modal('开启联网',NET_SUMMARY,'同意联网','取消').then(r=>{if(!r.confirm)return;this.setNetConsent('on');if(this.panel.title==='设置')this.settings();
+   void this.askInPanel('开启联网',NET_LINES,'同意并联网','取消').then(ok=>{this.settings();if(!ok)return;this.setNetConsent('on');this.settings();
     if(this.api.authenticated){this.toast('已联网，进度会自动云端备份');void this.cloudSave.sync();return;}
     this.loginWithPrivacy().then(()=>this.toast('已联网，进度会自动云端备份'),()=>this.toast('已开启联网，网络连接后会自动登录'));});}});
   if(netOn&&!this.api.authenticated)actions.splice(4,0,{label:'重新登录',icon:'restart',run:()=>{this.toast('正在登录…');this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.wx.showModal({title:'登录没有成功',content:this.loginError,showCancel:false});if(this.panel.title==='设置')this.settings();});}});
@@ -474,8 +474,14 @@ export class MiniGameApp {
  /** 2.29 network consent: 'on' (online + cloud save, logs in automatically) or 'off' (single player); undefined = not asked yet. */
  private netConsent:'on'|'off'|undefined;
  private setNetConsent(v:'on'|'off'){this.netConsent=v;this.platform.write(NET_KEY,v);this.offlinePreference=v==='off';if(v==='off')this.online=false;}
- private async askNetConsent(){const r=await this.modal('联网与隐私',NET_SUMMARY+'不同意也能正常玩，进度只存在本机，可随时在设置中开启。','同意联网','先单机玩');
-  if(r.confirm)this.setNetConsent('on');else{this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');}}
+ /**
+  * 2.29.6: the consent is asked in the game's own panel, not wx.showModal — on some clients (seen in the dev tools)
+  * the native dialog silently fails, which was then taken as a refusal and left the player offline for good.
+  */
+ private askInPanel(title:string,lines:string[],ok:string,cancel:string){return new Promise<boolean>(resolve=>{
+  this.panel.show(title,lines,[{label:ok,icon:'play',primary:true,run:()=>{this.panel.close();resolve(true);}},{label:cancel,run:()=>{this.panel.close();resolve(false);}}]);});}
+ private askNetConsent(){return this.askInPanel('联网与隐私',[...NET_LINES,'不同意也能正常玩，进度只存本机，可随时在设置中开启'],'同意并联网','先单机玩').then(ok=>{
+  if(ok)this.setNetConsent('on');else{this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');}});}
  /** Online status for the mode picker footer. */
  private get netStatus(){return this.netConsent==='on'?(this.api.authenticated?'已联网 · 进度云端备份':this.loginError?'联网未成功 · 可在设置中重新登录':'联网已开启 · 连接后自动备份'):this.netConsent==='off'?'单机模式 · 进度只存本机':'';}
  /** A WeChat callback that never answers (seen in the dev tools and while a privacy guide is under review) must not lock the game. */

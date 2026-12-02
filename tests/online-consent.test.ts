@@ -15,13 +15,16 @@ function phone(agree:boolean,f=wxFixture()){const modals:string[]=[];const toast
  return {f,modals,toasts};}
 const app=(f:ReturnType<typeof wxFixture>)=>{const a=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});a.frame(16);return a;};
 const logins=(f:ReturnType<typeof wxFixture>)=>f.requests.filter(r=>r.url.endsWith('/wechat/login')).length;
+/** Start a run and answer the in-game consent panel (2.29.6) if it appears. */
+async function start(a:MiniGameApp,agree:boolean){const p=a as unknown as Private;const run=p.activate();await Promise.resolve();await Promise.resolve();
+ const pick=a.panel.actions.find(x=>x.label===(agree?'同意并联网':'先单机玩'));const asked=a.panel.title==='联网与隐私';pick?.run();await run;return asked;}
 
 it('新玩家：打开游戏不弹窗、不联网；第一次开局只问一次，同意后自动登录，之后不再问',async()=>{
  const {f,modals}=phone(true);const a=app(f),p=a as unknown as Private;
  try{expect(modals).toEqual([]);expect(f.requests).toHaveLength(0);
-  p.chooseMode('endless');a.frame(32);await p.activate();
-  expect(modals).toEqual(['联网与隐私']);expect(f.storage.get(NET)).toBe('on');expect(logins(f)).toBe(1);expect(p.online).toBe(true);
-  a.game.reset();await p.activate();expect(modals).toHaveLength(1);expect(p.online).toBe(true);
+  p.chooseMode('endless');a.frame(32);expect(await start(a,true)).toBe(true);
+  expect(modals).toEqual([]);expect(f.storage.get(NET)).toBe('on');expect(logins(f)).toBe(1);expect(p.online).toBe(true);
+  a.game.reset();expect(await start(a,true)).toBe(false);expect(p.online).toBe(true);
   f.texts.length=0;(a as unknown as {modePicker():void}).modePicker();a.frame(48);expect(f.texts.some(t=>t.startsWith('已联网 · 进度云端备份'))).toBe(true);
  }finally{a.dispose();}
 });
@@ -31,14 +34,14 @@ it('再次打开游戏：已同意的玩家在后台自动登录，不弹任何�
 });
 it('拒绝：本局及以后按单机进行，不再追问；主页显示单机模式；设置里可随时开启',async()=>{
  const {f,modals,toasts}=phone(false);const a=app(f),p=a as unknown as Private;
- try{p.chooseMode('endless');a.frame(32);await p.activate();
-  expect(modals).toEqual(['联网与隐私']);expect(f.storage.get(NET)).toBe('off');expect(p.online).toBe(false);expect(logins(f)).toBe(0);expect(toasts.some(t=>t.includes('单机模式'))).toBe(true);
-  a.game.reset();await p.activate();expect(modals).toHaveLength(1);expect(logins(f)).toBe(0);
+ try{p.chooseMode('endless');a.frame(32);expect(await start(a,false)).toBe(true);
+  expect(f.storage.get(NET)).toBe('off');expect(p.online).toBe(false);expect(logins(f)).toBe(0);expect(toasts.some(t=>t.includes('单机模式'))).toBe(true);
+  a.game.reset();expect(await start(a,false)).toBe(false);expect(logins(f)).toBe(0);
   f.texts.length=0;(a as unknown as {modePicker():void}).modePicker();a.frame(48);expect(f.texts.some(t=>t.startsWith('单机模式 · 进度只存本机'))).toBe(true);
   // Settings switch: turning it on asks once more, then logs in.
   p.settings();const sw=a.panel.actions.find(x=>x.label==='联网与云存档')!;expect(sw.toggle).toBe(false);
-  f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{modals.push(o.title);o.success?.({confirm:true});};sw.run();
-  await vi.waitFor(()=>expect(logins(f)).toBe(1));expect(f.storage.get(NET)).toBe('on');expect(modals).toContain('开启联网');
+  sw.run();await Promise.resolve();expect(a.panel.title).toBe('开启联网');a.panel.actions.find(x=>x.label==='同意并联网')!.run();
+  await vi.waitFor(()=>expect(logins(f)).toBe(1));expect(f.storage.get(NET)).toBe('on');expect(a.panel.title).toBe('设置');void modals;
  }finally{a.dispose();}
 });
 it('老玩家（以前登录过）视为已同意，不弹窗；网络失败时本局单机、下一局自动重试',async()=>{
@@ -54,13 +57,20 @@ it('隐私授权回调一直不返回时：开关照样能点、能切换；开�
  vi.useFakeTimers();
  try{const {f,modals,toasts}=phone(true);f.storage.set(NET,'off');(f.wx as {requirePrivacyAuthorize?:unknown}).requirePrivacyAuthorize=()=>{/* never answers */};
   const a=app(f),p=a as unknown as Private;
-  try{p.settings();a.panel.actions.find(x=>x.label==='联网与云存档')!.run();await vi.advanceTimersByTimeAsync(10);
-   expect(modals).toEqual(['开启联网']);expect(f.storage.get(NET)).toBe('on');expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(true);
+  try{p.settings();a.panel.actions.find(x=>x.label==='联网与云存档')!.run();await vi.advanceTimersByTimeAsync(1);a.panel.actions.find(x=>x.label==='同意并联网')!.run();await vi.advanceTimersByTimeAsync(10);
+   void modals;expect(f.storage.get(NET)).toBe('on');expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(true);
    a.panel.actions.find(x=>x.label==='联网与云存档')!.run();expect(f.storage.get(NET)).toBe('off');// second tap still works at once
-   a.panel.actions.find(x=>x.label==='联网与云存档')!.run();await vi.advanceTimersByTimeAsync(16000);expect(toasts).toContain('已开启联网，网络连接后会自动登录');
+   a.panel.actions.find(x=>x.label==='联网与云存档')!.run();await vi.advanceTimersByTimeAsync(1);a.panel.actions.find(x=>x.label==='同意并联网')!.run();await vi.advanceTimersByTimeAsync(16000);expect(toasts).toContain('已开启联网，网络连接后会自动登录');
    // A game start while login hangs: gives up after 15 s and plays offline instead of freezing.
    a.panel.close();p.chooseMode('endless');a.frame(32);const run=p.activate();await vi.advanceTimersByTimeAsync(16000);await run;
    expect(p.online).toBe(false);expect((a as unknown as {busy:boolean}).busy).toBe(false);
   }finally{a.dispose();}
  }finally{vi.useRealTimers();}
+});
+it('微信原生弹窗失败（开发者工具里出现过）：联网确认改在游戏内面板，不会被误记成单机',async()=>{
+ const f=wxFixture();f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{o.fail?.();};const a=app(f),p=a as unknown as Private;
+ try{p.chooseMode('endless');a.frame(32);const run=p.activate();await Promise.resolve();await Promise.resolve();
+  expect(a.panel.title).toBe('联网与隐私');expect(a.panel.actions.map(x=>x.label)).toEqual(['同意并联网','先单机玩']);expect(f.storage.get(NET)).toBeUndefined();
+  a.panel.actions[0].run();await run;expect(f.storage.get(NET)).toBe('on');
+ }finally{a.dispose();}
 });
