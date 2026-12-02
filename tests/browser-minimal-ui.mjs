@@ -1,7 +1,7 @@
 import {chromium} from '@playwright/test';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 const results=[],errors=[],out=process.env.RECORD_UI==='1'?'docs':'work/regression-ui';mkdirSync(`${out}/screenshots`,{recursive:true});
 try{
 for(const [width,height] of [[1366,768],[1920,1080],[1024,600],[390,844],[320,568]]){

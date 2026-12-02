@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync,readFileSync} from 'node:fs';
 import {RULES_VERSION} from '../shared/Challenge.ts';
 import {rankingRows,myRanking,identity} from './fixtures/RankingFixture.mjs';
-const out='work/galactic-ranking';mkdirSync(out,{recursive:true});const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']}),reports=[];
+const out='work/galactic-ranking';mkdirSync(out,{recursive:true});const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']}),reports=[];
 async function sampleFrames(page){return page.evaluate(()=>new Promise(resolve=>{let start,last,frames=0,max=0;const game=window.ballCore??module.exports.app.game,tick=game.journal.tick;function frame(now){if(start===undefined){start=last=now;requestAnimationFrame(frame);return;}max=Math.max(max,now-last);last=now;if(++frames<45)requestAnimationFrame(frame);else resolve({frames,averageFps:frames*1000/(now-start),maxFrameMs:max,simulationTickUnchanged:game.journal.tick===tick});}requestAnimationFrame(frame);}));}
 async function mark(page){await page.evaluate(()=>{const tag=document.createElement('div');tag.textContent='本地UI测试数据 · 非正式排行榜';tag.style.cssText='position:fixed;bottom:0;left:0;right:0;text-align:center;font:10px sans-serif;background:#0d0b26;color:#e2c9fa;padding:4px;z-index:2147483647;pointer-events:none';const dialog=document.querySelector('.ranking-dialog');if(dialog){tag.style.cssText='position:absolute;top:3px;left:0;right:0;text-align:center;font:8px sans-serif;color:#d8bbf3;z-index:9;pointer-events:none';dialog.append(tag);}else document.body.append(tag);});}
 try{

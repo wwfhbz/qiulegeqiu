@@ -15,6 +15,8 @@ export interface Reward {shards?:number;supply?:number;rescue?:number;revive?:nu
 export const WELFARE={
  /** Most of one item a player can hold. */
  itemCap:9,
+ /** 2.28 shard sink: shards for one item in the bag (no daily limit beyond the cap); an ad is still the cheaper way. */
+ shardPrice:{supply:10,rescue:10,revive:20} as Readonly<Record<ItemKind,number>>,
  /** Rewarded videos per item per local day in the bag (+1 each). */
  itemVideosPerDay:2,
  /** 7-day sign-in by cumulative days (a missed day never resets it); after day 7 it starts over. */

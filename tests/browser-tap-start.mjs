@@ -2,7 +2,7 @@ import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {RULES_VERSION} from '../shared/Challenge.ts';
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 const out='work/tap-start';mkdirSync(out,{recursive:true});const results=[];
 try{for(const [width,height] of [[1366,768],[390,844],[320,568]]){
  const mobile=width<600,page=await browser.newPage({viewport:{width,height},hasTouch:mobile}),errors=[];page.on('pageerror',e=>errors.push(e.message));

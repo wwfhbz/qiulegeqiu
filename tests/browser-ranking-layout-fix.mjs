@@ -4,7 +4,7 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {RULES_VERSION} from '../shared/Challenge.ts';
 import {rankingRows,myRanking,identity} from './fixtures/RankingFixture.mjs';
 const base=process.env.BASE_URL||'http://127.0.0.1:4173',out=process.env.LAYOUT_OUT||'work/ranking-layout-fix',fixed=process.env.EXPECT_FIXED!=='0';mkdirSync(out,{recursive:true});
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']}),results=[];
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']}),results=[];
 try{for(const [width,height] of [[1366,768],[390,844],[320,568]]){
  const page=await browser.newPage({viewport:{width,height},hasTouch:width<600}),errors=[];page.on('pageerror',e=>errors.push(e.message));let count=1;
  await page.route('**/api/**',route=>{const url=new URL(route.request().url()),path=url.pathname;

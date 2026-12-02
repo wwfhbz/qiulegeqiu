@@ -11,7 +11,7 @@ export interface WelfareView {
  sign:{index:number;count:number;signed:boolean;rewards:readonly Reward[]};
  tasks:{id:string;text:string;value:number;goal:number;done:boolean;claimed:boolean;reward:Reward}[];
  chest:{ready:boolean;claimed:boolean;reward:Reward};
- items:{kind:ItemKind;name:string;desc:string;count:number;cap:number;videosLeft:number}[];
+ items:{kind:ItemKind;name:string;desc:string;count:number;cap:number;videosLeft:number;price:number}[];
  /** Red dots on the tabs. */
  dots:{sign:boolean;tasks:boolean};
 }
@@ -97,12 +97,15 @@ export function drawWelfare(c:CanvasRenderingContext2D,width:number,height:numbe
   for(const it of v.items){const r={x:B.x,y,width:B.width,height:rowH};box(c,r,16,'rgba(255,255,255,.06)','rgba(255,255,255,.14)');
    drawItemIcon(c,it.kind,r.x+34,r.y+rowH/2,40);text(c,it.name,r.x+64,r.y+24,r.width*.5,16,'#FFFFFF',900);text(c,it.desc,r.x+64,r.y+46,r.width-64-Math.min(132,r.width*.38)-20,11,'#C9D6EE',600);
    text(c,`库存 ${it.count}/${it.cap}`,r.x+64,r.y+70,r.width*.4,13,it.count?'#7FF5D6':'#8FA6C8',900);
-   const bw=Math.min(132,r.width*.38),b={x:r.x+r.width-bw-10,y:r.y+(rowH-36)/2,width:bw,height:36};
+   // Two ways to stock up: a rewarded video (top) or shards (bottom, 2.28).
+   const bw=Math.min(132,r.width*.38),b={x:r.x+r.width-bw-10,y:r.y+10,width:bw,height:34},sb={x:b.x,y:r.y+rowH-10-32,width:bw,height:32};
    if(it.count>=it.cap)button(c,b,'已满','mint');else if(!v.ads)button(c,b,'任务和签到获得','dim');else if(it.videosLeft<=0)button(c,b,'今日已领完','dim');
    else{button(c,b,`+1（剩${it.videosLeft}次）`,'film');hits.push({rect:b,id:`item:${it.kind}`});}
+   const afford=v.shards>=it.price&&it.count<it.cap;button(c,sb,`${it.price} 碎片换 1 个`,afford?'plain':'dim');if(it.count<it.cap)hits.push({rect:sb,id:`buy:${it.kind}`});
    y+=rowH+gap;}
   text(c,'道具每局使用上限不变：补给、救援各 1 次，复活最多 2 次',B.x+B.width/2,y+10,B.width,11,'#7E93B5',600,'center');
   text(c,'有库存时开局 / 压线 / 复活页直接使用，不用看视频',B.x+B.width/2,y+28,B.width,11,'#7E93B5',600,'center');
+  text(c,`当前碎片 ${v.shards} · 碎片也可兑换道具`,B.x+B.width/2,y+46,B.width,11,'#FFD98A',700,'center');
  }
  c.restore();return hits;
 }

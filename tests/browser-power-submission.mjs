@@ -2,7 +2,7 @@ import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {RULES_VERSION,PREVIOUS_RULES_VERSION} from '../shared/Challenge.ts';
-const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
 const schemaFailure=process.env.EVENT_SCHEMA_FAIL==='1',out=schemaFailure?'work/submission-schema':'work/power-submission';mkdirSync(out,{recursive:true});const results=[];
 try{for(const [width,height] of [[1366,768],[390,844]]){
  const page=await browser.newPage({viewport:{width,height},hasTouch:width<600}),keys=[],errors=[],batches=[];let rejectEvents=true;page.on('pageerror',e=>errors.push(e.message));

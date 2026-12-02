@@ -1,0 +1,50 @@
+import {it,expect,vi} from 'vitest';
+import {MiniGameApp} from '../wechat-game/src/App';
+import {wxFixture} from './helpers/WxFixture';
+import {RULES_VERSION} from '../shared/Challenge';
+import type {Wx} from '../wechat-game/src/Platform';
+
+type Private={chooseMode(m:'campaign'|'endless'):void;activate():Promise<void>;online:boolean;offlinePreference:boolean;settings():void};
+const NET='qiulegeqiu:wechat-online:v1';
+/** A phone whose WeChat login and server both work; answers every modal with `agree`. */
+function phone(agree:boolean,f=wxFixture()){const modals:string[]=[];const toasts:string[]=[];
+ f.wx.login=o=>o.success({code:'code-1'});f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{modals.push(o.title);o.success?.({confirm:agree});};f.wx.showToast=(o:{title:string})=>{toasts.push(o.title);};
+ f.wx.request=o=>{f.requests.push(o);if(o.url.endsWith('/wechat/login'))return o.success({statusCode:200,data:{token:'a'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+3600000}});
+  if(o.url.includes('/me?'))return o.success({statusCode:200,data:{csrfToken:'csrf',player:null,best:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'}});
+  if(o.url.includes('/cloud-save'))return o.success({statusCode:200,data:{save:null}});return o.success({statusCode:200,data:{ok:true}});};
+ return {f,modals,toasts};}
+const app=(f:ReturnType<typeof wxFixture>)=>{const a=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});a.frame(16);return a;};
+const logins=(f:ReturnType<typeof wxFixture>)=>f.requests.filter(r=>r.url.endsWith('/wechat/login')).length;
+
+it('新玩家：打开游戏不弹窗、不联网；第一次开局只问一次，同意后自动登录，之后不再问',async()=>{
+ const {f,modals}=phone(true);const a=app(f),p=a as unknown as Private;
+ try{expect(modals).toEqual([]);expect(f.requests).toHaveLength(0);
+  p.chooseMode('endless');a.frame(32);await p.activate();
+  expect(modals).toEqual(['联网与隐私']);expect(f.storage.get(NET)).toBe('on');expect(logins(f)).toBe(1);expect(p.online).toBe(true);
+  a.game.reset();await p.activate();expect(modals).toHaveLength(1);expect(p.online).toBe(true);
+  f.texts.length=0;(a as unknown as {modePicker():void}).modePicker();a.frame(48);expect(f.texts.some(t=>t.startsWith('已联网 · 进度云端备份'))).toBe(true);
+ }finally{a.dispose();}
+});
+it('再次打开游戏：已同意的玩家在后台自动登录，不弹任何窗',async()=>{
+ const {f,modals}=phone(true);f.storage.set(NET,'on');const a=app(f);
+ try{await vi.waitFor(()=>expect(logins(f)).toBe(1));expect(modals).toEqual([]);}finally{a.dispose();}
+});
+it('拒绝：本局及以后按单机进行，不再追问；主页显示单机模式；设置里可随时开启',async()=>{
+ const {f,modals,toasts}=phone(false);const a=app(f),p=a as unknown as Private;
+ try{p.chooseMode('endless');a.frame(32);await p.activate();
+  expect(modals).toEqual(['联网与隐私']);expect(f.storage.get(NET)).toBe('off');expect(p.online).toBe(false);expect(logins(f)).toBe(0);expect(toasts.some(t=>t.includes('单机模式'))).toBe(true);
+  a.game.reset();await p.activate();expect(modals).toHaveLength(1);expect(logins(f)).toBe(0);
+  f.texts.length=0;(a as unknown as {modePicker():void}).modePicker();a.frame(48);expect(f.texts.some(t=>t.startsWith('单机模式 · 进度只存本机'))).toBe(true);
+  // Settings switch: turning it on asks once more, then logs in.
+  p.settings();const sw=a.panel.actions.find(x=>x.label==='联网与云存档')!;expect(sw.toggle).toBe(false);
+  f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{modals.push(o.title);o.success?.({confirm:true});};sw.run();
+  await vi.waitFor(()=>expect(logins(f)).toBe(1));expect(f.storage.get(NET)).toBe('on');expect(modals).toContain('开启联网');
+ }finally{a.dispose();}
+});
+it('老玩家（以前登录过）视为已同意，不弹窗；网络失败时本局单机、下一局自动重试',async()=>{
+ const {f,modals,toasts}=phone(true);f.storage.set('qiulegeqiu:wechat-session:v1',{token:'b'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+3600000});
+ const a=app(f),p=a as unknown as Private;
+ try{expect(f.storage.get(NET)).toBe('on');p.chooseMode('endless');a.frame(32);await p.activate();expect(modals).toEqual([]);expect(p.online).toBe(true);
+  f.wx.request=o=>{f.requests.push(o);o.fail();};a.game.reset();await p.activate();expect(p.online).toBe(false);expect(toasts.some(t=>t.includes('本局按单机进行'))).toBe(true);expect(f.storage.get(NET)).toBe('on');
+ }finally{a.dispose();}
+});
