@@ -8,9 +8,16 @@ export interface RankingAction {label:string;run:()=>void;disabled?:boolean;tab?
 export function rankingLayout(width:number,top:number,bottom:number,items:readonly {rank:number}[]=Array.from({length:20},(_,i)=>({rank:i+1})),tabsPixels=0){const s=rankingFlowGeometry(width,top,bottom,items,tabsPixels),R=s.reference;return {body:{x:s.x+R.body.x*s.scale,y:s.y+R.body.y*s.scale,width:R.body.width*s.scale,height:R.body.height*s.scale},navY:s.y+R.navY*s.scale,my:{x:s.x+R.personal.x*s.scale,y:s.y+R.personal.y*s.scale,width:R.personal.width*s.scale,height:R.personal.height*s.scale},scale:s.scale};}
 
 function rounded(c:CanvasRenderingContext2D,r:Rect,radius:number,fill:string|CanvasGradient,stroke?:string){c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,radius);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=2;c.stroke();}}
-function gradient(c:CanvasRenderingContext2D,y:number,h:number,stops:string[]){const g=c.createLinearGradient(0,y,0,y+h);stops.forEach((color,i)=>g?.addColorStop(i/(stops.length-1),color));return g||stops[1];}
+function gradient(c:CanvasRenderingContext2D,y:number,h:number,stops:readonly string[]){const g=c.createLinearGradient(0,y,0,y+h);stops.forEach((color,i)=>g?.addColorStop(i/(stops.length-1),color));return g||stops[1];}
 function label(c:CanvasRenderingContext2D,text:string,x:number,y:number,width:number,size:number,color:string,align:CanvasTextAlign='center',truncate=false){c.textAlign=align;c.textBaseline='middle';c.font=`900 ${size}px "Microsoft YaHei",sans-serif`;let value=text;const chars=[...text];while(truncate&&chars.length>1&&c.measureText(value).width>width){chars.pop();value=chars.join('')+'…';}c.strokeStyle='#32162d';c.lineWidth=3;c.strokeText(value,x,y,width);c.fillStyle=color;c.fillText(value,x,y,width);}
 function wrap(c:CanvasRenderingContext2D,text:string,width:number,size:number){c.font=`500 ${size}px ${'Microsoft YaHei,sans-serif'}`;const lines:string[]=[];let line='';for(const ch of [...text]){if(c.measureText(line+ch).width>width&&line){lines.push(line);line='';}line+=ch;}if(line)lines.push(line);return lines;}
+/** Row look per tier (WeChat ranking). */
+const TIERS={
+ gold:{fill:['#ffc56f','#bb4c1c','#a34321','#ffdf59'],stroke:'#fff5a2',score:'#fff37d',badge:undefined},
+ silver:{fill:['#f2f6fb','#9eabbd','#7a879a','#dfe6ef'],stroke:'#ffffff',score:'#ffffff',badge:{light:'#f4f8ff',dark:'#6d7b90'}},
+ bronze:{fill:['#f0b47e','#a35a2b','#874822','#e39d61'],stroke:'#ffd3a8',score:'#ffe7cc',badge:{light:'#ffd9b5',dark:'#9a4d1f'}},
+ plain:{fill:['#285a95','#143466','#214c82'],stroke:'#4e99d4',score:'#f0f6ff',badge:undefined},
+} as const;
 export class RankingCanvas {
  scrollY=0;body:Rect={x:0,y:0,width:0,height:0};hits:{rect:Rect;run:()=>void}[]=[];readonly motion=new RankingMotion();private contentHeight=0;private scale=1;private viewportHeight=0;private surface?:CanvasSurface;private cacheKey='';private cachedArt?:CanvasImageSource;
  constructor(readonly view:RankingView,private actions:RankingAction[],private inspect?:(row:RankingScore)=>void,private cacheFactory?:()=>CanvasSurface){}
@@ -27,7 +34,8 @@ export class RankingCanvas {
   c.drawImage(this.surface as CanvasImageSource,0,top,width,bottom-top);
   if(quality==='off'||this.view.state!=='ready')return;
   const stage=rankingFlowGeometry(width,top,bottom,this.view.items,this.tabsPixels),R=stage.reference;c.save();c.translate(stage.x,stage.y);c.scale(stage.scale,stage.scale);c.beginPath();c.rect(R.body.x-5,R.body.y-5,R.body.width+10,R.body.height+10);c.clip();let y=R.body.y-this.scrollY;
-  for(const row of this.view.items){const h=stage.rowHeight(row.rank);if(row.rank<=5&&y+h>=R.body.y&&y<=R.body.y+R.body.height){if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,h,26);c.clip();c.globalAlpha=.14;c.fillStyle='#fffed2';c.fillRect(R.body.x+(phase%5)/5*(R.body.width+180)-180,y,90,h);c.restore();}c.save();c.globalAlpha=.5+.4*Math.sin(phase*1.5);star(c,R.body.x+R.body.width-5,y+h,17,'#fff9d2');c.restore();}y+=h+6/stage.scale;}
+  for(const row of this.view.items){const h=stage.rowHeight(row.rank);if(row.rank<=3&&y+h>=R.body.y&&y<=R.body.y+R.body.height){// 2.30.2: only the top 3 shimmer
+if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,h,26);c.clip();c.globalAlpha=.14;c.fillStyle='#fffed2';c.fillRect(R.body.x+(phase%5)/5*(R.body.width+180)-180,y,90,h);c.restore();}c.save();c.globalAlpha=.5+.4*Math.sin(phase*1.5);star(c,R.body.x+R.body.width-5,y+h,17,'#fff9d2');c.restore();}y+=h+6/stage.scale;}
   c.restore();
  }
  private paint(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,phase:number,quality:string,art?:CanvasImageSource){
@@ -57,12 +65,15 @@ export class RankingCanvas {
   this.actions.filter(a=>a.tab).forEach((a,i)=>{const rect={x:(12+i*98)*u,y:8*u,width:90*u,height:44*u};rounded(c,rect,10*u,a.disabled?'#463723':'#102640',a.disabled?'#FFD24D':'#4FE3FF');label(c,a.label,rect.x+rect.width/2,rect.y+22*u,rect.width-8*u,12*u,a.disabled?'#FFD24D':'#EAF6FF');if(!a.disabled)this.hits.push({rect:screen(rect),run:a.run});});
   c.restore();
  }
- private row(c:CanvasRenderingContext2D,row:RankingScore,r:Rect,phase:number,quality:string){const d=rankingCard(row,this.view.board==='endless'),u=1/this.scale;c.save();c.shadowColor='#ffd520';c.shadowBlur=d.honor?2:0;
-  const fill=d.honor?gradient(c,r.y,r.height,['#ffc56f','#bb4c1c','#a34321','#ffdf59']):gradient(c,r.y,r.height,['#285a95','#143466','#214c82']);rounded(c,r,26,fill,d.honor?'#fff5a2':'#4e99d4');c.shadowBlur=0;
-  if(d.honor&&quality==='full'){c.save();c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,26);c.clip();c.globalAlpha=.08;c.fillStyle='#fffcca';const sx=r.x+((phase%5)/5)*(r.width+180)-180;c.fillRect(sx,r.y,100,r.height);c.restore();}
-  let x=r.x;const centers=BASE.columns.map(part=>{const w=r.width*part,center=x+w/2;x+=w;return center;});badge(c,d.rank,centers[0],r.y+r.height/2,135,d.honor?88:68);
+ private row(c:CanvasRenderingContext2D,row:RankingScore,r:Rect,phase:number,quality:string){const d=rankingCard(row,this.view.board==='endless'),u=1/this.scale;
+  // 2.30.2 tiers: 1–3 gold with flowing light, 4 silver, 5 bronze, 6+ plain.
+  const tier=row.rank>=1&&row.rank<=3?'gold':row.rank===4?'silver':row.rank===5?'bronze':'plain',gold=tier==='gold',style=TIERS[tier];
+  c.save();c.shadowColor='#ffd520';c.shadowBlur=gold?2:0;
+  rounded(c,r,26,gradient(c,r.y,r.height,style.fill),style.stroke);c.shadowBlur=0;
+  if(gold&&quality==='full'){c.save();c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,26);c.clip();c.globalAlpha=.08;c.fillStyle='#fffcca';const sx=r.x+((phase%5)/5)*(r.width+180)-180;c.fillRect(sx,r.y,100,r.height);c.restore();}
+  let x=r.x;const centers=BASE.columns.map(part=>{const w=r.width*part,center=x+w/2;x+=w;return center;});badge(c,d.rank,centers[0],r.y+r.height/2,135,d.honor?88:68,style.badge);
   const identityX=r.x+r.width*BASE.columns[0];ball(c,identityX+40,r.y+r.height/2,d.honor?34:30);label(c,d.name,identityX+83,r.y+r.height/2,r.width*BASE.columns[1]-90,Math.max(30,10*u),'#fff5e6','left',true);
-  label(c,d.score,centers[2],r.y+r.height/2,r.width*BASE.columns[2]-10,d.honor?Math.max(44,13*u):Math.max(36,12*u),d.honor?'#fff37d':'#f0f6ff');label(c,d.level,centers[3],r.y+r.height/2,r.width*BASE.columns[3]-8,Math.max(34,10*u),'#fff6e5');label(c,d.bricks,centers[4],r.y+r.height/2,r.width*BASE.columns[4]-8,Math.max(34,10*u),'#fff6e5');label(c,referenceSeconds(row.duration_ms),centers[5],r.y+r.height/2,r.width*BASE.columns[5]-12,Math.max(34,10*u),'#fff6e5');
-  if(d.honor){const amount=quality==='full'?3:1;for(let i=0;i<amount;i++)star(c,i===0?r.x+5:i===1?r.x+r.width-5:r.x+r.width*.55,r.y+(i===1?r.height:1),i===2?6:10,quality==='off'?'#fff3a9':Math.sin(phase*1.5+i)>0?'#fff9d2':'#ffe48b');}c.restore();
+  label(c,d.score,centers[2],r.y+r.height/2,r.width*BASE.columns[2]-10,d.honor?Math.max(44,13*u):Math.max(36,12*u),style.score);label(c,d.level,centers[3],r.y+r.height/2,r.width*BASE.columns[3]-8,Math.max(34,10*u),'#fff6e5');label(c,d.bricks,centers[4],r.y+r.height/2,r.width*BASE.columns[4]-8,Math.max(34,10*u),'#fff6e5');label(c,referenceSeconds(row.duration_ms),centers[5],r.y+r.height/2,r.width*BASE.columns[5]-12,Math.max(34,10*u),'#fff6e5');
+  if(gold){const amount=quality==='full'?3:1;for(let i=0;i<amount;i++)star(c,i===0?r.x+5:i===1?r.x+r.width-5:r.x+r.width*.55,r.y+(i===1?r.height:1),i===2?6:10,quality==='off'?'#fff3a9':Math.sin(phase*1.5+i)>0?'#fff9d2':'#ffe48b');}c.restore();
  }
 }

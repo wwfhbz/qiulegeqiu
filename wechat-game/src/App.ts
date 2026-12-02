@@ -12,6 +12,8 @@ import {HapticTracker} from '../../src/Haptics';
 import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
 /** 2.30.1: v2 key. A stored v1 'off' is ignored: 2.29.x could store it when WeChat's dialog failed (not a real choice). */
+/** 2.30.2: the global leaderboard shows 8 rows per page. */
+export const RANKING_PAGE_SIZE=8;
 const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=15000;
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
 const CONSENT_TIMEOUT_MS=30000;
@@ -647,7 +649,7 @@ export class MiniGameApp {
  /** 2.16: the campaign board is retired; the leaderboard is the endless board only. */
  private rankingBoard:'global'|'endless'='endless';
  private async board(offset=0,board:'global'|'endless'=this.rankingBoard){this.rankingBoard=board;const endless=board==='endless';
-  this.game.pause();const pageSize=20,revision=++this.boardRevision;this.boardLoading=true;
+  this.game.pause();const pageSize=RANKING_PAGE_SIZE,revision=++this.boardRevision;this.boardLoading=true;
   const show=(state:'loading'|'ready'|'error',items:RankingScore[]=[],nextOffset:number|null=null,best?:RankingScore|null,note='',personalAvailable=true,error?:string)=>{
    if(revision!==this.boardRevision)return;
    this.panel.showRanking({board,state,items,nextOffset,offset,best,note,personalAvailable,personalSignedOut:!this.api.authenticated,error},[
