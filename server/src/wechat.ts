@@ -6,10 +6,14 @@ export const tokenHash=(s:string)=>createHash('sha256').update(s).digest('hex');
 export interface WechatProvider {appId:string;exchange(code:string):Promise<{openid:string}>}
 /** Real official exchange only. Missing credentials disables login, never fabricates success. */
 export function productionWechat():WechatProvider|undefined{
- const appId=process.env.WECHAT_APP_ID,secret=process.env.WECHAT_APP_SECRET;
+ // Tolerate the usual copy-paste noise in the env file: surrounding spaces, quotes and a Windows line ending.
+ const clean=(v:string|undefined)=>(v??'').replace(/\r/g,'').trim().replace(/^(['"])(.*)\1$/,'$2').trim();
+ const appId=clean(process.env.WECHAT_APP_ID),secret=clean(process.env.WECHAT_APP_SECRET);
  if(!appId||!secret)return undefined;
  return {appId,async exchange(code){
-  if(!/^wx[0-9a-f]{16}$/.test(appId)||!/^[0-9a-f]{32}$/i.test(secret))throw new ApiError(503,'微信登录配置无效');
+  // Say which value is wrong (never echo the secret itself).
+  if(!/^wx[0-9a-f]{16}$/i.test(appId))throw new ApiError(503,`微信登录配置无效：WECHAT_APP_ID 应为 wx 加 16 位（当前长度 ${appId.length}）`);
+  if(!/^[0-9a-f]{32}$/i.test(secret))throw new ApiError(503,`微信登录配置无效：WECHAT_APP_SECRET 应为 32 位字母数字（当前长度 ${secret.length}）`);
   const url=new URL('https://api.weixin.qq.com/sns/jscode2session');
   url.search=new URLSearchParams({appid:appId,secret,js_code:code,grant_type:'authorization_code'}).toString();
   try{const response=await fetch(url,{signal:AbortSignal.timeout(5000),redirect:'error'});const data=await response.json() as {errcode?:number;openid?:string};

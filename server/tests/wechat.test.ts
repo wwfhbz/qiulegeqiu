@@ -112,3 +112,11 @@ it('绑定尝试按微信身份限流，不能反复探测或靠更换会话绕�
  const b=(await login(s,'probe:b')).json();expect((await s.app.inject({method:'POST',url:'/api/wechat/bind',headers:headers(b),payload:{ticket:'y'.repeat(43)}})).statusCode).toBe(429);
  expect(s.db.prepare('SELECT COUNT(*) n FROM players').get()!.n).toBe(0);
 });
+it('微信配置容错：去掉两边空格/引号/Windows 换行；格式不对时说明是哪一项和长度，不泄露密钥',async()=>{
+ const secret='a'.repeat(32);vi.stubEnv('WECHAT_APP_ID','  "wx0123456789abcdef"\r');vi.stubEnv('WECHAT_APP_SECRET',`'${secret}' `);
+ vi.stubGlobal('fetch',async(url:URL)=>{expect(url.searchParams.get('appid')).toBe('wx0123456789abcdef');expect(url.searchParams.get('secret')).toBe(secret);return new Response(JSON.stringify({openid:'o1'}));});
+ const ok=productionWechat()!;expect(ok.appId).toBe('wx0123456789abcdef');expect(await ok.exchange('c')).toEqual({openid:'o1'});
+ vi.stubEnv('WECHAT_APP_ID','wx0123');await expect(productionWechat()!.exchange('c')).rejects.toThrow('WECHAT_APP_ID 应为 wx 加 16 位（当前长度 6）');
+ vi.stubEnv('WECHAT_APP_ID','wx0123456789abcdef');vi.stubEnv('WECHAT_APP_SECRET','zz'+secret);
+ const e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('WECHAT_APP_SECRET 应为 32 位字母数字（当前长度 34）');expect(e.message).not.toContain(secret);
+});
