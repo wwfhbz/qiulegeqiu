@@ -68,3 +68,9 @@ it('SQLite关闭重开后统一榜成绩、真实名次与玩家会话仍保持'
  }finally{if(current)await current.app.close();rmSync(dir,{recursive:true,force:true});}
 });
 import {mkdtempSync,rmSync} from 'node:fs';import {join} from 'node:path';import {tmpdir} from 'node:os';
+it('2.31 全球榜每行带头像地址（没有头像为 null），每页可取 8 条',async()=>{
+ const s=await setup();const ids=Array.from({length:10},(_,i)=>player(s,i));for(let i=0;i<ids.length;i++)record(s,ids[i],100-i);
+ s.db.prepare('INSERT INTO player_avatars VALUES(?,?,?)').run(ids[0],'https://thirdwx.qlogo.cn/a/132',1);
+ const page=(await s.app.inject({url:'/api/leaderboard?board=global&limit=8'})).json();expect(page.items).toHaveLength(8);
+ expect(page.items[0].avatar_url).toBe('https://thirdwx.qlogo.cn/a/132');expect(page.items[1].avatar_url).toBeNull();
+});

@@ -3,6 +3,7 @@ import {RankingMotion,rankingCard,personalRanking,motionQuality,type RankingScor
 import {REFERENCE as BASE,rankingFlowGeometry,referenceSeconds} from '../../src/online/ranking/ReferenceLayout';
 import type {CanvasSurface} from '../../src/platform/Contracts';
 import {inside,type Rect} from './Layout';
+import type {AvatarCache} from './social/AvatarCache';
 export interface RankingView {board?:'global'|'endless';state:BoardState;items:RankingScore[];best?:RankingScore|null;personalAvailable?:boolean;personalSignedOut?:boolean;error?:string;note?:string;offset:number;nextOffset:number|null}
 export interface RankingAction {label:string;run:()=>void;disabled?:boolean;tab?:boolean}
 export function rankingLayout(width:number,top:number,bottom:number,items:readonly {rank:number}[]=Array.from({length:20},(_,i)=>({rank:i+1})),tabsPixels=0){const s=rankingFlowGeometry(width,top,bottom,items,tabsPixels),R=s.reference;return {body:{x:s.x+R.body.x*s.scale,y:s.y+R.body.y*s.scale,width:R.body.width*s.scale,height:R.body.height*s.scale},navY:s.y+R.navY*s.scale,my:{x:s.x+R.personal.x*s.scale,y:s.y+R.personal.y*s.scale,width:R.personal.width*s.scale,height:R.personal.height*s.scale},scale:s.scale};}
@@ -20,7 +21,10 @@ const TIERS={
 } as const;
 export class RankingCanvas {
  scrollY=0;body:Rect={x:0,y:0,width:0,height:0};hits:{rect:Rect;run:()=>void}[]=[];readonly motion=new RankingMotion();private contentHeight=0;private scale=1;private viewportHeight=0;private surface?:CanvasSurface;private cacheKey='';private cachedArt?:CanvasImageSource;
- constructor(readonly view:RankingView,private actions:RankingAction[],private inspect?:(row:RankingScore)=>void,private cacheFactory?:()=>CanvasSurface){}
+ constructor(readonly view:RankingView,private actions:RankingAction[],private inspect?:(row:RankingScore)=>void,private cacheFactory?:()=>CanvasSurface,private avatars?:AvatarCache){}
+ /** A player's WeChat avatar in a circle, or the default ball until (or unless) it loads. */
+ private face(c:CanvasRenderingContext2D,url:string|null|undefined,x:number,y:number,r:number){const img=this.avatars?.get(url);if(!img){ball(c,x,y,r);return;}
+  c.save();c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.closePath();c.fillStyle='#ffffff';c.fill();c.clip();c.drawImage(img,x-r,y-r,r*2,r*2);c.restore();c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.lineWidth=Math.max(2,r*.12);c.strokeStyle='#fff3c4';c.stroke();}
  /** Height of the tab row (全球榜/好友榜 + ×) above the title art; none when the board has no tabs. */
  private get tabsPixels(){return this.actions.some(x=>x.tab)?56:0;}
  scroll(dy:number){this.scrollY=Math.max(0,Math.min(Math.max(0,this.contentHeight-this.viewportHeight),this.scrollY-dy/this.scale));}
@@ -28,7 +32,7 @@ export class RankingCanvas {
  draw(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,now:number,animate:boolean,lowDevice:boolean,art?:CanvasImageSource,pixelRatio=1){
   const quality=motionQuality(true,!animate,false,lowDevice||this.motion.low),phase=this.motion.update(now,quality!=='off')/1000;
   if(!this.cacheFactory){this.paint(c,width,top,bottom,phase,quality,art);return;}
-  const ratio=lowDevice||this.motion.low?1:Math.min(2,pixelRatio),key=[width,top,bottom,this.scrollY,ratio].join(':');
+  const ratio=lowDevice||this.motion.low?1:Math.min(2,pixelRatio),key=[width,top,bottom,this.scrollY,ratio,this.avatars?.version??0].join(':');
   if(!this.surface)this.surface=this.cacheFactory();
   if(key!==this.cacheKey||this.cachedArt!==art){this.surface.width=Math.ceil(width*ratio);this.surface.height=Math.ceil((bottom-top)*ratio);const cache=this.surface.getContext('2d')!;cache.setTransform(ratio,0,0,ratio,0,-top*ratio);this.paint(cache,width,top,bottom,0,'off',art);this.cacheKey=key;this.cachedArt=art;}
   c.drawImage(this.surface as CanvasImageSource,0,top,width,bottom-top);
@@ -56,7 +60,7 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
   else for(const row of this.view.items){const h=s.rowHeight(row.rank);if(y+h>=R.body.y&&y<=R.body.y+R.body.height){this.row(c,row,{x:R.body.x,y,width:R.body.width,height:h},phase,quality);if(this.inspect){const visible={x:R.body.x,y:Math.max(y,R.body.y),width:R.body.width,height:Math.min(y+h,R.body.y+R.body.height)-Math.max(y,R.body.y)};this.hits.push({rect:screen(visible),run:()=>this.inspect?.(row)});}}y+=h+6/s.scale;}
   c.restore();
   const my=R.personal,me=personalRanking(this.view.best,this.view.personalAvailable!==false,this.view.personalSignedOut);
-  rounded(c,my,14*u,gradient(c,my.y,my.height,['#553783','#37255f']),'#a78acb');ball(c,my.x+18*u,my.y+24*u,12*u);
+  rounded(c,my,14*u,gradient(c,my.y,my.height,['#553783','#37255f']),'#a78acb');this.face(c,this.view.best?.avatar_url,my.x+18*u,my.y+24*u,12*u);
   label(c,me.title,my.x+40*u,my.y+16*u,my.width-50*u,12*u,'#ffe6ac','left');
   if(this.view.best){const d=rankingCard(this.view.best,this.view.board==='endless');label(c,d.name,my.x+40*u,my.y+33*u,my.width-50*u,11*u,'#d8c5ef','left',true);const values=[d.score,d.level,d.bricks,referenceSeconds(this.view.best.duration_ms)];values.forEach((value,i)=>{const w=my.width/4,x=my.x+w*i+6*u;label(c,R.labels[i+2],x,my.y+53*u,w-10*u,9*u,'#b9add2','left');label(c,value,x,my.y+73*u,w-10*u,(width<450?10:12)*u,'#fff0bd','left');});}
   else label(c,me.message,my.x+8*u,my.y+65*u,my.width-16*u,11*u,'#d1c1e5','left');
@@ -72,7 +76,7 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
   rounded(c,r,26,gradient(c,r.y,r.height,style.fill),style.stroke);c.shadowBlur=0;
   if(gold&&quality==='full'){c.save();c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,26);c.clip();c.globalAlpha=.08;c.fillStyle='#fffcca';const sx=r.x+((phase%5)/5)*(r.width+180)-180;c.fillRect(sx,r.y,100,r.height);c.restore();}
   let x=r.x;const centers=BASE.columns.map(part=>{const w=r.width*part,center=x+w/2;x+=w;return center;});badge(c,d.rank,centers[0],r.y+r.height/2,135,d.honor?88:68,style.badge);
-  const identityX=r.x+r.width*BASE.columns[0];ball(c,identityX+40,r.y+r.height/2,d.honor?34:30);label(c,d.name,identityX+83,r.y+r.height/2,r.width*BASE.columns[1]-90,Math.max(30,10*u),'#fff5e6','left',true);
+  const identityX=r.x+r.width*BASE.columns[0];this.face(c,row.avatar_url,identityX+40,r.y+r.height/2,d.honor?34:30);label(c,d.name,identityX+83,r.y+r.height/2,r.width*BASE.columns[1]-90,Math.max(30,10*u),'#fff5e6','left',true);
   label(c,d.score,centers[2],r.y+r.height/2,r.width*BASE.columns[2]-10,d.honor?Math.max(44,13*u):Math.max(36,12*u),style.score);label(c,d.level,centers[3],r.y+r.height/2,r.width*BASE.columns[3]-8,Math.max(34,10*u),'#fff6e5');label(c,d.bricks,centers[4],r.y+r.height/2,r.width*BASE.columns[4]-8,Math.max(34,10*u),'#fff6e5');label(c,referenceSeconds(row.duration_ms),centers[5],r.y+r.height/2,r.width*BASE.columns[5]-12,Math.max(34,10*u),'#fff6e5');
   if(gold){const amount=quality==='full'?3:1;for(let i=0;i<amount;i++)star(c,i===0?r.x+5:i===1?r.x+r.width-5:r.x+r.width*.55,r.y+(i===1?r.height:1),i===2?6:10,quality==='off'?'#fff3a9':Math.sin(phase*1.5+i)>0?'#fff9d2':'#ffe48b');}c.restore();
  }

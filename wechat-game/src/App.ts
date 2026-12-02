@@ -54,6 +54,8 @@ import {Wardrobe} from './Wardrobe';
 import {Analytics} from './Analytics';
 import {RewardGate} from './RewardGate';
 import {CloudSave,type SaveSummary} from './CloudSave';
+import {AvatarCache} from './social/AvatarCache';
+import type {WechatInfo} from './social/Profile';
 import {loadSkinArt} from '../../src/SkinPaint';
 import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
 import type {WelfareView,WelfareTab} from './WelfareView';
@@ -83,7 +85,7 @@ export class MiniGameApp {
   // 2.25 artwork skins (painted fallback until each image has loaded).
   loadSkinArt('assets/skins/',()=>wx.createImage?.());
   this.ctx=context(this.canvas);context(this.arena);context(cache);
-  this.api=new WechatApi(wx,config);this.profile=new Profile(wx);this.cloud=new CloudSync(wx,this.api);
+  this.api=new WechatApi(wx,config);this.profile=new Profile(wx);this.panel.avatars=new AvatarCache(()=>wx.createImage?.());this.cloud=new CloudSync(wx,this.api);
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
   // Level map stars (this phone only; never part of scoring).
   this.progress=new CampaignProgress({read:()=>{const v=this.platform.read(STARS_KEY);return typeof v==='string'?v:null;},write:v=>this.platform.write(STARS_KEY,v)});
@@ -610,17 +612,36 @@ export class MiniGameApp {
   */
  private submitState:'idle'|'busy'|'done'|'failed'='idle';
  private async autoSubmit(){if(this.submitState==='busy'||!this.online)return;this.submitState='busy';const generation=this.game.journal.generation;this.refreshResult();
-  try{this.me=await this.api.me();if(!this.me.player){await this.autoRegister();this.me=await this.api.me();}
+  try{this.me=await this.api.me();if(!this.me.player){const who=await this.chooseBoardIdentity();await this.autoRegister(who);this.me=await this.api.me();}
    const result=await this.sync.submit();if(result.verificationStatus==='verified')void this.cloud.retry();try{this.me=await this.api.me();}catch{/* best effort */}
    if(this.game.journal.generation!==generation)return;this.submitState='done';const rank=this.me?.best?.rank;
    this.toast(result.verificationStatus==='verified'?(rank?`成绩已上榜 · 第 ${rank} 名`:'成绩已上榜'):'成绩待复核');}
   catch(error){if(this.game.journal.generation!==generation)return;this.submitState='failed';this.toast((error as Error).message||'成绩提交失败');}
   finally{if(this.game.journal.generation===generation)this.refreshResult();}}
- private async autoRegister(){
-  for(let attempt=0;attempt<6;attempt++){const nickname=`玩家${String(Math.floor(1000+Math.random()*9000))}`;
-   const check=await this.api.request<{available:boolean}>('/players/availability?nickname='+encodeURIComponent(nickname)+'&region='+encodeURIComponent(this.region.code));
-   if(!check.available)continue;await this.api.request('/players',{nickname,regionCode:this.region.code});return;}
+ /**
+  * 2.31: the first time a player goes on the global board, offer WeChat's avatar + nickname (one tap on WeChat's own
+  * profile button) or a default name. The friend board always shows the player's WeChat profile (WeChat draws it).
+  */
+ private chooseBoardIdentity():Promise<WechatInfo|undefined>{const known=this.profile.data.wechat;if(known?.nickname)return Promise.resolve(known);
+  return new Promise(resolve=>{let settled=false;const finish=(who?:WechatInfo)=>{if(settled)return;settled=true;this.profile.clearButton();if(this.panel.title==='全球榜显示名'){this.panel.close();const g=this.game;if(!g.practice&&(g.state==='gameOver'||g.state==='victory'))this.resultPage();}resolve(who);};
+   this.panel.show('全球榜显示名',['用你的微信头像和昵称显示在全球排行榜','好友榜始终显示你的微信资料','上榜后可随时修改榜单昵称'],[{label:'使用微信头像昵称',primary:true,run:()=>{/* WeChat's native button sits on top */}},{label:'用默认名字（玩家+编号）',run:()=>finish()}]);
+   setTimeout(()=>{if(settled||this.panel.title!=='全球榜显示名')return;const target=this.panel.hits[0]?.rect;if(!target){finish();return;}
+    this.profile.authorize(target,(message,info)=>{if(info?.nickname)finish(info);else{this.toast(message);finish();}},'使用微信头像昵称','gold');},60);
+   setTimeout(()=>finish(),90000);// never hold the score back: no choice in 90 s means the default name
+  });}
+ /** WeChat nicknames may hold emoji or symbols the board does not allow: keep letters, digits, Chinese and safe marks. */
+ private boardName(raw:string|undefined){const name=(raw??'').normalize('NFKC').replace(/[^\p{Script=Han}A-Za-z0-9 _·.\-]/gu,'').replace(/\s+/g,' ').trim();const cut=[...name].slice(0,12).join('').trim();return [...cut].length>=2?cut:undefined;}
+ private async autoRegister(who?:WechatInfo){const base=this.boardName(who?.nickname),avatarUrl=who?.avatar&&/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//.test(who.avatar)?who.avatar:undefined;
+  const digits=(n:number)=>String(Math.floor(10**(n-1)+Math.random()*9*10**(n-1)));
+  const names=[...(base?[base,...[0,1,2].map(()=>[...base].slice(0,10).join('')+digits(2))]:[]),...[0,1,2,3,4,5].map(()=>`玩家${digits(4)}`)];
+  for(const nickname of names){try{const check=await this.api.request<{available:boolean}>('/players/availability?nickname='+encodeURIComponent(nickname)+'&region='+encodeURIComponent(this.region.code));
+    if(!check.available)continue;await this.api.request('/players',{nickname,regionCode:this.region.code,...(avatarUrl?{avatarUrl}:{})});return;}catch(error){if((error as {status?:number}).status!==400&&(error as {status?:number}).status!==409)throw error;}}
   throw Error('自动登记排行榜名字失败，请稍后重试');}
+ /** 2.31: a registered player can move to their WeChat avatar + nickname on the global board later. */
+ private async syncWechatToBoard(info:WechatInfo){if(!this.me?.player)return;const notes:string[]=[];
+  if(info.avatar&&/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//.test(info.avatar)){try{await this.api.request('/players/avatar',{avatarUrl:info.avatar});notes.push('头像已同步到全球榜');}catch(e){notes.push((e as Error).message);}}
+  const name=this.boardName(info.nickname);if(name&&name!==this.me.player.nickname){try{await this.api.request('/players/nickname',{nickname:name});notes.push('榜单昵称已改为微信昵称');}catch(e){notes.push('昵称未修改：'+(e as Error).message);}}
+  try{this.me=await this.api.me();}catch{/* best effort */}if(notes.length)this.toast(notes.join('；'));}
  /** Redraw the result page in place (submit status) if it is the page on screen. */
  private refreshResult(){if(this.panel.resultView)this.resultPage();}
  private async scoreEntry(){return this.task(async()=>{
@@ -690,10 +711,10 @@ export class MiniGameApp {
   this.panel.showFriends(friend);void this.cloud.retry();
   if(this.wx.authorize)this.wx.authorize({scope:'scope.WxFriendInteraction',success:()=>{if(this.panel.friend===friend)friend.resume();},fail:()=>this.toast('未获得朋友信息授权，可在好友榜的授权设置中管理')});
  }
- private myProfile(){this.game.pause();this.boardRevision++;this.boardLoading=false;this.profile.clearButton();this.panel.show('我的资料',['展示昵称：'+this.profile.data.nickname,'榜单昵称：'+(this.me?.player?.display_name||'登记后由服务器管理'),'展示资料仅存本机，不修改身份；好友榜使用微信返回资料'],[
+ private myProfile(){this.game.pause();this.boardRevision++;this.boardLoading=false;this.profile.clearButton();this.panel.show('我的资料',['展示昵称：'+this.profile.data.nickname,'榜单昵称：'+(this.me?.player?.display_name||'登记后由服务器管理'),'全球榜可用微信头像昵称，榜单昵称可修改；好友榜始终显示微信资料'],[
   {label:'填写昵称',half:true,run:()=>void this.task(async()=>{const r=await this.modal('本机展示昵称','2～12个中文、字母或数字','保存','取消',true,this.profile.data.nickname);if(r.confirm)this.profile.nickname(r.content||'');this.myProfile();})},
   {label:'选择头像',half:true,run:()=>void this.task(async()=>{await this.profile.chooseAvatar();this.myProfile();})},
-  {label:'主动获取微信资料（可拒绝）',run:()=>void this.task(async()=>{if(this.wx.requirePrivacyAuthorize)await new Promise<void>((resolve,reject)=>this.wx.requirePrivacyAuthorize!({success:resolve,fail:()=>reject(Error('未同意资料隐私授权，默认资料保持不变'))}));if(this.panel.title!=='我的资料'||!this.active)return;const target=this.panel.hits[2]?.rect;if(!target)throw Error('界面已更新，请再次点击资料按钮');this.profile.authorize(target,message=>{this.toast(message);this.myProfile();});})},
+  {label:'使用微信头像昵称（可拒绝）',run:()=>void this.task(async()=>{if(this.wx.requirePrivacyAuthorize)await new Promise<void>((resolve,reject)=>this.wx.requirePrivacyAuthorize!({success:resolve,fail:()=>reject(Error('未同意资料隐私授权，默认资料保持不变'))}));if(this.panel.title!=='我的资料'||!this.active)return;const target=this.panel.hits[2]?.rect;if(!target)throw Error('界面已更新，请再次点击资料按钮');this.profile.authorize(target,(message,info)=>{this.toast(message);if(info&&this.me?.player)void this.syncWechatToBoard(info).finally(()=>this.myProfile());else this.myProfile();},'使用微信头像昵称（可拒绝）');})},
   {label:'默认资料',half:true,run:()=>{this.profile.nickname('球球玩家');this.profile.data.avatar='';this.profile.image=undefined;this.platform.write('qiulegeqiu:local-profile:v1',{...this.profile.data});this.myProfile();}},
   {label:'返回排行榜',half:true,run:()=>void this.board()},{label:'关闭',run:()=>{this.profile.clearButton();this.panel.close();}}
  ]);}

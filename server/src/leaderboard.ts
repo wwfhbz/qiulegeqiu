@@ -1,6 +1,6 @@
 import type { Db } from './db.js';
 import {LEGACY_RULES_VERSION,PREVIOUS_RULES_VERSION,V13_RULES_VERSION,V15_RULES_VERSION,V16_RULES_VERSION,V17_RULES_VERSION,SUPPORTED_RULES_VERSIONS,RULES_VERSION,isEndlessRules} from '../../shared/Challenge.js';
-const fields='s.id,s.score,s.reached_level,s.bricks_destroyed,s.duration_ms,s.completed_all_levels,s.achieved_at,p.id AS player_id,p.nickname,r.prefix AS region_label,r.code AS region_code';
+const fields='s.id,s.score,s.reached_level,s.bricks_destroyed,s.duration_ms,s.completed_all_levels,s.achieved_at,p.id AS player_id,p.nickname,r.prefix AS region_label,r.code AS region_code,(SELECT a.avatar_url FROM player_avatars a WHERE a.player_id=p.id) AS avatar_url';
 const ordering='s.score DESC,s.reached_level DESC,s.duration_ms ASC,s.achieved_at ASC,s.id ASC';
 /** Frozen per-rule pointers remain for audit/old tooling only, never for ranking. */
 function auditRule(rules:string){if(!SUPPORTED_RULES_VERSIONS.some(version=>version===rules))throw Error('不支持的验证规则');}

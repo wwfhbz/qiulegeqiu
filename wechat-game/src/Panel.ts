@@ -44,7 +44,9 @@ export class Panel {
  showMap(actions:Action[],view:MapView){this.show('关卡地图',[],actions);this.mapView=view;}
  show(title:string,lines:string[],actions:Action[]){this.friend?.hide();this.friend=undefined;this.collection=undefined;this.welfare=undefined;this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;this.title=title;this.lines=lines;this.actions=actions;}
  close(){this.friend?.hide();this.friend=undefined;this.collection=undefined;this.welfare=undefined;this.title='';this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;}
- showRanking(view:RankingView,actions:RankingAction[],inspect?:(row:import('../../src/online/ranking/Presentation').RankingScore)=>void){this.show('全球历史排行榜',[view.note||'',...view.items.map(row=>`${row.rank}. ${row.display_name} ${row.score}`)],actions);this.ranking=new RankingCanvas(view,actions,inspect,this.canvasFactory?()=>this.rankSurface??=this.canvasFactory!():undefined);}
+ showRanking(view:RankingView,actions:RankingAction[],inspect?:(row:import('../../src/online/ranking/Presentation').RankingScore)=>void){this.show('全球历史排行榜',[view.note||'',...view.items.map(row=>`${row.rank}. ${row.display_name} ${row.score}`)],actions);this.ranking=new RankingCanvas(view,actions,inspect,this.canvasFactory?()=>this.rankSurface??=this.canvasFactory!():undefined,this.avatars);}
+ /** 2.31: shared avatar images for the global board (set by the app). */
+ avatars?:import('./social/AvatarCache').AvatarCache;
  showFriends(friend:FriendBoard){this.show('好友排行榜',[],[]);this.friend=friend;}
  scroll(dy:number,x:number,startY:number){if(this.collection&&!this.collection.view.detail){const k=this.collection;k.scroll=Math.max(0,Math.min(k.maxScroll,k.scroll-dy));return;}if(this.friend){this.friend.scroll(dy,x,startY);return;}if(this.ranking&&inside(this.ranking.body,x,startY))this.ranking.scroll(dy);}
  tap(x:number,y:number,endX=x,endY=y){if(this.friend){this.friend.tap(endX,endY);return;}if(this.ranking){this.ranking.tap(x,y);return;}const hit=this.hits.find(h=>inside(h.rect,x,y)&&inside(h.rect,endX,endY));hit?.run();}
