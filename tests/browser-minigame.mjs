@@ -58,6 +58,8 @@ try{
    await new Promise(r=>setTimeout(r,60));const pick=app.panel.hits[1];if(!pick)throw Error('Mode picker not shown');
    click(pick.rect.x+pick.rect.width/2,pick.rect.y+pick.rect.height/2);if(app.game.mode!=='endless'||app.picking)throw Error('Mode picker did not start endless');
    const v=app.view;click(innerWidth/2,v.arena.y+492*v.scale);
+   // 2.29.6: the one-time online choice is the game's own panel; answer it like the old auto-confirmed dialog.
+   await new Promise(r=>setTimeout(r,50));if(app.panel.title==='联网与隐私')app.panel.actions.find(a=>a.label==='同意并联网').run();
    const deadline=Date.now()+5000;while(g.state!=='running'&&Date.now()<deadline)await new Promise(r=>setTimeout(r,20));
    if(g.state!=='running')throw Error('Central touch did not start');
    const paddle=g.physics.paddleX,t={identifier:2,clientX:innerWidth*.5,clientY:v.arena.y+v.arena.height-10};__touch.down({touches:[t],changedTouches:[t]});t.clientX=innerWidth-30;__touch.move({touches:[t],changedTouches:[t]});__touch.up({touches:[],changedTouches:[t]});

@@ -93,8 +93,10 @@ it.each([.15,.5,.85])('微信球场横向比例%s触摸开局，提示无交互�
  const f=wxFixture(),modal=vi.fn(f.wx.showModal);f.wx.showModal=modal;const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');app.frame(100);
  expect(f.texts).toContain(START_HINT);const v=(app as unknown as {view:{arena:{x:number;y:number;width:number;height:number}}}).view;
  const touch=f.touch(1,v.arena.x+v.arena.width*ratio,v.arena.y+v.arena.height*.45);
- f.events.down(touch);f.events.down(f.touch(2,200,300));f.events.up(touch);await vi.waitFor(()=>expect(app.game.state).toBe('running'));
- expect(modal).toHaveBeenCalledTimes(1);expect(app.game.journal.events.filter(e=>e.type==='launch')).toHaveLength(1);expect(f.requests).toHaveLength(0);
+ f.events.down(touch);f.events.down(f.touch(2,200,300));f.events.up(touch);
+ // 2.30: consent is WeChat's own privacy popup; a failed login (here: no WeChat login) still starts this run offline, with one notice.
+ await vi.waitFor(()=>expect(app.game.state).toBe('running'));
+ expect(modal).toHaveBeenCalledTimes(1);expect(modal.mock.calls[0][0].title).toBe('本局按单机进行');expect(app.game.journal.events.filter(e=>e.type==='launch')).toHaveLength(1);expect(f.requests).toHaveLength(0);
  app.frame(110);f.texts.length=0;app.frame(400);expect(f.texts).not.toContain(START_HINT);app.game.reset();app.frame(410);expect(f.texts).toContain(START_HINT);app.dispose();
 });
 it('微信菜单和面板不穿透，暂停或结算点击球场不创建新挑战',()=>{
@@ -107,11 +109,11 @@ it('微信菜单和面板不穿透，暂停或结算点击球场不创建新挑�
 });
 it('微信授权未完成时重复触摸不重复开局，重置后旧授权回调不启动新一轮',async()=>{
  const f=wxFixture();let complete:((result:{confirm:boolean})=>void)|undefined,modals=0;
- f.wx.showModal=o=>{modals++;complete=o.success;};const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');app.frame(100);
+ let privacy:{success:()=>void;fail:()=>void}|undefined,asks=0;(f.wx as {requirePrivacyAuthorize?:unknown}).requirePrivacyAuthorize=(o:{success:()=>void;fail:()=>void})=>{asks++;privacy=o;};f.wx.showModal=()=>{modals++;};const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');app.frame(100);
  const v=(app as unknown as {view:{arena:{x:number;y:number;width:number;height:number}}}).view;
  const tap=()=>{const e=f.touch(1,v.arena.x+5,v.arena.y+20);f.events.down(e);f.events.up(e);};tap();tap();
- expect(modals).toBe(1);expect(app.game.state).toBe('ready');expect(app.game.journal.events).toHaveLength(0);
- app.game.reset();complete!({confirm:false});await Promise.resolve();await Promise.resolve();expect(app.game.state).toBe('ready');expect(app.game.journal.events).toHaveLength(0);app.dispose();
+ await Promise.resolve();expect(asks).toBe(1);expect(modals).toBe(0);expect(app.game.state).toBe('ready');expect(app.game.journal.events).toHaveLength(0);
+ complete=()=>privacy!.fail();app.game.reset();complete!({confirm:false});await Promise.resolve();await Promise.resolve();expect(app.game.state).toBe('ready');expect(app.game.journal.events).toHaveLength(0);app.dispose();
 });
 it('微信排行榜加载中及成绩提交忙碌时，球场触摸不启动挑战',()=>{
  const f=wxFixture();f.wx.request=()=>{};const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});app.frame(100);
