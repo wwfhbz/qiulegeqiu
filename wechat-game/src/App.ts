@@ -23,7 +23,7 @@ const SETTING={music:'qiulegeqiu:wechat-music:v1',sfx:'qiulegeqiu:wechat-sfx:v1'
 const REVIVE_TITLE='生命耗尽';
 import {OCEAN,brickColor} from '../../shared/VisualTheme';
 import {drawIcon,type IconName} from '../../shared/Icons';
-import {canvasText,neonButton,candyButton,NEON,type NeonAccent} from '../../shared/CanvasUI';
+import {canvasText,neonButton,candyButton,iconKey,isPressed,setPressPoint,NEON,type NeonAccent} from '../../shared/CanvasUI';
 import {scoreHistoryLines} from '../../shared/ScoreHistory';
 import {nicknameQuotaText} from '../../shared/NicknamePolicy';
 import {assertGlobalBoard,assertEndlessBoard,type LeaderboardMetadata} from '../../shared/Challenge';
@@ -68,7 +68,6 @@ interface Region {code:string;prefix:string;name:string;hasChildren:boolean;path
 // This ID is only an idempotency key, never an authentication credential.
 function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return (c==='x'?n:(n&3)|8).toString(16);});}
 /** Candy key in custom colours (top, bottom, drop edge): the dark gear key and the pink skins key. */
-function flatCandy(c:CanvasRenderingContext2D,r:Rect,[top,bottom,edge]:[string,string,string]){c.fillStyle=edge;c.beginPath();c.roundRect(r.x,r.y+3,r.width,r.height,12);c.fill();const g=c.createLinearGradient(0,r.y,0,r.y+r.height);g?.addColorStop(0,top);g?.addColorStop(1,bottom);c.fillStyle=g||bottom;c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,12);c.fill();c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1;c.stroke();}
 export class MiniGameApp {
  readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly cloudSave!:CloudSave;readonly tutorial!:Tutorial;readonly inventory!:Inventory;readonly daily!:DailyBonus;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
  readonly platform:WechatPlatform;readonly profile:Profile;private cloud:CloudSync;private scoreShareImage?:string;private sharing=false;
@@ -141,7 +140,7 @@ export class MiniGameApp {
  run(){this.platform.start(now=>this.frame(now));}
  dispose(){this.profile.clearButton();this.panel.close();this.platform.dispose();this.renderer.dispose();this.game.dispose();}
  hide(){void this.cloudSave?.push(true);this.profile.clearButton();this.panel.friend?.hide();this.platform.suspend();this.game.audio.suspend();this.active=false;this.previous=0;this.touch=undefined;this.steer.end();this.game.pause();if(this.online)void this.sync.flush().catch(()=>{});}
- frame(now:number){if(!this.active)return;void this.cloudSave.push();if(this.updateReady&&!this.updatePrompted)this.promptUpdate();if(this.panel.title!=='我的资料')this.profile.clearButton();const dt=this.previous?Math.min(.1,Math.max(0,(now-this.previous)/1000)):0;this.previous=now;
+ frame(now:number){if(!this.active)return;void this.cloudSave.push();if(this.updateReady&&!this.updatePrompted)this.promptUpdate();if(this.panel.title!=='我的资料')this.profile.clearButton();const t0=this.touch;setPressPoint(t0&&!t0.moved&&!t0.drag&&!this.tipTouch?{x:t0.x,y:t0.y}:undefined);const dt=this.previous?Math.min(.1,Math.max(0,(now-this.previous)/1000)):0;this.previous=now;
   // Before the first choice the picker stays up; if another panel closes over it, show it again.
   if(this.picking&&!this.panel.open)this.modePicker();
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
@@ -163,8 +162,13 @@ export class MiniGameApp {
   c.fillStyle=this.backgroundFill;c.fillRect(0,0,v.width,v.height);
   const g=this.game;drawHud(c,g,{x:6,y:v.hudY,width:v.width-12,height:v.hudHeight});
   if(!this.panel.ranking&&!this.panel.friend)c.drawImage(this.arena as CanvasImageSource,v.arena.x,v.arena.y,v.arena.width,v.arena.height);this.actions=[];
-  const button=(rect:Rect,label:string,run:()=>void)=>{neonButton(c,rect,'cyan',rect.height/2);c.font='700 15px '+OCEAN.fonts.body;c.textAlign='center';c.textBaseline='middle';c.fillStyle=NEON.cyan;c.fillText(label,rect.x+rect.width/2,rect.y+rect.height/2,rect.width-16);this.actions.push({rect,run});};
-  const iconButton=(rect:Rect,icon:IconName,run:()=>void,accent:NeonAccent|'gear'|'pink'='dim')=>{if(accent==='gear'||accent==='pink')flatCandy(c,rect,accent==='gear'?['#3A3F7A','#262A5C','#171A40']:['#FF8CC6','#E0458F','#A82A66']);else candyButton(c,rect,accent==='gold'?'gold':'violet',12);drawIcon(c,icon,rect.x+rect.width/2,rect.y+rect.height/2,accent==='gear'?20:16,accent==='gold'?'#6A3A00':accent==='gear'?'#FFD24D':'#FFFFFF');this.actions.push({rect:{x:rect.x-2,y:rect.y-4,width:44,height:44},run});};
+  // 2.34: the central action ("继续游戏", "选择模式", …) is a gold candy button with a play arrow.
+  const button=(rect:Rect,label:string,run:()=>void)=>{const down=isPressed(rect);candyButton(c,rect,'gold',rect.height/2,down);const dy=down?3:0;c.font='900 16px '+OCEAN.fonts.body;const tw=Math.min(c.measureText(label).width,rect.width-50),left=rect.x+rect.width/2-(tw+24)/2;
+   drawIcon(c,'play',left+8,rect.y+(rect.height-4)/2+dy,16,'#6A3A00');c.textAlign='left';c.textBaseline='middle';c.fillStyle='#5A2C00';c.fillText(label,left+24,rect.y+(rect.height-4)/2+dy+1,tw);this.actions.push({rect,run});};
+  // 2.34: glossy candy keys with a bigger, shadowed icon; each key has its own colour and sinks while pressed.
+  const iconButton=(rect:Rect,icon:IconName,run:()=>void,accent:NeonAccent|'gear'|'pink'|'sky'='sky')=>{const size=22;
+   {const style=accent==='gold'?'gold':accent==='pink'?'pink':accent==='gear'?'violet':'sky';iconKey(c,rect,style,(x,y,color)=>drawIcon(c,icon,x,y,size,color),style==='gold'?'#6A3A00':style==='violet'?'#FFD24D':'#FFFFFF');}
+   this.actions.push({rect:{x:rect.x-2,y:rect.y-4,width:44,height:44},run});};
   const shield=g.physics.endless?.shieldSeconds??0;
   if(g.physics.wideRemaining>0||g.score.multiplier>1||shield>0)canvasText(c,`${shield>0?'护盾 '+Math.ceil(shield)+' 秒 ':''}${g.physics.wideRemaining>0?'加宽 '+g.physics.wideRemaining.toFixed(1)+' 秒 ':''}${g.score.multiplier>1?'连击 ×'+g.score.multiplier:''}`,v.width/2,v.buttonsY-6,v.width-16,10,OCEAN.colors.positive,'center');
   // Long endless runs: warn before the record limit makes the run impossible to submit.
@@ -215,7 +219,7 @@ export class MiniGameApp {
   // Top bar like the web: ⚙ settings at the top-left (capsule row, beside the title); mode switch, then pause · skins · trophy.
   iconButton({x:6,y:v.top-2,width:40,height:36},'gear',()=>this.settings(),'gear');
   iconButton({x:v.width-50,y:v.titleY,width:40,height:36},'trophy',()=>void this.board(),'gold');
-  iconButton({x:v.width-98,y:v.titleY,width:40,height:36},'spark',()=>this.skins(),'pink');
+  iconButton({x:v.width-98,y:v.titleY,width:40,height:36},'hanger',()=>this.skins(),'pink');
   c.font=`900 23px ${OCEAN.fonts.body}`;c.textAlign='left';c.textBaseline='middle';const titleGold=c.createLinearGradient(0,v.top,0,v.top+32);titleGold?.addColorStop(0,'#FFFFFF');titleGold?.addColorStop(.6,'#FFE27A');titleGold?.addColorStop(1,'#FFB31F');c.fillStyle=titleGold||'#FFE27A';c.fillText(GAME_NAME,54,v.top+v.barHeight/2,Math.max(60,v.barRight-62));
   neonButton(c,{x:4,y:v.titleY+4,width:118,height:40},'dim',20);
   for(const tab of v.modeTabs){const selected=tab.mode===g.mode,visual={x:tab.x,y:v.titleY+6,width:tab.width,height:36};if(selected)candyButton(c,visual,'gold',18);c.font=`800 14px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle=selected?'#5A2C00':OCEAN.colors.secondary;c.fillText(tab.mode==='campaign'?'闯关':'无尽',tab.x+tab.width/2,v.titleY+24,tab.width-8);this.actions.push({rect:tab,run:()=>void this.requestMode(tab.mode)});}

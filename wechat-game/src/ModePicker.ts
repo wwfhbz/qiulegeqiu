@@ -1,5 +1,5 @@
 import {OCEAN,levelBandColors} from '../../shared/VisualTheme';
-import {canvasText,shardChip} from '../../shared/CanvasUI';
+import {canvasText,shardChip,isPressed} from '../../shared/CanvasUI';
 import {drawIcon,type IconName} from '../../shared/Icons';
 import {GAME_NAME,MINIGAME_VERSION} from '../../shared/Brand';
 import type {Rect} from './Layout';
@@ -107,11 +107,22 @@ function modeCards(c:CanvasRenderingContext2D,rows:Rect[],selected:number,tight:
    c.fillStyle='#5A2C00';c.textAlign='center';c.textBaseline='middle';c.fillText(badge,lx+lw/2,ly+10);}
  });
 }
-function pillTools(c:CanvasRenderingContext2D,rects:Rect[],items:{label:string;icon:IconName;color:string}[]){
- rects.forEach((rect,i)=>{const item=items[i];c.fillStyle='rgba(255,255,255,.08)';c.strokeStyle='rgba(255,255,255,.18)';c.lineWidth=1;c.beginPath();c.roundRect(rect.x,rect.y,rect.width,rect.height,rect.height/2);c.fill();c.stroke();
-  c.font=`700 13px ${OCEAN.fonts.body}`;const lw=c.measureText(item.label).width,total=18+6+lw,sx=rect.x+(rect.width-total)/2;
-  drawIcon(c,item.icon,sx+9,rect.y+rect.height/2,18,item.color);c.fillStyle='#EAF6FF';c.textAlign='left';c.textBaseline='middle';c.fillText(item.label,sx+24,rect.y+rect.height/2);});
+/**
+ * 2.34 tool keys (picker 设置/收藏馆/排行榜, result 排行榜/分享): deep-violet candy pills with a 3D edge and gloss,
+ * a round coloured badge holding the icon, and a bold label. They sink while pressed.
+ */
+function pillTools(c:CanvasRenderingContext2D,rects:Rect[],items:{label:string;icon:IconName;color:string;badge?:readonly [string,string]}[]){
+ rects.forEach((rect,i)=>{const item=items[i];if(!item)return;const down=isPressed(rect),lift=down?1:4,y=rect.y+(down?3:0),h=rect.height-4,r=h/2;
+  c.save();c.fillStyle='#16123F';c.beginPath();c.roundRect(rect.x,rect.y+lift,rect.width,rect.height-lift,r);c.fill();
+  const g=c.createLinearGradient(0,y,0,y+h);g?.addColorStop(0,'#4A4296');g?.addColorStop(1,'#2A2468');c.fillStyle=g||'#352E7E';c.beginPath();c.roundRect(rect.x,y,rect.width,h,r);c.fill();
+  c.strokeStyle='rgba(255,255,255,.18)';c.lineWidth=1;c.stroke();c.globalAlpha=.45;c.strokeStyle='#FFFFFF';c.lineWidth=1.5;c.beginPath();c.moveTo(rect.x+r,y+1.5);c.lineTo(rect.x+rect.width-r,y+1.5);c.stroke();c.globalAlpha=1;
+  c.font=`800 14px ${OCEAN.fonts.body}`;const bs=Math.min(26,h-10),lw=Math.min(c.measureText(item.label).width,rect.width-bs-22),total=bs+6+lw,sx=rect.x+(rect.width-total)/2,cy=y+h/2;
+  const [b0,b1]=item.badge??[item.color,item.color],bg=c.createLinearGradient(0,cy-bs/2,0,cy+bs/2);bg?.addColorStop(0,b0);bg?.addColorStop(1,b1);
+  c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.arc(sx+bs/2,cy+1.5,bs/2,0,Math.PI*2);c.fill();c.fillStyle=bg||b1;c.beginPath();c.arc(sx+bs/2,cy,bs/2,0,Math.PI*2);c.fill();
+  drawIcon(c,item.icon,sx+bs/2,cy,bs*.62,'#FFFFFF');
+  c.fillStyle='#FFFFFF';c.textAlign='left';c.textBaseline='middle';c.fillText(item.label,sx+bs+6,cy+1,lw);c.restore();});
 }
+const BADGE={gold:['#FFE27A','#F29A12'],pink:['#FF9BCB','#E0458F'],sky:['#8EE6FF','#2F8CF0'],mint:['#7FF5D6','#16A57F'],slate:['#8A93C8','#4E5799']} as const;
 
 export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:number,v:ReturnType<typeof resultLayout>,view:ResultView,now=0){
  c.save();backdrop(c,width,height,now);
@@ -133,7 +144,7 @@ export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:nu
  if(v.reward&&view.reward){const r=v.reward;goldButton(c,r,r.height/2,false);c.font=`800 15px ${OCEAN.fonts.body}`;const tw=Math.min(c.measureText(view.reward).width,r.width-64),tx=cx-(tw+28)/2;drawIcon(c,'film',tx+10,r.y+r.height/2,20,'#5A2C00');c.fillStyle='#5A2C00';c.textAlign='left';c.textBaseline='middle';c.fillText(view.reward,tx+28,r.y+r.height/2,r.width-64);}
  c.font=`${view.goal?800:700} 13px ${OCEAN.fonts.body}`;c.fillStyle=view.goal?'#FFD98A':'#A9C1DE';c.textAlign='center';c.textBaseline='middle';c.fillText(view.goal?`目标：${view.goal}`:'再来一局 · 选择模式',cx,v.againY,width-40);
  modeCards(c,v.rows,endless?1:0,true,true,'刚刚玩过');
- pillTools(c,v.tools,[{label:'排行榜',icon:'trophy',color:'#FFD24D'},{label:'分享成绩',icon:'share',color:'#EAF6FF'}]);
+ pillTools(c,v.tools,[{label:'排行榜',icon:'trophy',color:'#FFD24D',badge:BADGE.gold},{label:'分享成绩',icon:'share',color:'#EAF6FF',badge:BADGE.mint}]);
  if(v.footY!==undefined)canvasText(c,`${GAME_NAME} · V${MINIGAME_VERSION}`,cx,v.footY,width-40,11,OCEAN.colors.muted,'center');
  c.restore();
 }
@@ -166,9 +177,9 @@ export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:nu
   c.font=`900 19px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#FFD24D';c.fillText('★',m.x+26,m.y+m.height/2+1);
   c.font=`800 15px ${OCEAN.fonts.body}`;c.textAlign='left';c.fillStyle='#FFE9A8';c.fillText('关卡地图 · 选关刷星',m.x+44,m.y+m.height/2+1,m.width-130);
   c.font=`800 13px ${OCEAN.fonts.body}`;const sw=c.measureText(stars).width+20;c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.roundRect(m.x+m.width-sw-12,m.y+m.height/2-11,sw,22,11);c.fill();c.fillStyle='#FFD24D';c.textAlign='center';c.fillText(stars,m.x+m.width-12-sw/2,m.y+m.height/2+1);}
- void muted;pillTools(c,v.tools,[{label:'设置',icon:'gear',color:'#FFD24D'},{label:'收藏馆',icon:'spark',color:'#FF8CC6'},{label:'排行榜',icon:'trophy',color:'#FFD24D'}]);
+ void muted;pillTools(c,v.tools,[{label:'设置',icon:'gear',color:'#8A93C8',badge:BADGE.slate},{label:'收藏馆',icon:'hanger',color:'#FF8CC6',badge:BADGE.pink},{label:'排行榜',icon:'trophy',color:'#FFD24D',badge:BADGE.gold}]);
  // Shard count on the 皮肤 key, always in sight.
- const skin=v.tools[1];if(skin)shardChip(c,skin.x+skin.width-14,skin.y-2,shards,20);
+ const skin=v.tools[1];if(skin)shardChip(c,skin.x+skin.width-10,skin.y-4,shards,18);
  drawGift(c,v.welfare,welfareDot,now);
  HEALTH_ADVICE.forEach((line,i)=>canvasText(c,line,width/2,v.healthY+7+i*14,width-32,10,'rgba(200,210,235,.62)','center'));
  // 2.29: the footer says whether progress is backed up (online) or kept on this phone only.
