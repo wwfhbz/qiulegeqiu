@@ -6,6 +6,8 @@ interface Run { rewards?:boolean; skip?:boolean; generation:number; id:Promise<s
 export class ChallengeSync {
   private run?:Run; private lastPump=0;
   get canRetry(){return !!this.run&&!this.run.fatal;}
+  /** This run's idempotency key (2.39: reused if the run later goes to the offline upload queue). */
+  get key(){return this.run&&this.run.generation===this.game.journal.generation?this.run.key:undefined;}
   get failureReason(){return this.run?.error;}
   /** The server for this run verifies rewarded revives/boosts, so offering them cannot cost the player their ranking. */
   /** The server for this run verifies rewarded level skips. */

@@ -26,3 +26,15 @@ it('2.36 授权微信头像昵称后保存资料并打开排行榜；已有微�
  const two=setup();two.p.profile.data.wechat={nickname:'阿球'};
  try{two.app.frame(16);two.p.openBoard();expect(two.p.panel.title).not.toBe(OFFER);expect(two.made).toHaveLength(0);}finally{two.app.dispose();}
 });
+it('2.38 真机修复：授权弹窗显示期间每帧刷新不销毁微信原生按钮；按钮丢失后点金色按钮会重新放上，不会卡住',async()=>{
+ const f=wxFixture(390,844),taps:Tap[]=[];let alive=0;
+ (f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=()=>{alive++;let gone=false;return {onTap:(fn:Tap)=>{taps.push(fn);},destroy:()=>{if(!gone){gone=true;alive--;}}};};
+ const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false}),p=app as unknown as Private;
+ try{app.frame(16);p.openBoard();app.frame(32);await vi.waitFor(()=>expect(taps.length).toBe(1));
+  for(let t=48;t<48+16*30;t+=16)app.frame(t);expect(p.panel.title).toBe(OFFER);expect(alive).toBe(1);
+  app.resize();expect(alive).toBe(0);app.frame(600);
+  p.panel.actions.find(a=>a.label==='使用微信头像昵称')!.run();expect(alive).toBe(1);expect(taps).toHaveLength(2);
+  taps[1]({userInfo:{nickName:'阿球',avatarUrl:'https://wx.qlogo.cn/mmhead/q/0'}});expect(alive).toBe(0);
+  expect(p.profile.data.wechat?.nickname).toBe('阿球');await vi.waitFor(()=>expect(p.panel.ranking).toBeDefined());
+ }finally{app.dispose();}
+});

@@ -32,5 +32,5 @@ it('云存档拒绝：网页会话、非存档键、超大内容、缺 CSRF',asy
  expect((await s.app.inject({method:'POST',url:'/api/cloud-save',headers:{authorization:a.authorization},payload:{baseRevision:0,data:DATA}})).statusCode).toBe(403);
 });
 it('迁移 007 可重复打开，不改动已有数据',()=>{
- const dir=mkdtempSync(join(tmpdir(),'cloud-'));try{const path=join(dir,'db.sqlite');for(let n=0;n<2;n++){const db=openDb(path);expect(db.prepare('SELECT COUNT(*) n FROM schema_migrations').get()!.n).toBe(8);expect(db.prepare("SELECT name FROM sqlite_master WHERE name='cloud_saves'").get()).toBeTruthy();db.close();}}finally{rmSync(dir,{recursive:true,force:true});}
+ const dir=mkdtempSync(join(tmpdir(),'cloud-'));try{const path=join(dir,'db.sqlite');for(let n=0;n<2;n++){const db=openDb(path);expect(db.prepare('SELECT COUNT(*) n FROM schema_migrations').get()!.n).toBe(9);expect(db.prepare("SELECT name FROM sqlite_master WHERE name='cloud_saves'").get()).toBeTruthy();db.close();}}finally{rmSync(dir,{recursive:true,force:true});}
 });

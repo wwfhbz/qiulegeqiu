@@ -18,5 +18,6 @@ export class Profile {
    button.onTap(result=>{if(this.native!==button)return;this.clearButton();if(!result.userInfo){done('未授权，默认资料和游戏不受影响');return;}const {nickName,avatarUrl}=result.userInfo;try{if(nickName)this.data.nickname=safeNickname(nickName);}catch{/* Generic/unsupported names leave the previous display name. */}if(avatarUrl?.startsWith('https://'))this.data.avatar=avatarUrl;const info={nickname:nickName||'',avatar:avatarUrl?.startsWith('https://')?avatarUrl:''};this.data.wechat=info;const persisted=this.save();this.loadImage();done(persisted?'已保存微信返回的展示资料；平台可能仅返回默认资料':'已更新本次展示；当前环境无法持久保存',info);});
   }catch{this.clearButton();done('微信资料按钮暂不可用，请使用手动填写');}
  }
+ get hasButton(){return !!this.native;}
  clearButton(){try{this.native?.destroy();}catch{/* Optional native UI cannot break the game loop. */}this.native=undefined;}
 }

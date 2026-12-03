@@ -159,6 +159,21 @@ export async function createApp(options:AppOptions={}) {
   if(!SUPPORTED_RULES_VERSIONS.includes(input.rulesVersion as typeof SUPPORTED_RULES_VERSIONS[number]))throw new ApiError(400,'服务器不支持当前游戏规则，请更新排行榜后端；本次仍可单机游玩','UNSUPPORTED_RULES');
   const cid=randomUUID();transaction(db,()=>{db.prepare('INSERT INTO challenges(id,session_id,rules_version,created_at,expires_at,unranked,seed,mode) VALUES(?,?,?,?,?,?,?,?)').run(cid,s.id,input.rulesVersion,now(),now()+6*3600000,input.unranked?1:0,input.seed,isEndlessRules(input.rulesVersion)?'endless':'campaign');});reply.status(201);return {id:cid,expiresAt:now()+6*3600000,rulesVersion:input.rulesVersion,challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES};
  });
+ /**
+  * 2.39 offline upload: a finished run played without a connection. The client uploads its seed and events through the
+  * normal events/submit endpoints; the replay checks everything except the live server clock (there was none).
+  * Needs a registered player; a key that already has a score returns that score instead of a second challenge.
+  */
+ app.post('/api/offline-challenges',async(req,reply)=>{
+  const s=session(req)!;const p=active(s);rate(`offline:${p.id}`,40,86400000);
+  const input=z.object({rulesVersion:z.string().max(100),seed:z.number().int().min(0).max(4294967295),idempotencyKey:id}).strict().parse(req.body);
+  if(!SUPPORTED_RULES_VERSIONS.includes(input.rulesVersion as typeof SUPPORTED_RULES_VERSIONS[number]))throw new ApiError(400,'服务器不支持这局的游戏规则，离线成绩无法补传','UNSUPPORTED_RULES');
+  const previous=db.prepare('SELECT id,verification_status FROM scores WHERE player_id=? AND idempotency_key=?').get(p.id,input.idempotencyKey);
+  if(previous)return {existing:{id:previous.id,verificationStatus:previous.verification_status}};
+  const cid=randomUUID();transaction(db,()=>{db.prepare('INSERT INTO challenges(id,session_id,rules_version,created_at,expires_at,unranked,seed,mode) VALUES(?,?,?,?,?,?,?,?)').run(cid,s.id,input.rulesVersion,now(),now()+6*3600000,0,input.seed,isEndlessRules(input.rulesVersion)?'endless':'campaign');
+   db.prepare('INSERT INTO offline_challenges VALUES(?,?,?)').run(cid,p.id,now());});
+  reply.status(201);return {id:cid,expiresAt:now()+6*3600000,rulesVersion:input.rulesVersion,challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES};
+ });
  app.post('/api/challenges/:id/events',async(req)=>{
   const {c}=challenge(req);const batch=z.object({sequence:integer,events:z.array(challengeEvent).min(1).max(256)}).strict().parse(req.body);const payload=JSON.stringify(batch.events),digest=hash(payload);
   return transaction(db,()=>{const previous=db.prepare('SELECT payload_hash FROM challenge_batches WHERE challenge_id=? AND sequence=?').get(c.id,batch.sequence);if(previous){if(previous.payload_hash!==digest)throw new ApiError(409,'重复批次内容不一致');return {nextSequence:batch.sequence+1};}if(c.state!=='open'||c.finished_at)throw new ApiError(409,'挑战已结束');if(batch.sequence!==c.next_sequence)throw new ApiError(409,'事件批次顺序错误');if(c.event_count+batch.events.length>MAX_CHALLENGE_EVENTS)throw new ApiError(413,'事件数量超限，本次成绩无法联网登记');
@@ -170,7 +185,7 @@ export async function createApp(options:AppOptions={}) {
   return transaction(db,()=>{
    const previous=db.prepare('SELECT * FROM scores WHERE challenge_id=? OR (player_id=? AND idempotency_key=?)').get(c.id,p.id,input.idempotencyKey);if(previous){if(previous.player_id!==p.id||previous.challenge_id!==c.id||previous.request_hash!==digest)throw new ApiError(409,'重复提交内容不一致');return {id:previous.id,verificationStatus:previous.verification_status,best:personalBest(db,String(p.id),c.rules_version)};}
    if(c.state!=='open'||!c.finished_at)throw new ApiError(409,'挑战尚未结束或已被替换');if(c.unranked)throw new ApiError(422,'开发压力测试成绩不能进入排行榜');
-   const events=db.prepare('SELECT payload FROM challenge_batches WHERE challenge_id=? ORDER BY sequence').all(c.id).flatMap(b=>json<ChallengeEvent[]>(b.payload));const verified=verifyTrace(events,c.finished_at-c.created_at,c.seed,c.rules_version);
+   const events=db.prepare('SELECT payload FROM challenge_batches WHERE challenge_id=? ORDER BY sequence').all(c.id).flatMap(b=>json<ChallengeEvent[]>(b.payload));const offline=!!db.prepare('SELECT 1 FROM offline_challenges WHERE challenge_id=?').get(c.id);const verified=verifyTrace(events,offline?Number.MAX_SAFE_INTEGER:c.finished_at-c.created_at,c.seed,c.rules_version);
    if(Object.keys(verified.summary).some(key=>verified.summary[key as keyof typeof verified.summary]!==input.summary[key as keyof typeof input.summary]))throw new ApiError(422,'成绩与挑战记录不一致');
    const scoreId=randomUUID(),status=verified.suspicious.length?'quarantined':'verified';const v=verified.summary;
    db.prepare('INSERT INTO scores VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(scoreId,p.id,c.id,input.idempotencyKey,digest,v.score,v.reachedLevel,v.bricksDestroyed,v.durationMs,v.completedAllLevels?1:0,c.finished_at,now(),status,verified.suspicious.join('；'));
