@@ -64,8 +64,10 @@ export const V110_LEVELS:readonly LevelConfig[]=V17_LEVELS.map(level=>{
  return {...full,powerProfile:level.number===3?'firstSkills':'scarceSkills'};
 });
 
-const moving=(id:string,x:number,y:number,length:number,amplitude:number):ObstacleConfig=>({id,kind:'moving',x,y,length,thickness:10,angle:0,amplitude,speed:.75,phase:0});
-const rotating=(id:string,x:number,y:number,length:number):ObstacleConfig=>({id,kind:'rotating',x,y,length,thickness:10,angle:0,angularSpeed:.65});
+const moving=(id:string,x:number,y:number,length:number,amplitude:number,phase=0):ObstacleConfig=>({id,kind:'moving',x,y,length,thickness:10,angle:0,amplitude,speed:.75,phase});
+const rotating=(id:string,x:number,y:number,length:number,angle=0):ObstacleConfig=>({id,kind:'rotating',x,y,length,thickness:10,angle,angularSpeed:.65});
+/** 2.35: two rotating bars at right angles on one hub — a spinning cross. */
+const spinningCross=(id:string,x:number,y:number,length:number)=>[rotating(id+'横',x,y,length),rotating(id+'竖',x,y,length,Math.PI/2)];
 const fixed=(id:string,x:number,y:number,length:number,angle:number):ObstacleConfig=>({id,kind:'fixed',x,y,length,thickness:10,angle});
 /**
  * Campaign 1.11 levels 3–12: a picture per level on a full bowl, one new brick kind or mechanic each, bosses on 8 and 12.
@@ -91,22 +93,25 @@ export const V111_LEVELS:readonly LevelConfig[]=V110_LEVELS.map(level=>{
 });
 /**
  * 2.33 chapter 2 (levels 13–24, 深空): starts a touch easier than level 12 and climbs past it — balls ×1.24→×1.46,
- * paddle ×0.95→×0.84, exit 100→80, a drop every 30→48 bricks; bosses on 18 and 24. Campaign is unranked, so the
+ * paddle ×0.95→×0.84, exit 100→80, a drop every 30→48 bricks; bosses on 18 and 24; every level has bars in the
+ * lower corridor (2.35), from one fixed bar to four moving/turning ones. Campaign is unranked, so the
  * rules version (and the server replay of 1.11 runs) keeps the frozen twelve-level table.
  */
 const CHAPTER2_LATER:readonly [number,number,number,number,PowerProfile,number,readonly ObstacleConfig[],string][]=[
- [11,1.24,0.95,100,'patternsLate',30,[],'第二章 · 深空：球更快、挡板更短、道具更少'],
- [10,1.26,0.94,98,'patternsLate',32,[rotating('风车轴',400,770,130)],'风车叶片是硬砖 · 叶尖藏着炸弹'],
- [10,1.28,0.92,96,'patternsLate',34,[],'蜂巢硬墙 · 引爆蜂房里的炸弹'],
- [10,1.30,0.92,94,'patternsLate',36,[moving('巡逻梁',400,772,110,100)],'钢框钻石 · 从四角缺口打进去'],
- [10,1.32,0.90,92,'patternsLate',38,[],'钢铸心锁 · 上下两处缺口'],
- [10,1.32,0.90,92,'boss',24,[],'Boss：核心 60 下，双层钢盾'],
- [10,1.36,0.88,90,'patternsLate',40,[moving('巡逻梁',400,772,110,100)],'钢铁闪电劈开砖墙'],
- [10,1.38,0.88,88,'patternsLate',42,[rotating('齿轮轴',400,770,140)],'齿轮钢圈 · 三个缺口轮流对准'],
- [10,1.40,0.86,86,'patternsLate',44,[],'六臂雪花 · 炸弹藏在臂间'],
- [10,1.42,0.86,84,'patternsLate',46,[rotating('旋转屏障',400,770,140)],'双螺旋钢墙 · 中心是炸弹'],
- [10,1.45,0.84,82,'patternsLate',48,[fixed('左斜梁',320,770,130,-.3),fixed('右斜梁',480,770,130,.3)],'五层城墙 · 最后的考验'],
- [10,1.46,0.84,80,'boss',26,[],'最终 Boss：核心 120 下，三层钢盾，会补砖'],
+ // 2.35: the bar layouts of the original ten levels (横梁阻击 … 终极突破) come back in the lower corridor, one step
+ // harder every level: one bar → two → a moving bar → a cross → twin rails → corridor → maze → four bars.
+ [11,1.24,0.95,100,'patternsLate',30,[fixed('横梁',400,748,240,0)],'第二章 · 深空：横梁回来了 · 球更快、道具更少'],
+ [10,1.26,0.94,98,'patternsLate',32,spinningCross('风车十字',400,760,130),'旋转十字挡杆 · 风车叶尖藏着炸弹'],
+ [10,1.28,0.92,96,'patternsLate',34,[fixed('上防线',330,734,190,0),fixed('下防线',470,785,190,0)],'双重防线 · 引爆蜂房里的炸弹'],
+ [10,1.30,0.92,94,'patternsLate',36,[moving('封锁梁',400,752,160,125)],'移动封锁梁 · 钢框钻石从四角打进去'],
+ [10,1.32,0.90,92,'patternsLate',38,[fixed('横向迷阵',400,746,200,0),fixed('纵向迷阵',400,765,100,Math.PI/2)],'十字迷阵 · 钢铸心锁上下两处缺口'],
+ [10,1.32,0.90,92,'boss',24,[fixed('护卫横梁',400,760,200,0)],'Boss：核心 60 下，双层钢盾 · 横梁护卫'],
+ [10,1.36,0.88,90,'patternsLate',40,[moving('上轨',400,734,145,135),moving('下轨',400,785,145,95,Math.PI)],'双轨夹击 · 钢铁闪电劈开砖墙'],
+ [10,1.38,0.88,88,'patternsLate',42,spinningCross('齿轮十字',400,754,150),'大号旋转十字 · 齿轮钢圈三个缺口'],
+ [10,1.40,0.86,86,'patternsLate',44,[fixed('左走廊',300,735,120,0),fixed('右走廊',490,790,120,0),moving('巡逻梁',400,760,110,95)],'机关走廊 · 雪花臂间藏着炸弹'],
+ [10,1.42,0.86,84,'patternsLate',46,[fixed('迷宫定梁',290,734,110,0),moving('迷宫动梁',325,785,100,50),rotating('迷宫转梁',500,746,92)],'动态迷宫 · 双螺旋钢墙'],
+ [10,1.45,0.84,82,'patternsLate',48,[fixed('终极横梁',280,728,105,0),fixed('终极纵梁',410,762,74,Math.PI/2),moving('终极动梁',300,775,100,35),rotating('终极转梁',520,740,96)],'终极突破四连机关 · 五层城墙'],
+ [10,1.46,0.84,80,'boss',26,spinningCross('核心十字',400,762,120),'最终 Boss：核心 120 下，三层钢盾，会补砖 · 旋转十字'],
 ];
 export const CHAPTER2_LEVELS:readonly LevelConfig[]=CHAPTER2_LATER.map(([gridStep,speedScale,paddleScale,exitWidth,powerProfile,every,obstacles,intro],i)=>{
  const pattern=CHAPTER2_PATTERNS[i];
