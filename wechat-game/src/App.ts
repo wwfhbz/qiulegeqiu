@@ -21,6 +21,7 @@ const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
 const CONSENT_TIMEOUT_MS=30000;
 const BOARD_OFFER_TITLE='用微信头像昵称上榜';
+const QLOGO=/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//,BOARD_NAME_SYNC_KEY='qiulegeqiu:wechat-board-name-sync:v1';
 /** 2.39: background retry of stored offline runs (hourly while open), at most one attempt per minute. */
 const OFFLINE_RETRY_MS=3600000,OFFLINE_MIN_GAP_MS=60000;
 const randomKey=()=>{try{if(typeof crypto!=='undefined'&&crypto.randomUUID)return crypto.randomUUID();}catch{/* WeChat has no crypto */}const h=()=>Math.floor(Math.random()*0x10000).toString(16).padStart(4,'0');return `${h()}${h()}-${h()}-4${h().slice(1)}-${(8+Math.floor(Math.random()*4)).toString(16)}${h().slice(1)}-${h()}${h()}${h()}`;};
@@ -546,7 +547,7 @@ export class MiniGameApp {
  /** 2.29.4: why the last login failed (shown in settings with a retry), cleared on success. */
  private loginError='';
  private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:e=>{const error=new WechatTransportError('requirePrivacyAuthorize',e,'PRIVACY');logTransport(error,'ball.gmgnclaw.com');j(error);}})),CONSENT_TIMEOUT_MS,'隐私授权未完成，本局可继续单机');
-  await this.within(this.api.login(),LOGIN_TIMEOUT_MS,'登录超时，本局可继续单机');this.loginError='';void this.cloudSave.sync();this.cloud.resume();void this.flushOffline();}
+  await this.within(this.api.login(),LOGIN_TIMEOUT_MS,'登录超时，本局可继续单机');this.loginError='';void this.cloudSave.sync();this.cloud.resume();void this.flushOffline();void this.ensureBoardProfile();}
  private modal(title:string,content:string,confirmText='确定',cancelText='取消',editable=false,initialValue=''){// wx.showModal fails outright on button texts over 4 characters.
   const four=(s:string)=>[...s].slice(0,4).join('');return new Promise<{confirm:boolean;content?:string}>(resolve=>this.wx.showModal({title,content:editable?initialValue:content,placeholderText:editable?content:undefined,confirmText:four(confirmText),cancelText:four(cancelText),editable,success:resolve,fail:()=>resolve({confirm:false})}));}
  /** 2.27 result-page goal: the closest skin the player does not own yet. */
@@ -664,7 +665,7 @@ export class MiniGameApp {
  private async autoSubmit(){if(this.submitState==='busy'||!this.online)return;this.submitState='busy';this.submitError='';const generation=this.game.journal.generation;this.refreshResult();
   try{this.me=await this.api.me();if(this.game.journal.generation!==generation)return;if(!this.me.player){const who=this.profile.data.wechat?.nickname?this.profile.data.wechat:undefined;if(this.game.journal.generation!==generation)return;await this.autoRegister(who);if(this.game.journal.generation!==generation)return;this.me=await this.api.me();}if(this.game.journal.generation!==generation)return;
    const result=await this.sync.submit();if(result.verificationStatus==='verified')void this.cloud.retry();try{this.me=await this.api.me();}catch{/* best effort */}
-   if(this.game.journal.generation!==generation)return;this.submitState=result.verificationStatus==='verified'?'done':'review';{const key=this.sync.key;if(key)this.offlineRuns.remove(key);this.queuedRun=false;}const rank=this.me?.best?.rank;
+   if(this.game.journal.generation!==generation)return;this.submitState=result.verificationStatus==='verified'?'done':'review';void this.ensureBoardProfile();{const key=this.sync.key;if(key)this.offlineRuns.remove(key);this.queuedRun=false;}const rank=this.me?.best?.rank;
    this.toast(result.verificationStatus==='verified'?(rank?`成绩已上榜 · 第 ${rank} 名`:'成绩已上榜'):'成绩待复核');}
   catch(error){if(this.game.journal.generation!==generation)return;this.submitState='failed';this.submitError=(error as Error).message||'成绩提交失败';this.queueRun(this.sync.key);this.toast(this.submitError+(this.queuedRun?'；已保存，联网后自动补传':''));}
   finally{if(this.game.journal.generation===generation)this.refreshResult();}}
@@ -682,7 +683,7 @@ export class MiniGameApp {
   const arm=()=>{if(settled||this.panel.title!==title)return;const target=this.panel.hits[0]?.rect;if(!target){go();return;}
    this.profile.authorize(target,(message,info)=>{if(!info?.nickname){this.toast(message);go();return;}
     this.toast('已使用微信头像昵称');
-    const sync=async()=>{if(!this.api.authenticated)return;try{this.me=await this.api.me();}catch{return;}if(this.me?.player)await this.syncWechatToBoard(info);};
+    const sync=async()=>{if(!this.api.authenticated)return;try{this.me=await this.api.me();}catch{return;}if(this.me?.player)await this.syncWechatToBoard(info);};// not logged in or not registered yet: ensureBoardProfile uploads it later
     void this.within(sync(),8000,'timeout').catch(()=>{}).finally(go);},'使用微信头像昵称','gold');};
   this.panel.show(title,['授权后，全球排行榜显示你的微信头像和昵称','好友榜始终显示你的微信资料','不授权也可以照常查看排行榜','以后可在「我的资料」里随时授权或修改'],[{label:'使用微信头像昵称',primary:true,run:()=>{if(this.profile.hasButton)return;arm();if(!this.profile.hasButton)return;this.toast('请再点一次「使用微信头像昵称」');}},{label:'暂不授权，先看排行榜',run:go}]);
   setTimeout(arm,60);
@@ -695,8 +696,22 @@ export class MiniGameApp {
   for(const nickname of names){try{const check=await this.api.request<{available:boolean}>('/players/availability?nickname='+encodeURIComponent(nickname)+'&region='+encodeURIComponent(this.region.code));
     if(!check.available)continue;await this.api.request('/players',{nickname,regionCode:this.region.code,...(avatarUrl?{avatarUrl}:{})});return;}catch(error){if((error as {status?:number}).status!==400&&(error as {status?:number}).status!==409)throw error;}}
   throw Error('自动登记排行榜名字失败，请稍后重试');}
+ /**
+  * 2.39.2: the WeChat avatar used to reach the board only when the player tapped authorize while already logged in and
+  * registered; otherwise it never did. Now, whenever the game is logged in, a saved WeChat avatar that the board does
+  * not show yet is uploaded (the avatar always follows WeChat). The WeChat nickname replaces only a default
+  * 玩家+4位数字 name, once per WeChat nickname, so a nickname the player chose is never overwritten.
+  */
+ private boardProfileBusy=false;
+ private async ensureBoardProfile(){const info=this.profile.data.wechat;if(!info||!this.api.authenticated||this.boardProfileBusy)return;this.boardProfileBusy=true;
+  try{if(!this.me?.player)this.me=await this.api.me();const p=this.me?.player;if(!p)return;let changed=false;
+   if(info.avatar&&QLOGO.test(info.avatar)&&p.avatar_url!==info.avatar){await this.api.request('/players/avatar',{avatarUrl:info.avatar});changed=true;}
+   const name=this.boardName(info.nickname);let tried:unknown;try{tried=this.platform.read(BOARD_NAME_SYNC_KEY);}catch{/* not tried */}
+   if(name&&/^玩家\d{4}$/.test(p.nickname)&&name!==p.nickname&&tried!==name){this.platform.write(BOARD_NAME_SYNC_KEY,name);try{await this.api.request('/players/nickname',{nickname:name});changed=true;}catch{/* quota or taken: the default name stays */}}
+   if(changed){try{this.me=await this.api.me();}catch{/* best effort */}if(this.panel.ranking)void this.board(0,this.rankingBoard);}
+  }catch{/* next login or board visit tries again */}finally{this.boardProfileBusy=false;}}
  /** 2.31: a registered player can move to their WeChat avatar + nickname on the global board later. */
- private async syncWechatToBoard(info:WechatInfo){if(!this.me?.player)return;const notes:string[]=[];
+ private async syncWechatToBoard(info:WechatInfo){if(!this.me?.player&&this.api.authenticated){try{this.me=await this.api.me();}catch{return;}}if(!this.me?.player)return;const notes:string[]=[];
   if(info.avatar&&/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//.test(info.avatar)){try{await this.api.request('/players/avatar',{avatarUrl:info.avatar});notes.push('头像已同步到全球榜');}catch(e){notes.push((e as Error).message);}}
   const name=this.boardName(info.nickname);if(name&&name!==this.me.player.nickname){try{await this.api.request('/players/nickname',{nickname:name});notes.push('榜单昵称已改为微信昵称');}catch(e){notes.push('昵称未修改：'+(e as Error).message);}}
   try{this.me=await this.api.me();}catch{/* best effort */}if(notes.length)this.toast(notes.join('；'));}
@@ -751,7 +766,7 @@ export class MiniGameApp {
  /** Which board the ranking panel shows; follows the mode just played unless the player toggles it. */
  /** 2.16: the campaign board is retired; the leaderboard is the endless board only. */
  private rankingBoard:'global'|'endless'='endless';
- private async board(offset=0,board:'global'|'endless'=this.rankingBoard){this.rankingBoard=board;const endless=board==='endless';
+ private async board(offset=0,board:'global'|'endless'=this.rankingBoard){this.rankingBoard=board;const endless=board==='endless';if(offset===0)void this.ensureBoardProfile();
   this.game.pause();const pageSize=RANKING_PAGE_SIZE,revision=++this.boardRevision;this.boardLoading=true;
   const show=(state:'loading'|'ready'|'error',items:RankingScore[]=[],nextOffset:number|null=null,best?:RankingScore|null,note='',personalAvailable=true,error?:string)=>{
    if(revision!==this.boardRevision)return;
@@ -801,7 +816,7 @@ export class MiniGameApp {
  private myProfile(){this.game.pause();this.boardRevision++;this.boardLoading=false;this.profile.clearButton();this.panel.show('我的资料',['展示昵称：'+this.profile.data.nickname,'榜单昵称：'+(this.me?.player?.display_name||'登记后由服务器管理'),'全球榜可用微信头像昵称，榜单昵称可修改；好友榜始终显示微信资料'],[
   {label:'填写昵称',half:true,run:()=>void this.task(async()=>{const r=await this.modal('本机展示昵称','2～12个中文、字母或数字','保存','取消',true,this.profile.data.nickname);if(r.confirm)this.profile.nickname(r.content||'');this.myProfile();})},
   {label:'选择头像',half:true,run:()=>void this.task(async()=>{await this.profile.chooseAvatar();this.myProfile();})},
-  {label:'使用微信头像昵称（可拒绝）',run:()=>void this.task(async()=>{if(this.wx.requirePrivacyAuthorize)await new Promise<void>((resolve,reject)=>this.wx.requirePrivacyAuthorize!({success:resolve,fail:()=>reject(Error('未同意资料隐私授权，默认资料保持不变'))}));if(this.panel.title!=='我的资料'||!this.active)return;const target=this.panel.hits[2]?.rect;if(!target)throw Error('界面已更新，请再次点击资料按钮');this.profile.authorize(target,(message,info)=>{this.toast(message);if(info&&this.me?.player)void this.syncWechatToBoard(info).finally(()=>this.myProfile());else this.myProfile();},'使用微信头像昵称（可拒绝）');})},
+  {label:'使用微信头像昵称（可拒绝）',run:()=>void this.task(async()=>{if(this.wx.requirePrivacyAuthorize)await new Promise<void>((resolve,reject)=>this.wx.requirePrivacyAuthorize!({success:resolve,fail:()=>reject(Error('未同意资料隐私授权，默认资料保持不变'))}));if(this.panel.title!=='我的资料'||!this.active)return;const target=this.panel.hits[2]?.rect;if(!target)throw Error('界面已更新，请再次点击资料按钮');this.profile.authorize(target,(message,info)=>{this.toast(message);if(info&&this.api.authenticated)void this.syncWechatToBoard(info).finally(()=>this.myProfile());else this.myProfile();},'使用微信头像昵称（可拒绝）');})},
   ...(this.me?.player?[{label:'修改榜单昵称',run:()=>void this.changeNickname().then(()=>{if(this.panel.title==='我的资料')this.myProfile();})}]:[]),
   {label:'默认资料',half:true,run:()=>{this.profile.nickname('球球玩家');this.profile.data.avatar='';this.profile.image=undefined;this.platform.write('qiulegeqiu:local-profile:v1',{...this.profile.data});this.myProfile();}},
   {label:'返回排行榜',half:true,run:()=>void this.board()},{label:'关闭',run:()=>{this.profile.clearButton();this.panel.close();}}
