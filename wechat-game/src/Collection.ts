@@ -16,6 +16,8 @@ export interface CollectionView {
  tab:SkinKind;cards:SkinStatus[];shards:number;stars:number;collected:number;total:number;
  /** Rewarded video for shards: offered only when an ad unit is configured; reward and views left today. */
  ads:boolean;videoReward:number;videosLeft:number;trialsLeft:number;
+ /** 2.41 试用卡 in the bag, by skin kind. */
+ trialCards?:{paddle:number;trail:number};
  /** The default look of each kind is always available and free. */
  equippedTrail:TrailSkin;equippedPaddle:PaddleSkin;
  /** Open detail sheet (a skin key), if any. */
@@ -118,11 +120,15 @@ export function drawSkinDetail(c:CanvasRenderingContext2D,width:number,height:nu
  const hits:CollectionHit[]=[],tier=RARITY[s.skin.rarity];c.save();c.fillStyle='rgba(3,5,12,.78)';c.fillRect(0,0,width,height);
  const w=Math.min(380,width-24),x=(width-w)/2,pad=16,inner=w-pad*2;
  const actions:{id:string;label:string;tone:'gold'|'ghost'|'mint'|'locked'|'film'}[]=[];
+ // A running trial (video or 试用卡): say so, and let it be worn or taken off.
+ if(!s.owned&&s.trialHours>0)actions.push(s.equipped?{id:'unequip',label:`试用中 · 剩 ${s.trialHours} 小时 · 点击卸下`,tone:'mint'}:{id:'equip',label:`装备（试用剩 ${s.trialHours} 小时）`,tone:'gold'});
  if(s.owned)actions.push(s.equipped?{id:'unequip',label:'使用中 · 点击卸下',tone:'mint'}:{id:'equip',label:'装备',tone:'gold'});
  else if(s.starsNeeded>0)actions.push({id:'locked',label:`再拿 ${s.starsNeeded} 星，或无尽到第 ${s.skin.stars} 阶段`,tone:'locked'});
  else if(s.missing===0)actions.push({id:'redeem',label:`兑换并装备（${s.price} 碎片）`,tone:'gold'});
  // Short of shards: the voluntary video when one is available, otherwise a plain note of what is missing.
  else actions.push(v.ads&&v.videosLeft>0?{id:'video',label:`看视频 +${v.videoReward} 碎片（还差 ${s.missing} 片）`,tone:'film'}:{id:'short',label:`还差 ${s.missing} 片碎片`,tone:'locked'});
+ const cards=v.trialCards?.[s.skin.kind]??0;
+ if(!s.owned&&s.trialHours===0&&cards>0)actions.push({id:'card',label:`使用${s.skin.kind==='paddle'?'挡板':'拖尾'}试用卡 · 免费 2 小时（剩 ${cards} 张）`,tone:'gold'});
  if(!s.owned&&s.starsNeeded===0&&s.trialHours===0&&v.ads&&v.trialsLeft>0)actions.push({id:'trial',label:'看视频免费试用 2 小时（今日 1 次）',tone:'film'});
  actions.push({id:'back',label:'返回收藏馆',tone:'ghost'});
  // The preview shrinks first on short screens so every button stays on screen.

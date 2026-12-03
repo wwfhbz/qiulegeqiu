@@ -42,8 +42,22 @@ it('你提供的原图作为皮肤贴图：6 张透明 PNG 都在，加载后挡
  for(const m of made)m.onload?.();for(const id of SKIN_ART_IDS)expect(hasSkinArt(id)).toBe(true);
  const draws:unknown[][]=[];const {ctx}=fakeCtx();(ctx as unknown as {drawImage:(...a:unknown[])=>void}).drawImage=(...a)=>{draws.push(a);};
  paintPaddleSkin(ctx,'dragon',400,1018,129,12,0);expect(draws).toHaveLength(1);expect(draws[0][0]).toBe(made[SKIN_ART_IDS.indexOf('dragon')]);
- const ball={x:200,y:300,vx:-200,vy:-300,radius:4.5,alive:true};paintSkinTrail(ctx,'phoenix',[ball],18,0);expect(draws).toHaveLength(2);
+ const ball={x:200,y:300,vx:-200,vy:-300,radius:4.5,alive:true};paintSkinTrail(ctx,'phoenix',[ball],18,0);const art=draws.length;expect(art).toBeGreaterThanOrEqual(2);expect(draws.slice(1).every(d=>d[0]===made[SKIN_ART_IDS.indexOf('phoenix')])).toBe(true);
  // Old skins are still painted by hand.
- paintPaddleSkin(ctx,'gold',400,1018,129,12,0);paintSkinTrail(ctx,'comet',[ball],18,0);expect(draws).toHaveLength(2);
+ paintPaddleSkin(ctx,'gold',400,1018,129,12,0);paintSkinTrail(ctx,'comet',[ball],18,0);expect(draws).toHaveLength(art);
  setSkinArt('frost',{} as CanvasImageSource,0,0);// zero-size images are ignored (stay on the loaded art)
+});
+
+it('2.41 新上架的 3 款拖尾（七彩流光/火凤凰/银河星辰）用原图时也是动态的：贴图摆动伸缩，火凤凰振翅，并有粒子流出',()=>{
+ for(const id of ['prism','phoenix','galaxy'] as const)setSkinArt(id,{} as CanvasImageSource,200,160);
+ const ball={x:200,y:300,vx:-200,vy:-300,radius:4.5,alive:true};
+ const frame=(id:'prism'|'phoenix'|'galaxy',now:number)=>{const log:string[]=[];const ctx=new Proxy({},{get:(_t,k)=>{if(k==='createLinearGradient'||k==='createRadialGradient')return ()=>({addColorStop(){}});return (...a:unknown[])=>{log.push(`${String(k)}(${a.map(v=>typeof v==='number'?v.toFixed(3):'o').join(',')})`);};},set:()=>true}) as unknown as CanvasRenderingContext2D;paintSkinTrail(ctx,id,[ball],18,now);return log;};
+ for(const id of ['prism','phoenix','galaxy'] as const){const a=frame(id,0),b=frame(id,260);
+  expect(a.filter(x=>x.startsWith('drawImage')).length).toBeGreaterThanOrEqual(1);
+  expect(a.filter(x=>x.startsWith('fill(')).length).toBeGreaterThanOrEqual(4);// particles, not only the sprite
+  expect(a.filter(x=>/^(rotate|scale)/.test(x))).not.toEqual(b.filter(x=>/^(rotate|scale)/.test(x)));// the sprite itself moves
+  expect(a).not.toEqual(b);}
+ // The phoenix flaps: its cross-axis scale changes much more than the others.
+ const flap=(id:'prism'|'phoenix'|'galaxy')=>{const v=[0,105*Math.PI/2].map(t=>frame(id,t).filter(x=>x.startsWith('scale'))[2]);return v;};
+ expect(flap('phoenix')[0]).not.toBe(flap('phoenix')[1]);
 });

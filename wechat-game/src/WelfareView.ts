@@ -29,17 +29,22 @@ function button(c:CanvasRenderingContext2D,r:Rect,label:string,tone:'gold'|'film
 function dot(c:CanvasRenderingContext2D,x:number,y:number){c.fillStyle='#FF4F6D';c.beginPath();c.arc(x,y,5,0,Math.PI*2);c.fill();c.lineWidth=1.5;c.strokeStyle='#FFFFFF';c.stroke();}
 /** Little item badge for the bag and reward cells. */
 export function drawItemIcon(c:CanvasRenderingContext2D,kind:ItemKind,x:number,y:number,size:number){
- c.save();const r=size/2;const tone=kind==='supply'?['#7FD8FF','#3A8CFF']:kind==='rescue'?['#FFB38A','#FF5E3A']:['#FF9BCB','#FF4F8E'];
+ c.save();const r=size/2;const tone=kind==='supply'?['#7FD8FF','#3A8CFF']:kind==='rescue'?['#FFB38A','#FF5E3A']:kind==='paddleTrial'?['#C9A2FF','#7A4CFF']:kind==='trailTrial'?['#FFE27A','#FF9A2E']:['#FF9BCB','#FF4F8E'];
  const g=c.createLinearGradient(0,y-r,0,y+r);g?.addColorStop(0,tone[0]);g?.addColorStop(1,tone[1]);c.fillStyle=g||tone[1];c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();c.lineWidth=1.5;c.strokeStyle='rgba(255,255,255,.8)';c.stroke();
  c.fillStyle='#FFFFFF';
  if(kind==='supply'){for(const [dx,dy] of [[-.35,.18],[.35,.18],[0,-.32]]){c.beginPath();c.arc(x+dx*r,y+dy*r,r*.24,0,Math.PI*2);c.fill();}}
  else if(kind==='rescue'){c.beginPath();c.moveTo(x-r*.5,y+r*.05);c.lineTo(x,y-r*.5);c.lineTo(x+r*.5,y+r*.05);c.lineTo(x+r*.2,y+r*.05);c.lineTo(x+r*.2,y+r*.5);c.lineTo(x-r*.2,y+r*.5);c.lineTo(x-r*.2,y+r*.05);c.closePath();c.fill();}
+ else if(kind==='paddleTrial'){c.beginPath();c.roundRect(x-r*.6,y+r*.08,r*1.2,r*.3,r*.15);c.fill();c.beginPath();c.arc(x,y-r*.3,r*.2,0,Math.PI*2);c.fill();trialTag(c,x,y,r);}
+ else if(kind==='trailTrial'){c.beginPath();c.arc(x+r*.28,y-r*.22,r*.24,0,Math.PI*2);c.fill();c.globalAlpha=.75;c.beginPath();c.moveTo(x+r*.1,y-r*.4);c.lineTo(x-r*.62,y+r*.3);c.lineTo(x+r*.42,y-r*.02);c.closePath();c.fill();c.globalAlpha=1;trialTag(c,x,y,r);}
  else{const h=r*.55;c.beginPath();c.moveTo(x,y+h*.9);c.bezierCurveTo(x-h*1.5,y-h*.1,x-h*.7,y-h*1.15,x,y-h*.35);c.bezierCurveTo(x+h*.7,y-h*1.15,x+h*1.5,y-h*.1,x,y+h*.9);c.fill();}
  c.restore();
 }
+/** The little 「试」 tag on a trial card badge. */
+function trialTag(c:CanvasRenderingContext2D,x:number,y:number,r:number){const t=r*.42;c.fillStyle='#FF4F6D';c.beginPath();c.arc(x+r*.72,y+r*.62,t,0,Math.PI*2);c.fill();c.lineWidth=1;c.strokeStyle='#FFFFFF';c.stroke();
+ c.fillStyle='#FFFFFF';c.font=`900 ${Math.max(7,t*1.25)}px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillText('试',x+r*.72,y+r*.64);}
 /** Icons for a reward: gem for shards, item badges for items. */
 function rewardIcons(c:CanvasRenderingContext2D,r:Reward,x:number,y:number,size:number){let cx=x;
- for(const kind of ['supply','rescue','revive'] as const)if(r[kind]){drawItemIcon(c,kind,cx,y,size);cx+=size+3;}
+ for(const kind of ['supply','rescue','revive','paddleTrial','trailTrial'] as const)if(r[kind]){drawItemIcon(c,kind,cx,y,size);cx+=size+3;}
  if(r.shards){drawGem(c,cx,y,size);cx+=size+3;}return cx;}
 export function welfareLayout(width:number,top:number,bottom:number){
  const side=width<=360?10:14,x=side,w=width-side*2,tabsY=top+52;
@@ -93,19 +98,24 @@ export function drawWelfare(c:CanvasRenderingContext2D,width:number,height:numbe
   else{const a=v.ads?{x:bxr,y:ctop,width:bw,height:cbh}:one;button(c,a,'打开宝箱',v.ads?'plain':'gold');hits.push({rect:a,id:'chest:1'});if(v.ads){const d={x:bxr,y:ctop+cbh+6,width:bw,height:cbh};button(c,d,'双倍领取','film');hits.push({rect:d,id:'chest:2'});}}
   if(y+chH+24<=B.y+B.height+8)text(c,'任务每天 0 点刷新',B.x+B.width/2,y+chH+16,B.width,11,'#7E93B5',600,'center');
  }else{
-  const rowH=92,gap=10;let y=B.y;
+  // 2.41: five items (two trial cards); rows shrink on short screens so the whole bag stays visible.
+  const n=v.items.length,gap=n>3?8:10,rowH=Math.max(66,Math.min(92,(B.height-58)/n-gap)),k=rowH/92;let y=B.y;
   for(const it of v.items){const r={x:B.x,y,width:B.width,height:rowH};box(c,r,16,'rgba(255,255,255,.06)','rgba(255,255,255,.14)');
-   drawItemIcon(c,it.kind,r.x+34,r.y+rowH/2,40);text(c,it.name,r.x+64,r.y+24,r.width*.5,16,'#FFFFFF',900);text(c,it.desc,r.x+64,r.y+46,r.width-64-Math.min(132,r.width*.38)-20,11,'#C9D6EE',600);
-   text(c,`库存 ${it.count}/${it.cap}`,r.x+64,r.y+70,r.width*.4,13,it.count?'#7FF5D6':'#8FA6C8',900);
-   // Two ways to stock up: a rewarded video (top) or shards (bottom, 2.28).
-   const bw=Math.min(132,r.width*.38),b={x:r.x+r.width-bw-10,y:r.y+10,width:bw,height:34},sb={x:b.x,y:r.y+rowH-10-32,width:bw,height:32};
+   const trial=it.price<=0,icon=Math.min(40,rowH*.48);
+   drawItemIcon(c,it.kind,r.x+34,r.y+rowH/2,icon);text(c,it.name,r.x+64,r.y+24*k,r.width*.5,16*Math.max(.88,k),'#FFFFFF',900);
+   const bw=Math.min(132,r.width*.38);text(c,it.desc,r.x+64,r.y+46*k,r.width-64-bw-20,11,'#C9D6EE',600);
+   text(c,`库存 ${it.count}/${it.cap}`,r.x+64,r.y+rowH-22*k,r.width*.4,13,it.count?'#7FF5D6':'#8FA6C8',900);
+   // Two ways to stock up: a rewarded video (top) or shards (bottom, 2.28). Trial cards come from videos and sign-in only.
+   const bh=Math.min(34,(rowH-26)/2+(trial?10:0)),b={x:r.x+r.width-bw-10,y:trial?r.y+(rowH-bh)/2:r.y+10*k,width:bw,height:bh},sb={x:b.x,y:r.y+rowH-10*k-bh,width:bw,height:bh};
    if(it.count>=it.cap)button(c,b,'已满','mint');else if(!v.ads)button(c,b,'任务和签到获得','dim');else if(it.videosLeft<=0)button(c,b,'今日已领完','dim');
    else{button(c,b,`+1（剩${it.videosLeft}次）`,'film');hits.push({rect:b,id:`item:${it.kind}`});}
-   const afford=v.shards>=it.price&&it.count<it.cap;button(c,sb,`${it.price} 碎片换 1 个`,afford?'plain':'dim');if(it.count<it.cap)hits.push({rect:sb,id:`buy:${it.kind}`});
+   if(!trial){const afford=v.shards>=it.price&&it.count<it.cap;button(c,sb,`${it.price} 碎片换 1 个`,afford?'plain':'dim');if(it.count<it.cap)hits.push({rect:sb,id:`buy:${it.kind}`});}
    y+=rowH+gap;}
-  text(c,'道具每局使用上限不变：补给、救援各 1 次，复活最多 2 次',B.x+B.width/2,y+10,B.width,11,'#7E93B5',600,'center');
-  text(c,'有库存时开局 / 压线 / 复活页直接使用，不用看视频',B.x+B.width/2,y+28,B.width,11,'#7E93B5',600,'center');
-  text(c,`当前碎片 ${v.shards} · 碎片也可兑换道具`,B.x+B.width/2,y+46,B.width,11,'#FFD98A',700,'center');
+  text(c,'试用卡：在收藏馆点开未拥有的皮肤即可使用，每张免费 2 小时',B.x+B.width/2,y+6,B.width,11,'#FFD98A',700,'center');y+=18;
+  const room=(dy:number)=>y+dy+6<=B.y+B.height;
+  if(room(10))text(c,'道具每局使用上限不变：补给、救援各 1 次，复活最多 2 次',B.x+B.width/2,y+10,B.width,11,'#7E93B5',600,'center');
+  if(room(28))text(c,'有库存时开局 / 压线 / 复活页直接使用，不用看视频',B.x+B.width/2,y+28,B.width,11,'#7E93B5',600,'center');
+  if(room(46))text(c,`当前碎片 ${v.shards} · 碎片也可兑换道具`,B.x+B.width/2,y+46,B.width,11,'#FFD98A',700,'center');
  }
  c.restore();return hits;
 }

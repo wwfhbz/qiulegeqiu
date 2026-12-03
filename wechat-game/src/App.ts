@@ -401,7 +401,7 @@ export class MiniGameApp {
  /** Pay a sign-in / task / chest reward: shards go to the wallet (with the gem banner), items into the bag. */
  private payReward(r:Reward){if(r.shards){this.shards.earnBonus(r.shards);this.shardGain(r.shards,'福利奖励');}
   const items=ITEM_KINDS.filter(k=>r[k]);let lost=0;for(const k of items)lost+=(r[k]??0)-this.inventory.add(k,r[k]??0);
-  if(items.length)this.toast(`获得 ${rewardText({supply:r.supply,rescue:r.rescue,revive:r.revive})}${lost?`（背包已满，${lost} 个未放入）`:''}`);}
+  if(items.length)this.toast(`获得 ${rewardText({supply:r.supply,rescue:r.rescue,revive:r.revive,paddleTrial:r.paddleTrial,trailTrial:r.trailTrial})}${lost?`（背包已满，${lost} 个未放入）`:''}`);}
  /** Use one stocked item: only when the effect applies right now; the item is spent only if it took effect. */
  private useItem(kind:ItemKind){const g=this.game;if(this.inventory.count(kind)<=0)return;
   const ok=kind==='supply'?g.armSupply():kind==='rescue'?g.rescue():g.revive();
@@ -419,7 +419,7 @@ export class MiniGameApp {
  private collectionTab:SkinKind='paddle';private collectionDetail?:string;
  private collectionView():CollectionView{const tab=this.collectionTab;
   return {tab,cards:skinsOf(tab).map(s=>this.wardrobe.status(s)),shards:this.shards.balance,stars:this.progress.total,collected:this.wardrobe.collected,total:SKIN_CATALOG.length,
-   ads:this.ads.rewardedAvailable,videoReward:SHARD_RULES.video,videosLeft:this.shards.videosLeft(dayKey()),trialsLeft:this.wardrobe.trialsLeft(),
+   ads:this.ads.rewardedAvailable,videoReward:SHARD_RULES.video,videosLeft:this.shards.videosLeft(dayKey()),trialsLeft:this.wardrobe.trialsLeft(),trialCards:{paddle:this.inventory.count('paddleTrial'),trail:this.inventory.count('trailTrial')},
    equippedTrail:this.wardrobe.selectedTrail(),equippedPaddle:this.wardrobe.selectedPaddle(),detail:this.collectionDetail};}
  private collection(){if(this.game.state==='running'){this.game.pause();this.overlayResume=true;}const opening=!this.panel.collection;if(opening)this.collectionDetail=undefined;
   this.panel.showCollection(this.collectionView(),id=>this.onCollection(id));if(opening)this.analytics.track('shop_open',{tab:this.collectionTab});}
@@ -438,6 +438,10 @@ export class MiniGameApp {
   else if(id==='detail:unequip')this.wardrobe.equip(kind,kind==='trail'?'none':'default');
   else if(id==='detail:redeem'){const r=this.wardrobe.redeem(kind,skin);if(r==='ok'){this.analytics.track('redeem_success',{skin:skinKey(kind,skin),rarity:entry.rarity,price:status.price});this.toast(`${entry.name}已永久拥有并装备`);}else this.toast(r==='short'?'碎片不足':r==='locked'?'星星不够，暂未开放':'已经拥有');}
   else if(id==='detail:trial'){void this.watchReward(`trial:${kind}:${skin}`);return;}
+  else if(id==='detail:card'){const card=kind==='paddle'?'paddleTrial':'trailTrial';
+   if(this.inventory.count(card)<=0)this.toast(`没有${ITEMS[card].name}：福利中心看视频或签到可以领`);
+   else if(this.wardrobe.startCardTrial(kind,skin)){this.inventory.use(card);this.analytics.track('reward_grant',{source:'trial_card',reward:'trial',amount:1});this.toast(`已用${ITEMS[card].name}：${entry.name}免费试用 2 小时`);}
+   else this.toast('这款已拥有或正在试用中');}
   else if(id==='detail:locked')this.toast(`再拿 ${status.starsNeeded} 星，或无尽打到第 ${entry.stars} 阶段，就能兑换${entry.name}`);
   else if(id==='detail:short')this.toast(`还差 ${status.missing} 片：三星通关、无尽阶段、每日首局都能得碎片`);
   this.refreshCollection();

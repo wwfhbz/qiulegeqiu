@@ -74,6 +74,11 @@ export class Wardrobe {
   if(!findSkin(kind,id)||this.owns(kind,id)||this.trialsLeft(dayKey(now))<=0)return false;
   this.store.write(WARDROBE_KEYS.trialDay,dayKey(now));this.store.write(WARDROBE_KEYS.trials,{...this.trials(),[`${kind}:${id}`]:now+SKIN_TRIAL_MS});this.equip(kind,id,now);return true;
  }
+ /** 2.41 试用卡: a 2-hour trial of any skin not owned (star-locked ones too), outside the daily video trial. */
+ startCardTrial(kind:SkinKind,id:string,now=Date.now()){
+  if(!findSkin(kind,id)||this.owns(kind,id)||this.trialHours(kind,id,now)>0)return false;
+  this.store.write(WARDROBE_KEYS.trials,{...this.trials(),[`${kind}:${id}`]:now+SKIN_TRIAL_MS});this.equip(kind,id,now);return true;
+ }
  /** Take off a worn skin whose trial ran out; returns the kinds that changed. */
  expire(worn:{trail:string;paddle:string},now=Date.now()){const changed:SkinKind[]=[];
   if(worn.trail!=='none'&&!this.wearable('trail',worn.trail,now)){this.equip('trail','none',now);changed.push('trail');}

@@ -41,10 +41,41 @@ export function loadSkinArt(base:string,create:()=>ArtImage|undefined|null){
  for(const id of SKIN_ART_IDS){try{const im=create();if(!im)return;im.onload=()=>setSkinArt(id,im as unknown as CanvasImageSource,im.width??0,im.height??0);im.src=base+id+'.png';}catch{/* No image support: keep the painted fallback. */}}}
 function paddleArt(c:CanvasRenderingContext2D,id:SkinArtId,x:number,y:number,w:number,h:number){const art=ART[id],spec=PADDLE_ART[id];if(!art||!spec)return false;
  const dw=w*spec.width,dh=dw*art.h/art.w;c.drawImage(art.img,x-dw/2,y+h/2-dh*spec.line,dw,dh);return true;}
-function trailArt(c:CanvasRenderingContext2D,id:SkinArtId,ball:SkinBall){const art=ART[id],spec=TRAIL_ART[id];if(!art||!spec)return false;
- const move=Math.atan2(ball.vy,ball.vx),k=spec.width/art.w;c.save();c.translate(ball.x,ball.y);c.rotate(move-spec.angle);
+/**
+ * 2.41: the art trails move like the first three (流星/爱心/花瓣): the sprite sways with the ball, breathes along its
+ * length and shimmers; the phoenix flaps its wings. Particles stream off it on top (see trailMotes).
+ */
+function trailArt(c:CanvasRenderingContext2D,id:SkinArtId,ball:SkinBall,now:number){const art=ART[id],spec=TRAIL_ART[id];if(!art||!spec)return false;
+ const move=Math.atan2(ball.vy,ball.vx),k=spec.width/art.w,seed=(ball.x+ball.y)*.01;
+ const sway=Math.sin(now/170+seed)*.07,stretch=1+.07*Math.sin(now/140+seed),flap=id==='phoenix'?1+.16*Math.sin(now/105+seed):1+.04*Math.sin(now/190+seed);
+ c.save();c.translate(ball.x,ball.y);c.rotate(move-spec.angle+sway);
  // Keep a bird (or the comet's lit side) upright when flying leftwards.
- if(spec.upright&&Math.cos(move)<0)c.scale(1,-1);c.scale(k,k);c.drawImage(art.img,-spec.hx,-spec.hy,art.w,art.h);c.restore();return true;}
+ if(spec.upright&&Math.cos(move)<0)c.scale(1,-1);c.scale(k,k);
+ // Stretch along the art's own flight direction and flap across it, both anchored at the ball.
+ c.rotate(spec.angle);c.scale(stretch,flap);c.rotate(-spec.angle);
+ c.drawImage(art.img,-spec.hx,-spec.hy,art.w,art.h);
+ // A travelling glint: the same sprite added on top, pulsing.
+ const glow=.5+.5*Math.sin(now/230+seed*3);if(glow>.55){c.globalCompositeOperation='lighter';c.globalAlpha=(glow-.55)*.55;c.drawImage(art.img,-spec.hx,-spec.hy,art.w,art.h);}
+ c.restore();return true;}
+/** Moving particles shared by the painted and the art versions of the three newer trails. */
+function trailMotes(c:CanvasRenderingContext2D,trail:'prism'|'phoenix'|'galaxy',ball:SkinBall,base:number,now:number,art:boolean){
+ const speed=Math.hypot(ball.vx,ball.vy)||1,ux=ball.vx/speed,uy=ball.vy/speed,px=-uy,py=ux,r=ball.radius,seed=(ball.x+ball.y)*.003;
+ if(trail==='prism'){
+  for(let k=0;k<(art?8:6);k++){const ph=(now/600+k/(art?8:6)+seed)%1,side=k%2?1:-1,d=r*2+ph*(art?70:60),off=side*(4+ph*(art?18:14)),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off;
+   c.globalAlpha=.95*(1-ph);c.fillStyle=RAINBOW[(k*2+Math.floor(now/300))%RAINBOW.length];starPath(c,sx,sy,2.6*(1-ph*.5)+1,now/300+k);c.fill();}
+  if(art)for(let k=0;k<4;k++){const ph=(now/420+k/4+seed)%1,d=r*1.5+ph*44,off=Math.sin(now/150+k*1.9)*6,bx=ball.x-ux*d+px*off,by=ball.y-uy*d+py*off;
+   c.globalAlpha=.8*(1-ph);c.fillStyle=RAINBOW[(k+Math.floor(now/200))%RAINBOW.length];c.beginPath();c.arc(bx,by,1.8+1.6*(1-ph),0,Math.PI*2);c.fill();c.fillStyle='#FFFFFF';c.beginPath();c.arc(bx-.6,by-.6,.7,0,Math.PI*2);c.fill();}
+ }else if(trail==='phoenix'){
+  for(let k=0;k<(art?7:5);k++){const ph=(now/450+k/(art?7:5)+seed)%1,side=k%2?1:-1,d=r*2+ph*(art?66:56),off=side*(3+ph*(art?14:10)),ex=ball.x-ux*d+px*off,ey=ball.y-uy*d+py*off;c.globalAlpha=.9*(1-ph);c.fillStyle=k%2?'#FFE9A8':'#FF8A2E';c.beginPath();c.arc(ex,ey,1.5+(art?.6*(1-ph):0),0,Math.PI*2);c.fill();}
+  if(art){const back=Math.atan2(-uy,-ux);for(let k=0;k<3;k++){const ph=(now/800+k/3+seed)%1,side=k%2?1:-1,d=r*3+ph*50,off=side*(6+ph*16),fx=ball.x-ux*d+px*off,fy=ball.y-uy*d+py*off+ph*8;
+   c.globalAlpha=.85*(1-ph);c.fillStyle=k%2?'#FFD24D':'#FF7A2E';featherPath(c,fx,fy,r*(2.6-ph),r*.75,back+side*(.6+ph*1.4)+Math.sin(now/160+k)*.4);c.fill();}}
+ }else{
+  const len=Math.max(64,base*3.6),w=r*2;
+  for(let k=0;k<10;k++){const ph=art?(now/1400+k*.1+seed)%1:(k*.11+(ball.x*.01)%1)%1,d=r*2.5+ph*len*.8,off=Math.sin(k*2.3)*w*.9*(1-ph*.6),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off,tw=.5+.5*Math.sin(now/120+k*1.7);
+   c.globalAlpha=(.6+.4*tw)*(art?1-ph*.7:1);c.fillStyle=k%3===2&&art?'#FFD9F2':'#FFFFFF';starPath(c,sx,sy,1.4+tw*1.6,k+(art?now/500:0));c.fill();}
+  c.strokeStyle='rgba(220,230,255,.6)';c.lineWidth=1;for(let k=0;k<3;k++){const ph=(now/300+k/3)%1,off=(k-1)*w*1.6,sx=ball.x-ux*(r*3+ph*40)+px*off,sy=ball.y-uy*(r*3+ph*40)+py*off;c.globalAlpha=.7*(1-ph);c.beginPath();c.moveTo(sx,sy);c.lineTo(sx-ux*14,sy-uy*14);c.stroke();}
+ }
+ c.globalAlpha=1;}
 const RAINBOW=['#FF5E6A','#FFB347','#FFE45C','#6BF2A0','#4FD5FF','#7A8CFF','#D07CFF'];
 /** Jagged lightning from (x1,y1) to (x2,y2); flickers with the 60ms frame bucket. */
 function bolt(c:CanvasRenderingContext2D,x1:number,y1:number,x2:number,y2:number,amp:number,seed:number,segments=7){c.beginPath();c.moveTo(x1,y1);
@@ -152,7 +183,7 @@ export function paintPaddleSkin(c:CanvasRenderingContext2D,skin:Exclude<PaddleSk
 export function paintSkinTrail(c:CanvasRenderingContext2D,trail:Exclude<TrailSkin,'none'>,balls:readonly SkinBall[],base:number,now:number){
    let drawn=0;c.save();c.lineCap='round';
    for(const ball of balls)if(ball.alive){if(++drawn>24)break;
-    if((trail==='prism'||trail==='phoenix'||trail==='galaxy')&&trailArt(c,trail,ball))continue;
+    if((trail==='prism'||trail==='phoenix'||trail==='galaxy')&&trailArt(c,trail,ball,now)){trailMotes(c,trail,ball,base,now,true);continue;}
     const speed=Math.hypot(ball.vx,ball.vy)||1,ux=ball.vx/speed,uy=ball.vy/speed,px=-uy,py=ux,r=ball.radius;
     if(trail==='heart'){
      for(let k=0;k<4;k++){const d=r*2.6+k*12,sway=Math.sin(now/140+k*1.7+ball.x*.05)*2.6*k/3,x=ball.x-ux*d+px*sway,y=ball.y-uy*d+py*sway,hr=r*(1.3-k*.18);
@@ -172,8 +203,7 @@ export function paintSkinTrail(c:CanvasRenderingContext2D,trail:Exclude<TrailSki
      const segs=7,step=Math.max(7,base*.45);c.lineWidth=r*1.5;
      for(let k=0;k<segs;k++){const d0=r*1.2+k*step,d1=d0+step,w0=Math.sin(now/160+k*.9+ball.x*.03)*2.2*k/segs,w1=Math.sin(now/160+(k+1)*.9+ball.x*.03)*2.2*(k+1)/segs;
       c.globalAlpha=.85*(1-k/segs);c.strokeStyle=RAINBOW[k];c.beginPath();c.moveTo(ball.x-ux*d0+px*w0,ball.y-uy*d0+py*w0);c.lineTo(ball.x-ux*d1+px*w1,ball.y-uy*d1+py*w1);c.stroke();}
-     for(let k=0;k<6;k++){const ph=(now/600+k/6+(ball.x+ball.y)*.003)%1,side=k%2?1:-1,d=r*2+ph*60,off=side*(4+ph*14),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off;
-      c.globalAlpha=.95*(1-ph);c.fillStyle=RAINBOW[(k*2+Math.floor(now/300))%RAINBOW.length];starPath(c,sx,sy,2.6*(1-ph*.5)+1,now/300+k);c.fill();}
+     trailMotes(c,'prism',ball,base,now,false);
     }else if(trail==='phoenix'){
      // 火凤凰: a flame streak with feathers peeling off both sides and embers flying back.
      const len=Math.max(58,base*3.2),tx=ball.x-ux*len,ty=ball.y-uy*len,w=r*1.4;
@@ -184,7 +214,7 @@ export function paintSkinTrail(c:CanvasRenderingContext2D,trail:Exclude<TrailSki
      for(const side of [-1,1]){const wx=ball.x-ux*r*2.2,wy=ball.y-uy*r*2.2;for(let f=0;f<4;f++){const a=back+side*(1.05+flap*.8-f*.22),L=r*(6.2-f*.9);c.globalAlpha=.75-f*.12;
       const fg=c.createLinearGradient?.(wx,wy,wx+Math.cos(a)*L,wy+Math.sin(a)*L);if(fg){fg.addColorStop(0,'#FFF1B8');fg.addColorStop(.5,'#FFB02E');fg.addColorStop(1,'rgba(255,80,20,0)');c.fillStyle=fg;}else c.fillStyle='#FFB02E';featherPath(c,wx,wy,L,r*.95,a);c.fill();}}
      for(let k=0;k<3;k++){const d=r*3+k*11;for(const side of [-1,1]){const fx=ball.x-ux*d+px*side*w*.6,fy=ball.y-uy*d+py*side*w*.6;c.globalAlpha=.85-k*.22;c.fillStyle=k%2?'#FFD24D':'#FF7A2E';featherPath(c,fx,fy,r*(3.4-k*.6),r*.9,back+side*(.75+flap));c.fill();}}
-     for(let k=0;k<5;k++){const ph=(now/450+k/5+(ball.x+ball.y)*.002)%1,side=k%2?1:-1,d=r*2+ph*56,off=side*(3+ph*10),ex=ball.x-ux*d+px*off,ey=ball.y-uy*d+py*off;c.globalAlpha=.9*(1-ph);c.fillStyle=k%2?'#FFE9A8':'#FF8A2E';c.beginPath();c.arc(ex,ey,1.5,0,Math.PI*2);c.fill();}
+     trailMotes(c,'phoenix',ball,base,now,false);
     }else if(trail==='galaxy'){
      // 银河星辰: a wide magenta-to-blue comet tail holding its own stars, with a soft nebula puff and streaking speed lines.
      const len=Math.max(64,base*3.6),tx=ball.x-ux*len,ty=ball.y-uy*len,w=r*2;
@@ -193,9 +223,7 @@ export function paintSkinTrail(c:CanvasRenderingContext2D,trail:Exclude<TrailSki
      const halo=c.createRadialGradient?.(ball.x,ball.y,0,ball.x,ball.y,r*5);if(halo){halo.addColorStop(0,'rgba(255,220,255,.55)');halo.addColorStop(1,'rgba(200,80,255,0)');c.fillStyle=halo;c.beginPath();c.arc(ball.x,ball.y,r*5,0,Math.PI*2);c.fill();c.fillStyle=g||'#C86BFF';}
      const mx=ball.x-ux*len*.3,my=ball.y-uy*len*.3;c.beginPath();c.moveTo(ball.x+px*w*.7,ball.y+py*w*.7);c.quadraticCurveTo(mx+px*w*1.5,my+py*w*1.5,tx,ty);c.quadraticCurveTo(mx-px*w*1.5,my-py*w*1.5,ball.x-px*w*.7,ball.y-py*w*.7);c.closePath();c.fill();
      const nx=ball.x-ux*len*.55,ny=ball.y-uy*len*.55;c.globalAlpha=.35;c.fillStyle='#7FD8FF';c.beginPath();c.arc(nx+px*w*.8,ny+py*w*.8,r*2.2,0,Math.PI*2);c.fill();
-     for(let k=0;k<10;k++){const ph=(k*.11+(ball.x*.01)%1)%1,d=r*2.5+ph*len*.8,off=Math.sin(k*2.3)*w*.9*(1-ph*.6),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off,tw=.5+.5*Math.sin(now/120+k*1.7);
-      c.globalAlpha=.6+.4*tw;c.fillStyle='#FFFFFF';starPath(c,sx,sy,1.4+tw*1.6,k);c.fill();}
-     c.strokeStyle='rgba(220,230,255,.6)';c.lineWidth=1;for(let k=0;k<3;k++){const ph=(now/300+k/3)%1,off=(k-1)*w*1.6,sx=ball.x-ux*(r*3+ph*40)+px*off,sy=ball.y-uy*(r*3+ph*40)+py*off;c.globalAlpha=.7*(1-ph);c.beginPath();c.moveTo(sx,sy);c.lineTo(sx-ux*14,sy-uy*14);c.stroke();}
+     trailMotes(c,'galaxy',ball,base,now,false);
     }else{
      // Small blossoms in a gentle sway, plus a few loose petals tumbling off the line.
      const tones=[['#FF8FC0','#FFE0EE'],['#FFFFFF','#FFE0EE'],['#FFB38A','#FFF1E0'],['#C9A2FF','#F1E6FF']];
