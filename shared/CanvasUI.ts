@@ -10,13 +10,27 @@ export const CANDY={
  mint:['#7FF5D6','#20C79A','#118063','#0B3D30'],dim:['#7D74B8','#564D92','#3B3470','#E8E4FF'],
 } as const;
 export type CandyStyle=keyof typeof CANDY;
+/** 2.34: where a finger is resting right now (screen px), so candy buttons under it draw pressed (sunk 3px). */
+let press:{x:number;y:number}|undefined;
+export function setPressPoint(point?:{x:number;y:number}){press=point;}
+export function isPressed(r:VisualRect){return !!press&&press.x>=r.x&&press.x<=r.x+r.width&&press.y>=r.y&&press.y<=r.y+r.height;}
 /** Chunky casual-game button: vertical gradient, darker 3D edge underneath and a glossy top line. */
-export function candyButton(c:CanvasRenderingContext2D,r:VisualRect,style:CandyStyle='violet',radius=14,pressed=false){
+export function candyButton(c:CanvasRenderingContext2D,r:VisualRect,style:CandyStyle='violet',radius=14,pressed=isPressed(r)){
  const [top,bottom,edge]=CANDY[style],lift=pressed?1:4;
  c.save();c.beginPath();c.roundRect(r.x,r.y+lift,r.width,r.height-lift,radius);c.fillStyle=edge;c.fill();
  const g=c.createLinearGradient(0,r.y,0,r.y+r.height-lift);g?.addColorStop(0,top);g?.addColorStop(1,bottom);
  c.beginPath();c.roundRect(r.x,r.y+(pressed?3:0),r.width,r.height-lift,radius);c.fillStyle=g||bottom;c.fill();
  c.globalAlpha=.55;c.strokeStyle='#FFFFFF';c.lineWidth=1.5;c.beginPath();c.moveTo(r.x+radius,r.y+1.5);c.lineTo(r.x+r.width-radius,r.y+1.5);c.stroke();c.restore();
+}
+/**
+ * 2.34 square icon key (top bar): a candy button with a soft gloss cap and a bold white icon with a dark drop shadow.
+ * Sinks while pressed.
+ */
+export function iconKey(c:CanvasRenderingContext2D,r:VisualRect,style:CandyStyle,draw:(x:number,y:number,color:string)=>void,ink='#FFFFFF'){
+ const pressed=isPressed(r),radius=Math.min(14,r.height*.36);candyButton(c,r,style,radius,pressed);
+ const dy=pressed?3:0,cx=r.x+r.width/2,cy=r.y+(r.height-4)/2+dy;
+ c.save();c.globalAlpha=.22;c.fillStyle='#FFFFFF';c.beginPath();c.ellipse?.(cx,r.y+dy+r.height*.24,r.width*.34,r.height*.13,0,0,Math.PI*2);c.fill();c.restore();
+ c.save();c.globalAlpha=.35;draw(cx,cy+1.5,CANDY[style][2]);c.restore();draw(cx,cy,ink);
 }
 /** Bold label with a soft dark outline, for text on candy buttons and headings. */
 export function chunkyText(c:CanvasRenderingContext2D,text:string,x:number,y:number,width:number,size:number,color:string,align:CanvasTextAlign='center',outline='rgba(40,16,90,.45)'){

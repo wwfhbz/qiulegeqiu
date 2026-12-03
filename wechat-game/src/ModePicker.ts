@@ -1,5 +1,5 @@
 import {OCEAN,levelBandColors} from '../../shared/VisualTheme';
-import {canvasText,shardChip} from '../../shared/CanvasUI';
+import {canvasText,shardChip,isPressed} from '../../shared/CanvasUI';
 import {drawIcon,type IconName} from '../../shared/Icons';
 import {GAME_NAME,MINIGAME_VERSION} from '../../shared/Brand';
 import type {Rect} from './Layout';
@@ -69,7 +69,7 @@ export interface ResultView {mode:'campaign'|'endless';title:string;score:number
 // Deterministic stars (fractions of the screen), so the page never flickers between frames.
 const STARS=[[.12,.18,1.5],[.78,.12,1],[.64,.34,1.5],[.28,.46,1],[.88,.52,1],[.08,.72,1.5],[.46,.84,1],[.92,.88,1],[.36,.06,1],[.56,.62,1],[.18,.94,1],[.72,.76,1.5]];
 const CARDS=[
- {title:'闯关模式',desc:'12 关逐关突破，死了从本关接着打',chips:['每关 3 条命','12 关','36 星'],icon:'flag' as const,from:'#4FD8FF',mid:'#3A8CFF',to:'#4B5BFF',edge:'#2443B8',go:'#2D6BFF'},
+ {title:'闯关模式',desc:'两章 24 关逐关突破，死了从本关接着打',chips:['每关 3 条命','24 关','72 星'],icon:'flag' as const,from:'#4FD8FF',mid:'#3A8CFF',to:'#4B5BFF',edge:'#2443B8',go:'#2D6BFF'},
  {title:'无尽模式',desc:'砖墙不断下沉，坚持越久分越高',chips:['1 条命','无限阶段','无尽榜'],icon:'infinity' as const,from:'#FF8CC6',mid:'#C25CFF',to:'#7A4BFF',edge:'#5A2AB8',go:'#A040FF'},
 ];
 
@@ -107,11 +107,22 @@ function modeCards(c:CanvasRenderingContext2D,rows:Rect[],selected:number,tight:
    c.fillStyle='#5A2C00';c.textAlign='center';c.textBaseline='middle';c.fillText(badge,lx+lw/2,ly+10);}
  });
 }
-function pillTools(c:CanvasRenderingContext2D,rects:Rect[],items:{label:string;icon:IconName;color:string}[]){
- rects.forEach((rect,i)=>{const item=items[i];c.fillStyle='rgba(255,255,255,.08)';c.strokeStyle='rgba(255,255,255,.18)';c.lineWidth=1;c.beginPath();c.roundRect(rect.x,rect.y,rect.width,rect.height,rect.height/2);c.fill();c.stroke();
-  c.font=`700 13px ${OCEAN.fonts.body}`;const lw=c.measureText(item.label).width,total=18+6+lw,sx=rect.x+(rect.width-total)/2;
-  drawIcon(c,item.icon,sx+9,rect.y+rect.height/2,18,item.color);c.fillStyle='#EAF6FF';c.textAlign='left';c.textBaseline='middle';c.fillText(item.label,sx+24,rect.y+rect.height/2);});
+/**
+ * 2.34 tool keys (picker 设置/收藏馆/排行榜, result 排行榜/分享): deep-violet candy pills with a 3D edge and gloss,
+ * a round coloured badge holding the icon, and a bold label. They sink while pressed.
+ */
+function pillTools(c:CanvasRenderingContext2D,rects:Rect[],items:{label:string;icon:IconName;color:string;badge?:readonly [string,string]}[]){
+ rects.forEach((rect,i)=>{const item=items[i];if(!item)return;const down=isPressed(rect),lift=down?1:4,y=rect.y+(down?3:0),h=rect.height-4,r=h/2;
+  c.save();c.fillStyle='#16123F';c.beginPath();c.roundRect(rect.x,rect.y+lift,rect.width,rect.height-lift,r);c.fill();
+  const g=c.createLinearGradient(0,y,0,y+h);g?.addColorStop(0,'#4A4296');g?.addColorStop(1,'#2A2468');c.fillStyle=g||'#352E7E';c.beginPath();c.roundRect(rect.x,y,rect.width,h,r);c.fill();
+  c.strokeStyle='rgba(255,255,255,.18)';c.lineWidth=1;c.stroke();c.globalAlpha=.45;c.strokeStyle='#FFFFFF';c.lineWidth=1.5;c.beginPath();c.moveTo(rect.x+r,y+1.5);c.lineTo(rect.x+rect.width-r,y+1.5);c.stroke();c.globalAlpha=1;
+  c.font=`800 14px ${OCEAN.fonts.body}`;const bs=Math.min(26,h-10),lw=Math.min(c.measureText(item.label).width,rect.width-bs-22),total=bs+6+lw,sx=rect.x+(rect.width-total)/2,cy=y+h/2;
+  const [b0,b1]=item.badge??[item.color,item.color],bg=c.createLinearGradient(0,cy-bs/2,0,cy+bs/2);bg?.addColorStop(0,b0);bg?.addColorStop(1,b1);
+  c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.arc(sx+bs/2,cy+1.5,bs/2,0,Math.PI*2);c.fill();c.fillStyle=bg||b1;c.beginPath();c.arc(sx+bs/2,cy,bs/2,0,Math.PI*2);c.fill();
+  drawIcon(c,item.icon,sx+bs/2,cy,bs*.62,'#FFFFFF');
+  c.fillStyle='#FFFFFF';c.textAlign='left';c.textBaseline='middle';c.fillText(item.label,sx+bs+6,cy+1,lw);c.restore();});
 }
+const BADGE={gold:['#FFE27A','#F29A12'],pink:['#FF9BCB','#E0458F'],sky:['#8EE6FF','#2F8CF0'],mint:['#7FF5D6','#16A57F'],slate:['#8A93C8','#4E5799']} as const;
 
 export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:number,v:ReturnType<typeof resultLayout>,view:ResultView,now=0){
  c.save();backdrop(c,width,height,now);
@@ -133,7 +144,7 @@ export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:nu
  if(v.reward&&view.reward){const r=v.reward;goldButton(c,r,r.height/2,false);c.font=`800 15px ${OCEAN.fonts.body}`;const tw=Math.min(c.measureText(view.reward).width,r.width-64),tx=cx-(tw+28)/2;drawIcon(c,'film',tx+10,r.y+r.height/2,20,'#5A2C00');c.fillStyle='#5A2C00';c.textAlign='left';c.textBaseline='middle';c.fillText(view.reward,tx+28,r.y+r.height/2,r.width-64);}
  c.font=`${view.goal?800:700} 13px ${OCEAN.fonts.body}`;c.fillStyle=view.goal?'#FFD98A':'#A9C1DE';c.textAlign='center';c.textBaseline='middle';c.fillText(view.goal?`目标：${view.goal}`:'再来一局 · 选择模式',cx,v.againY,width-40);
  modeCards(c,v.rows,endless?1:0,true,true,'刚刚玩过');
- pillTools(c,v.tools,[{label:'排行榜',icon:'trophy',color:'#FFD24D'},{label:'分享成绩',icon:'share',color:'#EAF6FF'}]);
+ pillTools(c,v.tools,[{label:'排行榜',icon:'trophy',color:'#FFD24D',badge:BADGE.gold},{label:'分享成绩',icon:'share',color:'#EAF6FF',badge:BADGE.mint}]);
  if(v.footY!==undefined)canvasText(c,`${GAME_NAME} · V${MINIGAME_VERSION}`,cx,v.footY,width-40,11,OCEAN.colors.muted,'center');
  c.restore();
 }
@@ -166,9 +177,9 @@ export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:nu
   c.font=`900 19px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#FFD24D';c.fillText('★',m.x+26,m.y+m.height/2+1);
   c.font=`800 15px ${OCEAN.fonts.body}`;c.textAlign='left';c.fillStyle='#FFE9A8';c.fillText('关卡地图 · 选关刷星',m.x+44,m.y+m.height/2+1,m.width-130);
   c.font=`800 13px ${OCEAN.fonts.body}`;const sw=c.measureText(stars).width+20;c.fillStyle='rgba(0,0,0,.25)';c.beginPath();c.roundRect(m.x+m.width-sw-12,m.y+m.height/2-11,sw,22,11);c.fill();c.fillStyle='#FFD24D';c.textAlign='center';c.fillText(stars,m.x+m.width-12-sw/2,m.y+m.height/2+1);}
- void muted;pillTools(c,v.tools,[{label:'设置',icon:'gear',color:'#FFD24D'},{label:'收藏馆',icon:'spark',color:'#FF8CC6'},{label:'排行榜',icon:'trophy',color:'#FFD24D'}]);
+ void muted;pillTools(c,v.tools,[{label:'设置',icon:'gear',color:'#8A93C8',badge:BADGE.slate},{label:'收藏馆',icon:'hanger',color:'#FF8CC6',badge:BADGE.pink},{label:'排行榜',icon:'trophy',color:'#FFD24D',badge:BADGE.gold}]);
  // Shard count on the 皮肤 key, always in sight.
- const skin=v.tools[1];if(skin)shardChip(c,skin.x+skin.width-14,skin.y-2,shards,20);
+ const skin=v.tools[1];if(skin)shardChip(c,skin.x+skin.width-10,skin.y-4,shards,18);
  drawGift(c,v.welfare,welfareDot,now);
  HEALTH_ADVICE.forEach((line,i)=>canvasText(c,line,width/2,v.healthY+7+i*14,width-32,10,'rgba(200,210,235,.62)','center'));
  // 2.29: the footer says whether progress is backed up (online) or kept on this phone only.
@@ -212,14 +223,17 @@ export function drawReviveCard(c:CanvasRenderingContext2D,width:number,height:nu
  c.restore();return {watch,card,skip};
 }
 
-export interface MapView {readonly names:readonly string[];readonly stars:readonly number[];readonly open:readonly boolean[];readonly boss:readonly boolean[];readonly total:number;readonly max:number}
+export interface MapView {readonly names:readonly string[];readonly stars:readonly number[];readonly open:readonly boolean[];readonly boss:readonly boolean[];readonly total:number;readonly max:number;/** 2.33: chapter shown (0-based), twelve levels each. */readonly page?:number;readonly chapters?:readonly string[]}
+/** Levels per map page (one chapter). */
+export const MAP_PAGE=12;
 /**
- * Level map (mirrors .level-map on the web): twelve nodes on a winding path, three per row, each with its best stars.
- * Returns the node rectangles (index = level - 1) and the close button.
+ * Level map (mirrors .level-map on the web): one chapter of twelve nodes on a winding path, three per row, each with
+ * its best stars, and chapter tabs. Returns the node rectangles (index = level - 1; other chapters' levels have none),
+ * the tab rectangles and the close button.
  */
 export function drawLevelMap(c:CanvasRenderingContext2D,width:number,height:number,top:number,bottom:number,view:MapView,now=0){
  c.save();backdrop(c,width,height,now);
- const side=width<=360?10:16,w=Math.min(420,width-side*2),x=(width-w)/2,pad=12,head=54,sub=22;
+ const side=width<=360?10:16,w=Math.min(420,width-side*2),x=(width-w)/2,pad=12,head=54,chapters=view.chapters??[],sub=chapters.length>1?58:22,pages=Math.max(1,Math.ceil(view.names.length/MAP_PAGE)),page=Math.max(0,Math.min(pages-1,view.page??0)),first=page*MAP_PAGE;
  const rows=4,cellW=(w-pad*2)/3,cellH=Math.max(78,Math.min(104,(bottom-top-head-sub-40)/rows)),h=head+sub+rows*cellH+pad*2,y=Math.max(top+4,top+(bottom-top-h)/2);
  c.fillStyle='#5A2AB8';c.beginPath();c.roundRect(x,y+6,w,h,24);c.fill();
  const bg=c.createLinearGradient(0,y,0,y+h);bg?.addColorStop(0,'#2A2266');bg?.addColorStop(.6,'#151A46');bg?.addColorStop(1,'#0E1236');c.fillStyle=bg||'#151A46';c.beginPath();c.roundRect(x,y,w,h,24);c.fill();c.strokeStyle='rgba(255,255,255,.14)';c.lineWidth=1;c.stroke();
@@ -228,11 +242,15 @@ export function drawLevelMap(c:CanvasRenderingContext2D,width:number,height:numb
  const close={x:x+w-44,y:y+12,width:34,height:34};c.fillStyle='#9E1F33';c.beginPath();c.arc(close.x+17,close.y+19,16,0,Math.PI*2);c.fill();c.fillStyle='#E8384F';c.beginPath();c.arc(close.x+17,close.y+17,16,0,Math.PI*2);c.fill();
  c.strokeStyle='#FFFFFF';c.lineWidth=3;c.lineCap='round';c.beginPath();c.moveTo(close.x+11,close.y+11);c.lineTo(close.x+23,close.y+23);c.moveTo(close.x+23,close.y+11);c.lineTo(close.x+11,close.y+23);c.stroke();c.lineCap='butt';
  canvasText(c,'进度自动保存 · 不丢命★★★ · 丢1命★★ · 通关★',width/2,y+head+4,w-24,11,'#8FA6C8','center');
- const nodes:Rect[]=[],centres:[number,number][]=[];
- for(let i=0;i<view.names.length;i++){const row=Math.floor(i/3),k=i%3,col=row%2?2-k:k;const r={x:x+pad+col*cellW+4,y:y+head+sub+pad+row*cellH,width:cellW-8,height:cellH-8};nodes.push(r);centres.push([r.x+r.width/2,r.y+24]);}
+ // Chapter tabs: a locked chapter is dimmed (its first level is not open yet) but can still be browsed.
+ const tabs:Rect[]=[];if(chapters.length>1){const tw2=(w-pad*2-8*(chapters.length-1))/chapters.length;chapters.forEach((label,i)=>{const r={x:x+pad+i*(tw2+8),y:y+head+20,width:tw2,height:30},on=i===page,locked=!view.open[i*MAP_PAGE];tabs.push(r);
+  c.fillStyle=on?'#FFD24D':'rgba(255,255,255,.08)';c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,15);c.fill();if(!on){c.strokeStyle='rgba(255,255,255,.16)';c.lineWidth=1;c.stroke();}
+  const got=view.stars.slice(i*MAP_PAGE,(i+1)*MAP_PAGE).reduce((a,b)=>a+b,0);canvasText(c,locked?`${label} · 未解锁`:`${label}  ★${got}/${MAP_PAGE*3}`,r.x+r.width/2,r.y+r.height/2,r.width-10,12,on?'#5A2C00':locked?'#7E93B5':'#EAF6FF','center');});}
+ const nodes:Rect[]=[],centres:[number,number][]=[],shown=Math.max(0,Math.min(MAP_PAGE,view.names.length-first));
+ for(let k0=0;k0<shown;k0++){const row=Math.floor(k0/3),k=k0%3,col=row%2?2-k:k;const r={x:x+pad+col*cellW+4,y:y+head+sub+pad+row*cellH,width:cellW-8,height:cellH-8};nodes[first+k0]=r;centres.push([r.x+r.width/2,r.y+24]);}
  // Path: dotted gold line through the node centres in level order.
  c.setLineDash?.([4,6]);c.strokeStyle='rgba(255,210,77,.4)';c.lineWidth=2.5;c.beginPath();centres.forEach(([px,py],i)=>{if(i)c.lineTo(px,py);else c.moveTo(px,py);});c.stroke();c.setLineDash?.([]);
- nodes.forEach((r,i)=>{const open=view.open[i],stars=view.stars[i],boss=view.boss[i],[cx,cy]=centres[i];
+ nodes.forEach((r,i)=>{if(!r)return;const k0=i-first;const open=view.open[i],stars=view.stars[i],boss=view.boss[i],[cx,cy]=centres[k0];
   c.globalAlpha=open?1:.45;c.fillStyle=stars===3?'rgba(255,210,77,.12)':'rgba(255,255,255,.06)';c.strokeStyle=stars===3?'rgba(255,210,77,.6)':'rgba(255,255,255,.14)';c.lineWidth=1;c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,16);c.fill();c.stroke();
   c.fillStyle=open?(boss?'#A82A66':'#C9770A'):'rgba(0,0,0,.3)';c.beginPath();c.arc(cx,cy+3,18,0,Math.PI*2);c.fill();
   const g=c.createLinearGradient(0,cy-18,0,cy+18);if(open){g?.addColorStop(0,boss?'#FF8CC6':'#FFE27A');g?.addColorStop(1,boss?'#E0458F':'#FFB31F');}c.fillStyle=open?(g||'#FFD24D'):'rgba(255,255,255,.14)';c.beginPath();c.arc(cx,cy,18,0,Math.PI*2);c.fill();
@@ -242,7 +260,7 @@ export function drawLevelMap(c:CanvasRenderingContext2D,width:number,height:numb
   // Earned stars gold, missing ones grey (the hollow ☆ glyph is too close to ★ in some phone fonts).
   c.font=`700 14px ${OCEAN.fonts.body}`;for(let k=0;k<3;k++){c.fillStyle=k<stars?'#FFD24D':'rgba(255,255,255,.2)';c.fillText('★',cx+(k-1)*16,r.y+r.height-11);}c.globalAlpha=1;});
  c.restore();
- return {nodes,close};
+ return {nodes,close,tabs,page};
 }
 
 /** The picker's 福利 key: a gift box that bobs gently, with a red dot while a reward is waiting. */

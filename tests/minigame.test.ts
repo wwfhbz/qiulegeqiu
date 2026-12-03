@@ -9,9 +9,9 @@ import {WechatApi} from '../minigame/src/Api';
 import {layout} from '../minigame/src/Layout';
 import {Game} from '../src/Game';
 import {C} from '../src/GameConfig';
-it('微信无DOM宿主复用同一十二关、五命和物理协调器，不复制规则',()=>{
+it('微信无DOM宿主复用同一两章24关、五命和物理协调器，不复制规则',()=>{
  const f=fixture(),app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false}),web=new Game();
- expect(app.game).toBeInstanceOf(Game);expect(app.game.lives).toBe(3);expect(app.game.levels.count).toBe(12);
+ expect(app.game).toBeInstanceOf(Game);expect(app.game.lives).toBe(3);expect(app.game.levels.count).toBe(24);
  for(let i=0;i<12;i++){expect(app.game.levels.current).toEqual(web.levels.current);app.game.levels.next();web.levels.next();}
  expect(()=>app.frame(100)).not.toThrow();expect(app.canvas.width).toBe(750);
 });

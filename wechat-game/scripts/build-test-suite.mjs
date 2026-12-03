@@ -38,7 +38,7 @@ export function buildTests(client){
    getStorageSync:k=>store.get(k),setStorageSync:(k,v)=>store.set(k,v),removeStorageSync:k=>store.delete(k),login:o=>o.fail(),request:o=>o.fail(),showModal:o=>o.success?.({confirm:false}),showToast:()=>{},showActionSheet:()=>{},showShareMenu:()=>{},onShareAppMessage:()=>{},shareAppMessage:()=>{}};
   const sandbox={wx,module:{exports:{}},exports:{},console,Date,Math,Promise,requestAnimationFrame:fn=>{frames.set(++frameId,fn);return frameId;},cancelAnimationFrame:id=>frames.delete(id)};
   for(const name of ['window','document','localStorage','sessionStorage','ResizeObserver','AudioContext','fetch'])Object.defineProperty(sandbox,name,{get(){throw Error('错误访问浏览器接口：'+name);}});
-  vm.runInNewContext(fs.readFileSync(resolve(client,'dist/game.js'),'utf8'),sandbox,{timeout:3000});const app=sandbox.module.exports.app;assert.equal(app.game.levels.count,12);assert.equal(app.game.lives,3);assert.equal(app.game.physics.blocks.total,600);assert.equal(frames.size,1);
+  vm.runInNewContext(fs.readFileSync(resolve(client,'dist/game.js'),'utf8'),sandbox,{timeout:3000});const app=sandbox.module.exports.app;assert.equal(app.game.levels.count,24);assert.equal(app.game.lives,3);assert.equal(app.game.physics.blocks.total,600);assert.equal(frames.size,1);
   const tick=now=>{const [id,fn]=frames.entries().next().value;frames.delete(id);fn(now);};tick(100);assert(texts.includes('球球出击'));app.game.start();tick(120);callbacks.hide();assert.equal(app.game.state,'paused');assert.equal(frames.size,0);callbacks.show();assert.equal(app.game.state,'paused');assert.equal(frames.size,1);app.dispose();assert.equal(frames.size,0);
  });
 }

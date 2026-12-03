@@ -3,7 +3,7 @@
  * ★ for clearing a level, ★★ with at most one life lost in it, ★★★ without losing a life.
  * Since 2.16 this is also the campaign save: a level is open once the one before it was cleared or skipped.
  */
-export const LEVEL_COUNT = 12, MAX_STARS = LEVEL_COUNT * 3;
+export const LEVEL_COUNT = 24, MAX_STARS = LEVEL_COUNT * 3;
 export function levelStars(livesLost: number) { return livesLost <= 0 ? 3 : livesLost === 1 ? 2 : 1; }
 export function starText(stars: number) { return '★'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars)); }
 export interface ProgressStore { read(): string | null; write(value: string): void }

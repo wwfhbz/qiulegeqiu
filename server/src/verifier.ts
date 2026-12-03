@@ -9,7 +9,7 @@ import { ScoreSystem } from '../../src/ScoreSystem.js';
 import { ARCADE, LEGACY_LIVES } from '../../src/ArcadeRules.js';
 import { ENDLESS, REVIVE_BONUS_SALT, reviveBonus } from '../../src/endless/EndlessRules.js';
 import { C } from '../../src/GameConfig.js';
-import {LEVELS,V110_LEVELS,V17_LEVELS,V16_LEVELS,V15_LEVELS,V13_LEVELS,PREVIOUS_LEVELS,dropMultiplier,powerProfile}  from '../../src/Levels.js';
+import {V111_LEVELS,V110_LEVELS,V17_LEVELS,V16_LEVELS,V15_LEVELS,V13_LEVELS,PREVIOUS_LEVELS,dropMultiplier,powerProfile}  from '../../src/Levels.js';
 import { seededRandom,weightedPower,tripleTarget,type TripleRuleVersion,type PowerKind } from '../../src/PowerRules.js';
 import { Obstacles } from '../../src/Obstacles.js';
 import { MAX_REVIVES, MAX_BOOSTS, BOOST_BALLS, MAX_SKIPS, type ChallengeEvent, type ChallengeSummary } from '../../shared/Challenge.js';
@@ -22,7 +22,7 @@ export function verifyTrace(events: ChallengeEvent[], wallMs: number,seed=1,rule
   try{validateTrajectoryMarkers(events);}catch{throw new ApiError(422,'轨迹版本标记无效');}
   // Each endless version replays with its own frozen variant.
   if(Object.hasOwn(ENDLESS_VARIANTS,rulesVersion))return verifyEndlessTrace(events,wallMs,seed,ENDLESS_VARIANTS[rulesVersion]);
-  const levels=rulesVersion===RULES_VERSION?LEVELS:rulesVersion===V110_RULES_VERSION||rulesVersion===V19_RULES_VERSION?V110_LEVELS:rulesVersion===V18_RULES_VERSION||rulesVersion===V17_RULES_VERSION?V17_LEVELS:rulesVersion===V16_RULES_VERSION?V16_LEVELS:rulesVersion===V15_RULES_VERSION?V15_LEVELS:rulesVersion===V13_RULES_VERSION?V13_LEVELS:rulesVersion===PREVIOUS_RULES_VERSION?PREVIOUS_LEVELS:rulesVersion===LEGACY_RULES_VERSION?LEGACY_LEVELS:undefined;if(!levels)throw new ApiError(422,'不支持的规则版本');
+  const levels=rulesVersion===RULES_VERSION?V111_LEVELS:rulesVersion===V110_RULES_VERSION||rulesVersion===V19_RULES_VERSION?V110_LEVELS:rulesVersion===V18_RULES_VERSION||rulesVersion===V17_RULES_VERSION?V17_LEVELS:rulesVersion===V16_RULES_VERSION?V16_LEVELS:rulesVersion===V15_RULES_VERSION?V15_LEVELS:rulesVersion===V13_RULES_VERSION?V13_LEVELS:rulesVersion===PREVIOUS_RULES_VERSION?PREVIOUS_LEVELS:rulesVersion===LEGACY_RULES_VERSION?LEGACY_LEVELS:undefined;if(!levels)throw new ApiError(422,'不支持的规则版本');
   const blocks=new Blocks(),score=new ScoreSystem(blocks.alive.length),obstacles=new Obstacles(),random=seededRandom(seed);
   blocks.reset(levels[0].obstacles??[],levels[0]);obstacles.load(levels[0].obstacles??[]);
   // Campaign 1.10+ plays with 3 lives; every earlier season with 5.

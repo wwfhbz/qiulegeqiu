@@ -7,7 +7,7 @@ try{
  for(const [width,height] of [[1366,768],[390,844],[320,568]]){
   const page=await browser.newPage({viewport:{width,height},hasTouch:width<600}),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:4173');await page.waitForFunction(()=>window.ballCore?.physics.blocks.total===600);
   const snapshot=()=>page.evaluate(()=>{const g=window.ballCore,p=g.physics;return {level:g.levels.current.number,total:p.blocks.total,remaining:p.blocks.remaining,speed:p.launchSpeed,width:p.paddleWidth,exit:p.wall.visibleExitWidth,lives:g.lives,balls:p.balls.length,hud:document.querySelector('#level').textContent,hearts:document.querySelectorAll('#hearts span:not(.lost)').length};});
-  const first=await snapshot();assert.equal(first.total,600);assert.equal(first.hud,'01/12');assert.equal(first.speed,374);assert.equal(first.exit,200);assert.equal(first.width,145.6);await page.screenshot({path:`work/v12/first-${width}.png`});
+  const first=await snapshot();assert.equal(first.total,600);assert.equal(first.hud,'01/24');assert.equal(first.speed,374);assert.equal(first.exit,200);assert.equal(first.width,145.6);await page.screenshot({path:`work/v12/first-${width}.png`});
   await page.locator('#start').click();await page.waitForFunction(()=>window.ballCore.physics.blocks.removed>0);
   await page.evaluate(()=>{const g=window.ballCore;for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(1/120);});assert.equal((await snapshot()).lives,4);
   const clear=()=>page.evaluate(()=>{const g=window.ballCore;g.start();for(let i=0;i<g.physics.blocks.alive.length;i++)g.physics.blocks.hit(i);g.update(0);});

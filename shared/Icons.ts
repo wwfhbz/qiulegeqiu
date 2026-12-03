@@ -2,7 +2,7 @@
  * One small, consistent icon set for the casual UI. Web uses the SVG strings; WeChat draws the same
  * shapes on canvas with `drawIcon` so both clients look alike. All icons sit in a 24×24 box.
  */
-export type IconName='pause'|'play'|'restart'|'soundOn'|'soundOff'|'trophy'|'menu'|'flag'|'infinity'|'share'|'music'|'film'|'gear'|'spark'|'vibrate';
+export type IconName='pause'|'play'|'restart'|'soundOn'|'soundOff'|'trophy'|'menu'|'flag'|'infinity'|'share'|'music'|'film'|'gear'|'spark'|'vibrate'|'hanger';
 
 const stroke=(d:string)=>`<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`;
 const fill=(d:string)=>`<path d="${d}" fill="currentColor"/>`;
@@ -21,6 +21,7 @@ const SVG_BODY:Record<IconName,string>={
  film:fill('M4 6.5A1.5 1.5 0 0 1 5.5 5h9A1.5 1.5 0 0 1 16 6.5v2.1l3.6-2.2A.9.9 0 0 1 21 7.2v9.6a.9.9 0 0 1-1.4.8L16 15.4v2.1a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 17.5z'),
  gear:`<path d="M19.64 9.64L22.39 9.89L22.39 14.11L19.64 14.36L19.08 15.73L20.84 17.86L17.86 20.84L15.73 19.08L14.36 19.64L14.11 22.39L9.89 22.39L9.64 19.64L8.27 19.08L6.14 20.84L3.16 17.86L4.92 15.73L4.36 14.36L1.61 14.11L1.61 9.89L4.36 9.64L4.92 8.27L3.16 6.14L6.14 3.16L8.27 4.92L9.64 4.36L9.89 1.61L14.11 1.61L14.36 4.36L15.73 4.92L17.86 3.16L20.84 6.14L19.08 8.27ZM15.4 12a3.4 3.4 0 1 0-6.8 0 3.4 3.4 0 1 0 6.8 0z" fill="currentColor" fill-rule="evenodd"/>`,
  vibrate:'<path d="M8.5 3h7A1.5 1.5 0 0 1 17 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 19.5v-15A1.5 1.5 0 0 1 8.5 3zM9.5 5.5v11.5h5V5.5z" fill="currentColor" fill-rule="evenodd"/>'+stroke('M3.5 9v6M20.5 9v6'),
+ hanger:stroke('M9.8 5.6a2.2 2.2 0 1 1 2.2 2.2v1.7l9 6.5H3l9-6.5'),
  share:stroke('M12 15V4M7.5 8.5 12 4l4.5 4.5M5 12.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6.5'),
 };
 export function iconSvg(name:IconName){return `<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">${SVG_BODY[name]}</svg>`;}
@@ -47,6 +48,7 @@ export function drawIcon(c:CanvasRenderingContext2D,name:IconName,x:number,y:num
   case 'gear':{const t=[[19.64,9.64],[22.39,9.89],[22.39,14.11],[19.64,14.36],[19.08,15.73],[20.84,17.86],[17.86,20.84],[15.73,19.08],[14.36,19.64],[14.11,22.39],[9.89,22.39],[9.64,19.64],[8.27,19.08],[6.14,20.84],[3.16,17.86],[4.92,15.73],[4.36,14.36],[1.61,14.11],[1.61,9.89],[4.36,9.64],[4.92,8.27],[3.16,6.14],[6.14,3.16],[8.27,4.92],[9.64,4.36],[9.89,1.61],[14.11,1.61],[14.36,4.36],[15.73,4.92],[17.86,3.16],[20.84,6.14],[19.08,8.27]];c.beginPath();c.moveTo(t[0][0],t[0][1]);for(const p of t.slice(1))c.lineTo(p[0],p[1]);c.closePath();c.moveTo(15.4,12);c.arc(12,12,3.4,0,Math.PI*2,true);c.fill('evenodd');break;}
   case 'vibrate':c.lineWidth=2.4;c.beginPath();c.roundRect(8.2,4.2,7.6,15.6,1.5);c.stroke();c.lineWidth=2.6;c.fillRect(10.8,16.4,2.4,1.6);line([[3.5,9],[3.5,15]]);line([[20.5,9],[20.5,15]]);break;
   case 'share':line([[12,15],[12,4]]);line([[7.5,8.5],[12,4],[16.5,8.5]]);line([[5,12.5],[5,20],[19,20],[19,12.5]]);break;
+  case 'hanger':c.beginPath();c.arc(12,5.6,2.2,Math.PI,Math.PI*2.55);c.stroke();line([[12,7.8],[12,9.5],[21,16],[3,16],[12,9.5]]);break;
   case 'infinity':c.beginPath();c.ellipse(7.5,12,3.6,3.2,0,0,Math.PI*2);c.stroke();c.beginPath();c.ellipse(16.5,12,3.6,3.2,0,0,Math.PI*2);c.stroke();break;
  }
  c.restore();
