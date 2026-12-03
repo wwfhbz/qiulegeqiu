@@ -89,12 +89,14 @@ function modeChip(c:CanvasRenderingContext2D,label:string,endless:boolean,cx:num
  c.font=`800 12px ${OCEAN.fonts.body}`;const w=c.measureText(label).width+26,g=c.createLinearGradient(cx-w/2,0,cx+w/2,0);g?.addColorStop(0,endless?'#FF8CC6':'#4FD8FF');g?.addColorStop(1,endless?'#7A4BFF':'#4B5BFF');
  c.fillStyle=g||(endless?'#C25CFF':'#3A8CFF');c.beginPath();c.roundRect(cx-w/2,cy-11,w,22,11);c.fill();c.fillStyle='#FFFFFF';c.textAlign='center';c.textBaseline='middle';c.fillText(label,cx,cy+.5);
 }
-function modeCards(c:CanvasRenderingContext2D,rows:Rect[],selected:number,tight:boolean,compact:boolean,badge:string){
+function modeCards(c:CanvasRenderingContext2D,rows:Rect[],selected:number,tight:boolean,compact:boolean,badge:string,flatBackground=false){
  rows.forEach((rect,i)=>{const card=CARDS[i],rad=compact?18:20;
-  c.fillStyle=card.edge;c.beginPath();c.roundRect(rect.x,rect.y+6,rect.width,rect.height,rad);c.fill();
+  // Only the home picker opts in: result cards and shared buttons retain their existing artwork.
+  if(flatBackground){c.save();c.shadowColor='transparent';c.shadowBlur=0;c.shadowOffsetX=0;c.shadowOffsetY=0;}
+  if(!flatBackground){c.fillStyle=card.edge;c.beginPath();c.roundRect(rect.x,rect.y+6,rect.width,rect.height,rad);c.fill();}
   const fill=c.createLinearGradient(rect.x,rect.y,rect.x+rect.width,rect.y+rect.height);fill?.addColorStop(0,card.from);fill?.addColorStop(.55,card.mid);fill?.addColorStop(1,card.to);
   c.fillStyle=fill||card.mid;c.beginPath();c.roundRect(rect.x,rect.y,rect.width,rect.height,rad);c.fill();
-  const shine=c.createLinearGradient(0,rect.y,0,rect.y+rect.height*.5);shine?.addColorStop(0,'rgba(255,255,255,.24)');shine?.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=shine||'rgba(255,255,255,.1)';c.beginPath();c.roundRect(rect.x,rect.y,rect.width,rect.height,rad);c.fill();
+  if(!flatBackground){const shine=c.createLinearGradient(0,rect.y,0,rect.y+rect.height*.5);shine?.addColorStop(0,'rgba(255,255,255,.24)');shine?.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=shine||'rgba(255,255,255,.1)';c.beginPath();c.roundRect(rect.x,rect.y,rect.width,rect.height,rad);c.fill();}
   const icon=compact?Math.min(44,rect.height-16):tight?46:54,ix=rect.x+14,iy=rect.y+(rect.height-icon)/2;c.fillStyle='rgba(255,255,255,.22)';c.beginPath();c.roundRect(ix,iy,icon,icon,compact?14:16);c.fill();drawIcon(c,card.icon,ix+icon/2,iy+icon/2,icon*.56,'#FFFFFF');
   const go=compact||tight?32:38,gx=rect.x+rect.width-14-go,gy=rect.y+(rect.height-go)/2;c.fillStyle='rgba(0,0,0,.18)';c.beginPath();c.arc(gx+go/2,gy+go/2+3,go/2,0,Math.PI*2);c.fill();c.fillStyle='#FFFFFF';c.beginPath();c.arc(gx+go/2,gy+go/2,go/2,0,Math.PI*2);c.fill();drawIcon(c,'play',gx+go/2+1,gy+go/2,go*.48,card.go);
   const tx=ix+icon+12,tw=gx-tx-8,titleY=rect.y+rect.height*(compact?.36:.28);
@@ -105,6 +107,7 @@ function modeCards(c:CanvasRenderingContext2D,rows:Rect[],selected:number,tight:
   if(i===selected){c.font=`800 11px ${OCEAN.fonts.body}`;const lw=c.measureText(badge).width+18,lx=rect.x+rect.width-14-lw,ly=rect.y-9;
    c.fillStyle='#C9770A';c.beginPath();c.roundRect(lx,ly+2,lw,20,10);c.fill();const lg=c.createLinearGradient(0,ly,0,ly+20);lg?.addColorStop(0,'#FFE27A');lg?.addColorStop(1,'#FFB31F');c.fillStyle=lg||'#FFD24D';c.beginPath();c.roundRect(lx,ly,lw,20,10);c.fill();
    c.fillStyle='#5A2C00';c.textAlign='center';c.textBaseline='middle';c.fillText(badge,lx+lw/2,ly+10);}
+  if(flatBackground)c.restore();
  });
 }
 /**
@@ -171,7 +174,7 @@ export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:nu
  const gold=c.createLinearGradient(0,v.logoY-size/2,0,v.logoY+size/2);gold?.addColorStop(0,'#FFFFFF');gold?.addColorStop(.55,'#FFE27A');gold?.addColorStop(1,'#FFB31F');c.fillStyle=gold||'#FFE27A';c.fillText(name,width/2,v.logoY,width-32);spaced.letterSpacing='0px';
  if(v.tagY!==undefined)canvasText(c,'圆形弹球 · 击碎星际砖墙',width/2,v.tagY,width-40,13,'#A9C1DE','center');
 
- modeCards(c,v.rows,selected,v.tight,false,'上次玩过');
+ modeCards(c,v.rows,selected,v.tight,false,'上次玩过',true);
  // Level map: gold-edged wide button with the star total.
  {const m=v.map;const g=c.createLinearGradient(0,m.y,0,m.y+m.height);g?.addColorStop(0,'rgba(255,210,77,.18)');g?.addColorStop(1,'rgba(255,210,77,.05)');c.fillStyle=g||'rgba(255,210,77,.1)';c.strokeStyle='rgba(255,210,77,.6)';c.lineWidth=1.2;c.beginPath();c.roundRect(m.x,m.y,m.width,m.height,16);c.fill();c.stroke();
   c.font=`900 19px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#FFD24D';c.fillText('★',m.x+26,m.y+m.height/2+1);
