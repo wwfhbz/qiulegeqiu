@@ -41,11 +41,11 @@ it('道具、多球上限、五条命和继续挑战沿用网页版Game',()=>{
 });
 it('网络异常不阻止单机开始、暂停、重开；结束可跳过成绩登记',async()=>{
  const f=fixture(),app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});app.game.start();for(const b of app.game.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});app.game.update(C.step);expect(app.game.state).toBe('ready');app.game.reset();app.game.start();expect(app.game.state).toBe('running');
- const request=new WechatApi(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await expect(request.request('/leaderboard')).rejects.toThrow('网络暂不可用');expect(app.game.state).toBe('running');
+ const request=new WechatApi(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await expect(request.request('/leaderboard')).rejects.toThrow('请求未成功');expect(app.game.state).toBe('running');
 });
 it('微信登录只提交临时代码，会话持久化和CSRF正确，无openid或分数认证',async()=>{
  const f=fixture();f.wx.login=o=>o.success({code:'temporary-code'});const token='a'.repeat(43),csrfToken='csrf-token';
- f.wx.request=o=>{f.requests.push(o);if(o.url.endsWith('/wechat/login'))o.success({statusCode:200,data:{token,csrfToken,expiresAt:Date.now()+60000}});else o.success({statusCode:200,data:o.url.includes('/me?')?{csrfToken,player:null,best:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'}:{ok:true}});};
+ f.wx.request=o=>{f.requests.push(o);if(o.url.endsWith('/wechat/login'))o.success({statusCode:200,data:{token,csrfToken,expiresAt:Date.now()+30*86400000}});else o.success({statusCode:200,data:o.url.includes('/me?')?{csrfToken,player:null,best:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'}:{ok:true}});};
  const api=new WechatApi(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await Promise.all([api.login(),api.login()]);expect(f.requests).toHaveLength(1);expect(f.requests[0].data).toEqual({code:'temporary-code'});
  await api.request('/challenges',{rulesVersion:'test'});const challenge=f.requests.find(r=>r.url.endsWith('/challenges'))!;expect(challenge.header.authorization).toBe('Bearer '+token);expect(challenge.header['x-csrf-token']).toBe(csrfToken);
  const back=new WechatApi(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});expect(back.authenticated).toBe(true);
@@ -56,7 +56,7 @@ it('生产禁止HTTP、本地开发可显式HTTP；分享不携带凭据或未�
  let share:(()=>{title:string;query?:string})|undefined;f.wx.onShareAppMessage=fn=>{share=fn;};new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});expect(share!().title).toContain('球球出击');expect(share!().query).toBe('source=friend');expect(JSON.stringify(share!())).not.toMatch(/token|openid|session/);
 });
 it('异步微信登录在后台完成时仍保持暂停，不会回到前台自动发射',async()=>{
- const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','on');let pending:Parameters<Wx['login']>[0]|undefined;f.wx.login=o=>{pending=o;};f.wx.showModal=o=>o.success?.({confirm:true});f.wx.request=o=>o.success({statusCode:200,data:o.url.endsWith('/wechat/login')?{token:'b'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+60000}:{csrfToken:'csrf',rulesVersion:RULES_VERSION,player:null,best:null}});
+ const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','on');let pending:Parameters<Wx['login']>[0]|undefined;f.wx.login=o=>{pending=o;};f.wx.showModal=o=>o.success?.({confirm:true});f.wx.request=o=>o.success({statusCode:200,data:o.url.endsWith('/wechat/login')?{token:'b'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+30*86400000}:{csrfToken:'csrf',rulesVersion:RULES_VERSION,player:null,best:null}});
  const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});const starting=(app as unknown as {activate():Promise<void>}).activate();await vi.waitFor(()=>expect(pending).toBeDefined());f.events.hide();pending!.success({code:'late-login'});await starting;expect(app.game.state).toBe('paused');expect(app.game.journal.tick).toBe(0);f.events.show();expect(app.game.state).toBe('paused');
 });
 it('选择单机不会继承上一轮联网标记或暗中调用微信登录',async()=>{
@@ -73,7 +73,7 @@ it('新版品牌与Canvas HUD读取同一个真实生命源，逐轮立即显示
 });
 it('微信个人会话失效不能隐藏公开全球榜，只有一个榜单且可刷新',async()=>{
  const f=fixture();f.wx.login=o=>o.success({code:'login-code'});f.wx.request=o=>{
-  if(o.url.endsWith('/wechat/login'))return o.success({statusCode:200,data:{token:'c'.repeat(43),csrfToken:'proof',expiresAt:Date.now()+60000}});
+  if(o.url.endsWith('/wechat/login'))return o.success({statusCode:200,data:{token:'c'.repeat(43),csrfToken:'proof',expiresAt:Date.now()+30*86400000}});
   if(o.url.includes('/leaderboard?'))return o.success({statusCode:200,data:{board:'endless',rankingRulesVersion:ENDLESS_RULES_VERSION,rankingScope:ENDLESS_RANKING_SCOPE,items:[{rank:1,display_name:'中国·公开榜玩家',score:10,reached_level:1}],nextOffset:null}});
   o.success({statusCode:401,data:{message:'登录状态失效'}});
  };const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await app.api.login();await (app as unknown as {board():Promise<void>}).board();
@@ -81,13 +81,13 @@ it('微信个人会话失效不能隐藏公开全球榜，只有一个榜单且�
 });
 it('重置数据库后旧微信凭据失效：身份GET只续登一次，随后可重新登记',async()=>{
  const f=fixture();let logins=0,reads=0;f.wx.login=o=>{logins++;o.success({code:'new-code-'+logins});};f.wx.request=o=>{
-  if(o.url.endsWith('/wechat/login'))return o.success({statusCode:200,data:{token:(logins===1?'a':'b').repeat(43),csrfToken:'proof',expiresAt:Date.now()+60000}});
+  if(o.url.endsWith('/wechat/login'))return o.success({statusCode:200,data:{token:(logins===1?'a':'b').repeat(43),csrfToken:'proof',expiresAt:Date.now()+30*86400000}});
   if(++reads===1)return o.success({statusCode:401,data:{message:'旧会话已失效'}});
   o.success({statusCode:200,data:{csrfToken:'proof',player:null,best:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'}});
  };const api=new WechatApi(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await api.login();const me=await api.me();expect(me.player).toBeNull();expect(me.rankingAvailable).toBe(true);expect(logins).toBe(2);expect(reads).toBe(2);expect(api.authenticated).toBe(true);
 });
 it('持续401有明确终止，旧写请求绝不在新身份下自动重放',async()=>{
- const f=fixture();let logins=0,posts=0,reads=0;f.wx.login=o=>{logins++;o.success({code:'code-'+logins});};f.wx.request=o=>{if(o.url.endsWith('/wechat/login'))return o.success({statusCode:200,data:{token:'a'.repeat(43),csrfToken:'proof',expiresAt:Date.now()+60000}});if(o.method==='POST')posts++;else reads++;o.success({statusCode:401,data:{message:'会话不存在'}});};
+ const f=fixture();let logins=0,posts=0,reads=0;f.wx.login=o=>{logins++;o.success({code:'code-'+logins});};f.wx.request=o=>{if(o.url.endsWith('/wechat/login'))return o.success({statusCode:200,data:{token:'a'.repeat(43),csrfToken:'proof',expiresAt:Date.now()+30*86400000}});if(o.method==='POST')posts++;else reads++;o.success({statusCode:401,data:{message:'会话不存在'}});};
  const api=new WechatApi(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await expect(api.me()).rejects.toThrow('会话不存在');expect(logins).toBe(2);expect(reads).toBe(2);
  logins=0;await api.login();await expect(api.request('/players',{nickname:'重新登记',regionCode:'ISO:CN'})).rejects.toThrow('会话不存在');expect(logins).toBe(1);expect(posts).toBe(1);
 });
