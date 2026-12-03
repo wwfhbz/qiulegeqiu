@@ -46,3 +46,9 @@ it('不能把旧隔离API当永久统一榜：必须声明稳定的全版本范�
  expect(()=>assertEndlessBoard({board:'endless',rankingRulesVersion:ENDLESS_RULES_VERSION})).toThrow('永久统一');
  expect(()=>assertEndlessBoard({board:'endless',rankingScope:ENDLESS_RANKING_SCOPE,rankingRulesVersion:'future-metadata'})).not.toThrow();
 });
+it('2.37 分享卡：超人球球插画卡（1000×800），分数卡有模式/阶段/分数/挑战按钮，普通卡是邀请文案',async()=>{
+ const f=wxFixture(),share=await scoreShare(f.wx,{mode:'endless',score:18600,detail:'第 12 阶段'});expect(share.title).toContain('18600');
+ for(const t of ['球球出击','无尽模式 · 第 12 阶段','我的得分','18,600','你能超过我吗？ ▶','砰！'])expect(f.texts).toContain(t);
+ const g=wxFixture();const {drawShareCard}=await import('../wechat-game/src/social/ShareCard');const {context}=await import('../wechat-game/src/CanvasAdapter');
+ const canvas=g.wx.createCanvas();drawShareCard(context(canvas));for(const t of ['两章 24 关闯关','一起来挑战！ ▶'])expect(g.texts).toContain(t);expect(g.texts).not.toContain('我的得分');
+});

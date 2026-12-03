@@ -45,6 +45,8 @@ const TRAIL_GLOW:Record<Exclude<TrailSkin,'none'>,string>={comet:'#BDEBFF',heart
 export class Renderer {
   private ctx: Ctx;
   private startHint=new StartHint();
+  /** 2.37: draw only the field (no start card, no aim line) — used for the share picture. */
+  clean=false;
   private cache:CanvasSurface;
   private badges?:CanvasSurface;private badgeKinds:PowerKind[]=['triple','wide','halve','life','bomb','plus3','pierce','fire','lightning'];
   private backdrop?:CanvasSurface;private backdropKey='';private exitMark=0;
@@ -448,7 +450,7 @@ export class Renderer {
     if(wide){const k=p.wideRemaining/p.wideDuration;c.fillStyle='rgba(255,255,255,.12)';c.fillRect(p.paddleX-pw/2,py+C.paddle.height+7,pw,3);c.fillStyle=k<.3&&Math.sin(now/70)>0?OCEAN.colors.warning:OCEAN.paddle.wide;c.fillRect(p.paddleX-pw/2,py+C.paddle.height+7,pw*k,3);}
 
     // Ready: dotted launch guide from the waiting ball.
-    if(ready){const ball=p.balls[0];if(ball){const tx=a.x-ball.x,ty=a.y+a.radius-12-ball.y,len=Math.hypot(tx,ty)||1,ux=tx/len,uy=ty/len,off=(now/40)%14;c.fillStyle=rgba(OCEAN.colors.accent,.7);for(let d=14+off;d<130;d+=14){c.globalAlpha=.75*(1-d/130);c.beginPath();c.arc(ball.x+ux*d,ball.y+uy*d,2,0,Math.PI*2);c.fill();}c.globalAlpha=1;}}
+    if(ready&&!this.clean){const ball=p.balls[0];if(ball){const tx=a.x-ball.x,ty=a.y+a.radius-12-ball.y,len=Math.hypot(tx,ty)||1,ux=tx/len,uy=ty/len,off=(now/40)%14;c.fillStyle=rgba(OCEAN.colors.accent,.7);for(let d=14+off;d<130;d+=14){c.globalAlpha=.75*(1-d/130);c.beginPath();c.arc(ball.x+ux*d,ball.y+uy*d,2,0,Math.PI*2);c.fill();}c.globalAlpha=1;}}
 
     // Endless powers: burning patches and comet / flame trails under the balls.
     const piercing=p.pierceRemaining>0,burning=p.fireRemaining>0;
@@ -513,7 +515,7 @@ export class Renderer {
     if(now<this.flashUntil){c.globalAlpha=this.flashAlpha*(this.flashUntil-now)/Math.max(1,this.flashUntil-this.flashStart);c.fillStyle=this.flashColor;c.beginPath();c.arc(a.x,a.y,a.radius,0,Math.PI*2);c.fill();c.globalAlpha=1;}
 
     // Ready card: level title above the tap hint.
-    const hintAlpha=this.startHint.alpha(ready,now);
+    const hintAlpha=this.clean?0:this.startHint.alpha(ready,now);
     if(hintAlpha>0){
       c.save();c.globalAlpha=Math.min(1,hintAlpha/.7);c.textAlign='center';c.textBaseline='middle';
       const fontSize=Math.max(30,Math.min(46,16*VIEW.width/Math.max(1,this.host.viewport().width)));

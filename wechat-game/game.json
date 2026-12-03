@@ -2,7 +2,7 @@
   "deviceOrientation": "portrait",
   "showStatusBar": false,
   "networkTimeout": {
-    "request": 6000
+    "request": 15000
   },
   "openDataContext": "open-data"
 }
