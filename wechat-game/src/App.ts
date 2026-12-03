@@ -5,6 +5,7 @@ import {CloudSync} from './social/CloudSync';
 import {FriendAccess} from './social/FriendAccess';
 import {FriendBoard} from './social/FriendBoard';
 import {Profile} from './social/Profile';
+import {drawShareCard,SHARE_CARD,type ShareScene} from './social/ShareCard';
 import {scoreShare,shareTitle} from './social/Share';
 import {ball as defaultAvatar} from '../../src/online/ranking/Artwork';
 import {touchPoint} from './TouchPoint';
@@ -133,7 +134,7 @@ export class MiniGameApp {
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
   wx.onHide(()=>this.hide());wx.onShow(()=>{this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();});wx.onWindowResize?.(()=>this.resize());
   this.watchUpdates();
-  wx.showShareMenu({menus:['shareAppMessage']});wx.onShareAppMessage(()=>this.shareData());this.makeShareImage();
+  wx.showShareMenu({menus:['shareAppMessage']});wx.onShareAppMessage(()=>this.shareData());if(typeof setTimeout==='function')setTimeout(()=>this.makeShareImage(),1500);else this.makeShareImage();// after the arena has been drawn once
  }
  resize(){this.profile?.clearButton();const w=this.wx.getWindowInfo();const menu=this.wx.getMenuButtonBoundingClientRect?.();this.view=layout(w.windowWidth,w.windowHeight,w.safeArea?.top,w.safeArea?.bottom,menu?.bottom,menu?.top,menu?.left);this.dpr=Math.min(w.pixelRatio||1,2);
   this.canvas.width=Math.round(w.windowWidth*this.dpr);this.canvas.height=Math.round(w.windowHeight*this.dpr);this.backgroundFill=undefined;this.renderer.resize();}
@@ -635,7 +636,7 @@ export class MiniGameApp {
  private trackRunEnd(runs:number){const g=this.game,last=g.journal.events.at(-1),seconds=Math.round((last?.tick??0)*C.step),data={mode:g.mode,reached:g.reachedLevel,seconds,revives:g.revivesUsed,score:g.score.total};
   this.analytics.track('run_end',data);if(g.mode==='campaign')this.analytics.track('level_fail',{level:g.levels.current.number,seconds,revives:g.revivesUsed});
   if(runs===1)this.analytics.track('first_run',data);}
- private result(){this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);if(this.game.mode==='endless')this.daily.record('endless',1);this.submitState='idle';if(this.online)void this.autoSubmit();this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total}).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
+ private result(){this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);if(this.game.mode==='endless')this.daily.record('endless',1);this.submitState='idle';if(this.online)void this.autoSubmit();this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total,detail:this.shareDetail()},this.shareScene()).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
  /** Full-screen result page; it stays up (also after the leaderboard or a dialog closes) until a mode is chosen. */
  private resultPage(){const g=this.game,endless=g.mode==='endless',field=g.physics.endless,s=g.journal.summary(g.score.total,g.reachedLevel,g.state==='victory'),reward=this.rewardAction();
   const view={mode:g.mode,title:g.state==='victory'?'全部关卡突破！':endless?'挑战结束':'生命耗尽',score:g.score.total,
@@ -760,7 +761,7 @@ export class MiniGameApp {
   const ticket=await this.modal('输入网页绑定码','请在已登录的网页排行榜生成；不要使用他人的绑定码。','绑定','取消',true);if(!ticket.confirm)return;
   await this.api.request('/wechat/bind',{ticket:ticket.content?.trim()});this.me=await this.api.me();this.toast('已绑定原网页玩家');this.settings();});}
  private async appeal(){return this.task(async()=>{if(!this.api.authenticated)throw Error('请先在开始挑战时选择联网登录');const r=await this.modal('账号与隐私申诉','请说明更正、注销或删除请求，不要填写密码。','提交','取消',true);if(r.confirm){await this.api.request('/appeals',{message:r.content||''});this.toast('申诉已提交');}});}
- private async shareScore(){if(this.sharing||(this.game.state!=='gameOver'&&this.game.state!=='victory'))return;this.sharing=true;try{const data=await scoreShare(this.wx,{mode:this.game.mode,score:this.game.score.total});this.wx.shareAppMessage(data);}catch{this.toast('分享暂不可用，可继续游戏');}finally{this.sharing=false;}}
+ private async shareScore(){if(this.sharing||(this.game.state!=='gameOver'&&this.game.state!=='victory'))return;this.sharing=true;try{const data=await scoreShare(this.wx,{mode:this.game.mode,score:this.game.score.total,detail:this.shareDetail()},this.shareScene());this.wx.shareAppMessage(data);}catch{this.toast('分享暂不可用，可继续游戏');}finally{this.sharing=false;}}
  private friends(){
   this.game.pause();this.boardRevision++;this.boardLoading=false;
   const access=new FriendAccess(this.wx);let accessRevision=0;
@@ -780,5 +781,19 @@ export class MiniGameApp {
   {label:'返回排行榜',half:true,run:()=>void this.board()},{label:'关闭',run:()=>{this.profile.clearButton();this.panel.close();}}
  ]);}
  private shareData(){if(this.game.state==='gameOver'||this.game.state==='victory')return {title:shareTitle({mode:this.game.mode,score:this.game.score.total}),imageUrl:this.scoreShareImage,query:'source=score&mode='+this.game.mode};return {title:this.me?.best?`${GAME_NAME}：我的最高纪录 ${this.me.best.score} 分，一起突破！`:`${GAME_NAME}：24 关弹球挑战，一起突破！`,imageUrl:this.shareImage,query:'source=friend'};}
- private makeShareImage(){const card=this.wx.createCanvas();card.width=500;card.height=400;const c=context(card);c.fillStyle=OCEAN.colors.background;c.fillRect(0,0,500,400);c.strokeStyle=OCEAN.colors.border;c.lineWidth=2;c.beginPath();c.arc(250,190,145,0,Math.PI*2);c.stroke();for(let y=90;y<220;y+=18)for(let x=155;x<350;x+=18)if(Math.hypot(x-250,y-190)<130){c.fillStyle=brickColor(Math.floor((y-90)/18),40);c.fillRect(x,y,14,14);}c.fillStyle=OCEAN.paddle.body;c.fillRect(195,310,110,8);c.fillStyle=OCEAN.ball.body;c.beginPath();c.arc(245,270,6,0,Math.PI*2);c.fill();c.font='bold 30px sans-serif';c.textAlign='center';c.fillText(GAME_NAME,250,375);card.toTempFilePath?.({success:r=>{this.shareImage=r.tempFilePath;}});}
+ /** Stage or level shown on the share card. */
+ private shareDetail(){const g=this.game;return g.mode==='endless'?`第 ${g.reachedLevel} 阶段`:`第 ${g.levels.current.number} 关`;}
+ /**
+  * 2.37: the arena canvas as drawn in the game (what the player sees) for the share card, with the fist landing
+  * just under the lowest brick near the middle (campaign), or mid-field (endless / no bricks).
+  */
+ private shareScene():ShareScene|undefined{const a=this.arena as unknown as {width:number;height:number};if(!a.width||!a.height)return undefined;
+  // Redraw the field once without the start card or aim line; the next game frame draws it normally again.
+  try{this.renderer.clean=true;this.renderer.draw(this.game.physics,false,this.previous||0);}catch{/* keep the last frame */}finally{this.renderer.clean=false;}
+  let hit={u:.42,v:.42};const g=this.game;
+  if(!g.physics.endless){const b=g.physics.blocks;let best=-1;for(let i=0;i<b.alive.length;i++){if(!b.alive[i])continue;const x=b.left+i%b.cols*b.step+b.size/2,y=b.top+Math.floor(i/b.cols)*b.step+b.size;if(Math.abs(x-C.arena.x)<70&&y>best)best=y;}
+   if(best>0)hit={u:(C.arena.x-60-VIEW.x)/VIEW.width,v:Math.min(.46,(best+6-VIEW.y)/VIEW.height)};}
+  return {image:this.arena as unknown as CanvasImageSource,width:a.width,height:a.height,hit};}
+ /** Plain (non-score) share card: the 2.37 superhero card with the invitation. */
+ private makeShareImage(){const card=this.wx.createCanvas();card.width=SHARE_CARD.width;card.height=SHARE_CARD.height;drawShareCard(context(card),{},this.shareScene());card.toTempFilePath?.({success:r=>{this.shareImage=r.tempFilePath;}});}
 }
