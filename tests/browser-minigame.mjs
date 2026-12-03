@@ -29,7 +29,8 @@ try{
    window.wx={createCanvas(){const c=doc.createElement('canvas');if(canvases++===0){c.style.width=innerWidth+'px';c.style.height=innerHeight+'px';doc.body.append(c);}return c;},getWindowInfo:()=>({windowWidth:innerWidth,windowHeight:innerHeight,pixelRatio:devicePixelRatio,safeArea:{top:44,bottom:innerHeight-34,left:0,right:innerWidth}}),getMenuButtonBoundingClientRect:()=>({bottom:80,left:innerWidth-90}),
     onTouchStart:f=>__touch.down=f,onTouchMove:f=>__touch.move=f,onTouchEnd:f=>__touch.up=f,onTouchCancel:f=>__touch.cancel=f,onHide:f=>__life.hide=f,onShow:f=>__life.show=f,onWindowResize:()=>{},
     login:o=>o.success({code:'browser-harness:'+Math.random()}),request:o=>fetch(o.url,{method:o.method,headers:o.header,body:o.method==='POST'?JSON.stringify(o.data):undefined}).then(async r=>o.success({statusCode:r.status,data:await r.json()})).catch(()=>o.fail()),
-    getStorageSync:k=>JSON.parse(localStorage.getItem(k)||'null'),setStorageSync:(k,v)=>localStorage.setItem(k,JSON.stringify(v)),removeStorageSync:k=>localStorage.removeItem(k),
+    getStorageSync:k=>k==='qiulegeqiu:wechat-tutorial:v1'&&!localStorage.getItem(k)?{basics:true,power:true,lost:true,sink:true}:JSON.parse(localStorage.getItem(k)||'null'),// 2.32: start past the new-player guide
+setStorageSync:(k,v)=>localStorage.setItem(k,JSON.stringify(v)),removeStorageSync:k=>localStorage.removeItem(k),
     showModal:o=>o.success?.({confirm:true,content:'兼容测试'+innerWidth}),showToast:()=>{},showActionSheet:()=>{},showShareMenu:()=>{},onShareAppMessage:f=>window.__share=f,shareAppMessage:o=>__shares.push(o),requirePrivacyAuthorize:o=>o.success()};
    // A browser document exists only inside the wx mock; game code must not access it.
    const script=doc.createElement('script');script.src='/game.js';doc.body.append(script);

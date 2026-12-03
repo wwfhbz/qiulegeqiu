@@ -55,6 +55,7 @@ import {Analytics} from './Analytics';
 import {RewardGate} from './RewardGate';
 import {CloudSave,type SaveSummary} from './CloudSave';
 import {AvatarCache} from './social/AvatarCache';
+import {Tutorial,spotlight,finger,card,MOVE_GOAL,type Spot,type TipKind} from './Tutorial';
 import type {WechatInfo} from './social/Profile';
 import {loadSkinArt} from '../../src/SkinPaint';
 import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
@@ -68,7 +69,7 @@ function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/
 /** Candy key in custom colours (top, bottom, drop edge): the dark gear key and the pink skins key. */
 function flatCandy(c:CanvasRenderingContext2D,r:Rect,[top,bottom,edge]:[string,string,string]){c.fillStyle=edge;c.beginPath();c.roundRect(r.x,r.y+3,r.width,r.height,12);c.fill();const g=c.createLinearGradient(0,r.y,0,r.y+r.height);g?.addColorStop(0,top);g?.addColorStop(1,bottom);c.fillStyle=g||bottom;c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,12);c.fill();c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=1;c.stroke();}
 export class MiniGameApp {
- readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly cloudSave!:CloudSave;readonly inventory!:Inventory;readonly daily!:DailyBonus;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
+ readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly cloudSave!:CloudSave;readonly tutorial!:Tutorial;readonly inventory!:Inventory;readonly daily!:DailyBonus;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
  readonly platform:WechatPlatform;readonly profile:Profile;private cloud:CloudSync;private scoreShareImage?:string;private sharing=false;
  private rankingArt?:CanvasImageSource;
  private backgroundFill?:CanvasGradient|string;
@@ -85,7 +86,9 @@ export class MiniGameApp {
   // 2.25 artwork skins (painted fallback until each image has loaded).
   loadSkinArt('assets/skins/',()=>wx.createImage?.());
   this.ctx=context(this.canvas);context(this.arena);context(cache);
-  this.api=new WechatApi(wx,config);this.profile=new Profile(wx);this.panel.avatars=new AvatarCache(()=>wx.createImage?.());this.cloud=new CloudSync(wx,this.api);
+  this.api=new WechatApi(wx,config);this.profile=new Profile(wx);this.panel.avatars=new AvatarCache(()=>wx.createImage?.());
+  // 2.32 新手引导: players who already finished a run skip the hands-on first-run steps.
+  this.tutorial=new Tutorial({read:k=>this.platform.read(k),write:(k,v)=>this.platform.write(k,v)},(Number(this.platform.read(SETTING.runs))||0)>=1);this.cloud=new CloudSync(wx,this.api);
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
   // Level map stars (this phone only; never part of scoring).
   this.progress=new CampaignProgress({read:()=>{const v=this.platform.read(STARS_KEY);return typeof v==='string'?v:null;},write:v=>this.platform.write(STARS_KEY,v)});
@@ -143,7 +146,7 @@ export class MiniGameApp {
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
   else if(this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='levelComplete'||this.game.state==='gameOver')){if(this.game.state==='gameOver'&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);}if(!this.guide)this.practicePanel();}
   else if(!this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='gameOver'||this.game.state==='victory')&&this.lastEnd===this.game.journal.generation)this.resultPage();
-  this.game.update(dt);this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.panel.netStatus=this.netStatus;this.draw(now);this.drawShardPop();
+  this.game.update(dt);this.tutorialTick();this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.panel.netStatus=this.netStatus;this.draw(now);this.drawShardPop();
   if(!this.game.practice&&(this.game.state==='gameOver'||this.game.state==='victory')&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.result();}
   // The banner lives only at the bottom of the result page, never during play.
   if(this.panel.resultView&&!this.guide)this.ads.showBanner(this.view.width,this.view.height,this.view.bottom);else this.ads.hideBanner();
@@ -222,13 +225,17 @@ export class MiniGameApp {
   this.panel.draw(c,v.width,(this.panel.ranking||this.panel.friend)?v.titleY:v.hudY,v.bottom,now,g.state!=='paused',this.lowDevice||v.width<360,this.rankingArt,this.dpr);
   if(this.panel.title==='我的资料'){if(this.profile.image){try{c.drawImage(this.profile.image,v.width-56,v.hudY+8,32,32);}catch{defaultAvatar(c,v.width-40,v.hudY+24,16);}}else defaultAvatar(c,v.width-40,v.hudY+24,16);}
   // The guide also shows after a lost campaign level (no full-screen result page there).
+  if(this.tutorial.active&&!this.panel.open&&!this.titleOpen)this.drawTutorial(c,now);
   if(this.guide)this.drawGuide(c,now);
  }
  private down(e:TouchEvent){
   if(this.touch)return;const t=e.changedTouches[0],point=t&&touchPoint(t);if(!point)return;this.game.audio.unlock();const {x,y}=point;
+  // 2.32: a tip takes the whole tap; the skip link ends the guide.
+  if(this.tutorial.tip&&!this.panel.open){this.touch={id:t.identifier,x,y,mode:undefined,moved:false,lastY:y,drag:false};this.tipTouch=true;return;}
+  if(this.tutorial.step&&this.tutorialSkip&&inside(this.tutorialSkip,x,y)&&!this.panel.open){this.tutorial.skip();this.toast('已跳过新手引导，可在设置中重看');return;}
   this.touch={id:t.identifier,x,y,mode:!this.panel.ranking&&!this.panel.friend&&!this.titleOpen?this.view.modeTabs.find(tab=>inside(tab,x,y))?.mode:undefined,moved:false,lastY:y,drag:!this.guide&&!this.panel.open&&(inside(this.view.arena,x,y)||inside(this.view.pad,x,y))&&!this.actions.some(a=>inside(a.rect,x,y))};
   // Relative steering: touching never moves the paddle; sliding moves it by the same distance.
-  if(this.touch.drag){this.steer.start(this.worldX(x));if(!this.busy&&!this.boardLoading)startFromPlayfield(this.game,()=>void this.activate());}
+  if(this.touch.drag){this.steer.start(this.worldX(x));if(!this.busy&&!this.boardLoading&&!this.tutorial.holdsLaunch)startFromPlayfield(this.game,()=>void this.activate());}
  }
  private move(e:TouchEvent){
   const active=this.touch;if(!active)return;const t=e.touches.find(t=>t.identifier===active.id),point=t&&touchPoint(t);if(!point)return;
@@ -237,6 +244,7 @@ export class MiniGameApp {
  }
  private up(e:TouchEvent){
   const active=this.touch;if(!active)return;const t=e.changedTouches.find(t=>t.identifier===active.id);if(!t)return;this.touch=undefined;this.steer.end();
+  if(this.tipTouch){this.tipTouch=false;this.closeTip();return;}
   const point=touchPoint(t);if(!point||active.moved||active.drag)return;
   if(this.guide){this.guide=false;return;}
   if(active.mode){const tab=this.view.modeTabs.find(tab=>tab.mode===active.mode);if(tab&&inside(tab,point.x,point.y))void this.requestMode(active.mode);return;}
@@ -341,6 +349,7 @@ export class MiniGameApp {
     if(this.api.authenticated){this.toast('已联网，进度会自动云端备份');void this.cloudSave.sync();return;}
     this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.toast('已开启联网，网络连接后会自动登录');});});}});
   if(netOn&&!this.api.authenticated)actions.splice(4,0,{label:this.loginError?'重新登录':'立即登录',icon:'restart',run:()=>{this.toast('正在登录…');this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.wx.showModal({title:'登录没有成功',content:this.loginError,showCancel:false});if(this.panel.title==='设置')this.settings();});}});
+  actions.push({label:'重看新手引导',run:()=>{this.tutorial.reset();this.toast('下一局开始时重新显示新手引导');done();}});
   actions.push({label:'完成',primary:true,run:done});
   const net=netOn?(this.api.authenticated?'联网：已登录':this.netConsent===undefined&&!this.loginError?'联网：已开启（开局时自动登录）':`联网：未登录${this.loginError?`（${this.loginError}）`:''}`):'联网：已关闭（单机模式）';
   this.panel.show('设置',[this.me?.best?`我的历史最高：${this.me.best.score}，排名 ${this.me.best.rank}`:net],actions);
@@ -443,6 +452,32 @@ export class MiniGameApp {
   this.wx.showModal({title:'发现新版本',content:'新版本已经准备好，重启后即可使用。你的进度、碎片和皮肤都会保留。',showCancel:false,confirmText:'立即重启',success:()=>{try{this.wx.getUpdateManager?.()?.applyUpdate();}catch{/* Applied on the next cold start. */}}});}
  private maybeInterstitial(){const runs=Number(this.platform.read(SETTING.runs))||0,now=Date.now();if(runs<3||now-this.lastInterstitial<180000)return;this.lastInterstitial=now;this.ads.showInterstitial();}
  /** One-time card after the second finished run: how to find the game again from 我的小程序. */
+ /** 2.32 新手引导 ------------------------------------------------------------------------------------------------- */
+ private tipTouch=false;private tipPaused=false;private tutorialSkip?:Rect;private lastTargetX=0;
+ /** World point → screen point (the play view is drawn into v.arena at v.scale). */
+ private screen(wx:number,wy:number){const v=this.view;return {x:v.arena.x+(wx-VIEW.x)*v.scale,y:v.arena.y+(wy-VIEW.y)*v.scale};}
+ /** Advance the guide from the game state; open a situational tip the first time it matters. */
+ private tutorialTick(){const g=this.game,t=this.tutorial,v=this.view;if(this.panel.open||this.titleOpen||this.busy){this.lastTargetX=g.physics.targetX;return;}
+  if(g.state==='ready'&&g.readyReason==='initial'&&!g.practice||g.state==='ready'&&g.practice&&g.journal.events.length===0)t.beginRun();
+  if(t.step==='move')t.onSlide(g.physics.targetX-this.lastTargetX);this.lastTargetX=g.physics.targetX;
+  if(t.step&&g.state==='running')t.onLaunch();
+  if(t.tip||!t.wants('power')&&!t.wants('lost')&&!t.wants('sink'))return;
+  const open=(kind:TipKind,spot:Spot,pause:boolean)=>{if(!t.show(kind,spot))return;if(pause&&g.state==='running'){g.pause();this.tipPaused=true;}};
+  if(g.state==='running'&&t.wants('power')){const item=g.physics.powers.items.find(p=>p.alive&&p.y>VIEW.y+40);if(item){const p=this.screen(item.x,item.y),r=Math.max(26,C.power.radius*v.scale*2.2);open('power',{x:p.x-r,y:p.y-r,width:r*2,height:r*2,round:r},true);return;}}
+  if(g.state==='ready'&&g.readyReason==='lifeLost'&&t.wants('lost')){const w=g.physics.wall,a=this.screen(w.leftX-26,w.endpointY-24),b=this.screen(w.rightX+26,C.paddle.y+30);open('lost',{x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y,round:16},false);return;}
+  const field=g.physics.endless;if(field&&g.state==='running'&&field.descents>=1&&t.wants('sink')){const y=field.top+(field.floorRow+1)*field.step-1,a=this.screen(C.arena.x-C.arena.radius*.62,y-20),b=this.screen(C.arena.x+C.arena.radius*.62,y+20);open('sink',{x:a.x,y:a.y,width:b.x-a.x,height:b.y-a.y,round:14},true);}}
+ private closeTip(){if(!this.tutorial.dismiss())return;if(this.tipPaused&&this.game.state==='paused')this.game.start();this.tipPaused=false;this.previous=0;}
+ private drawTutorial(c:CanvasRenderingContext2D,now:number){const v=this.view,t=this.tutorial,g=this.game;c.save();this.tutorialSkip=undefined;
+  if(t.tip){const s=t.tip.spot;spotlight(c,v.width,v.height,s,now);const above=s.y>v.height*.5;card(c,v.width,t.tip.title,t.tip.lines,above?s.y:s.y+s.height,above,'点击任意位置继续');c.restore();return;}
+  if(t.step==='move'){const py=this.screen(0,C.paddle.y).y,s={x:v.arena.x+6,y:py-26,width:v.arena.width-12,height:Math.min(v.height-8,v.pad.y+v.pad.height)-(py-26),round:18};spotlight(c,v.width,v.height,s,now);
+   const sway=Math.sin(now/520),fx=v.width/2+sway*Math.min(110,s.width*.32),fy=s.y+s.height*.62;finger(c,fx,fy,now,false);
+   c.fillStyle='rgba(255,226,122,.85)';c.font=`900 18px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillText('‹',fx-34,fy);c.fillText('›',fx+34,fy);
+   const prog=Math.min(1,t.moved/MOVE_GOAL);card(c,v.width,'第 1 步：移动挡板',['按住屏幕下方，左右滑动','挡板会跟着你的手指移动'],s.y,true,`滑动进度 ${Math.round(prog*100)}%`);}
+  else if(t.step==='launch'&&g.state==='ready'){const r=Math.min(v.arena.width,v.arena.height)*.32,cx=v.width/2,cy=this.screen(C.arena.x,C.arena.y).y,s={x:cx-r,y:cy-r,width:r*2,height:r*2,round:r};spotlight(c,v.width,v.height,s,now);finger(c,cx,cy,now,true);
+   card(c,v.width,'第 2 步：发射小球',['点一下场地，小球就会发射','接住弹回的小球，打碎所有砖块'],s.y+s.height,false);}
+  // Skip link just under the score panel (clear of the top-bar keys), while the hands-on steps run.
+  if(t.step){const r={x:v.width-96,y:v.hudY+v.hudHeight+8,width:84,height:30};c.fillStyle='rgba(255,255,255,.14)';c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,15);c.fill();c.font=`700 12px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#EAF6FF';c.fillText('跳过引导',r.x+r.width/2,r.y+r.height/2);this.tutorialSkip=r;}
+  c.restore();}
  private drawGuide(c:CanvasRenderingContext2D,now:number){
   const v=this.view,menu=this.wx.getMenuButtonBoundingClientRect?.(),tx=(menu?.left??v.width-95)+22,ty=(menu?.bottom??v.top+32)+6;
   c.save();c.fillStyle='rgba(3,5,12,.72)';c.fillRect(0,0,v.width,v.height);
