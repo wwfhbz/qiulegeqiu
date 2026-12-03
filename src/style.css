@@ -332,6 +332,7 @@ header .mode-switch{margin-right:auto}
 .lm-total{padding:3px 10px;border-radius:99px;background:rgba(255,210,77,.16);color:#FFD24D;font-weight:800;font-size:13px}
 .lm-sub{margin:0;text-align:center;font-size:11px;color:#8FA6C8}
 /* A winding path: rows of three alternate direction. */
+.lm-tabs{display:flex;gap:8px}.lm-tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border-radius:14px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#EAF6FF;font:800 13px/1.2 inherit;cursor:pointer}.lm-tab small{font-size:11px;font-weight:700;color:#FFD24D}.lm-tab.on{background:#FFD24D;border-color:#FFD24D;color:#5A2C00}.lm-tab.on small{color:#7A4A00}.lm-tab.locked{opacity:.6}.lm-tab.locked small{color:#A9C1DE}
 .lm-nodes{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-flow:row dense;gap:10px;padding:6px 2px}
 .lm-nodes .lm-node:nth-child(6n+4){grid-column:3}.lm-nodes .lm-node:nth-child(6n+5){grid-column:2}.lm-nodes .lm-node:nth-child(6n+6){grid-column:1}
 .lm-node{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px 8px;border-radius:18px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#EAF6FF}

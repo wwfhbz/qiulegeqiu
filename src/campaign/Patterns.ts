@@ -1,5 +1,5 @@
 /**
- * Campaign 1.11 level layouts (pure geometry, no state). Each level paints the bowl with brick kinds as a function
+ * Campaign level layouts (1.11 chapter 1, 2.33 chapter 2) (pure geometry, no state). Each level paints the bowl with brick kinds as a function
  * of the cell centre in arena units: u to the right, v downwards, the arena radius = 1, origin at the arena centre.
  * The block grid later asks `cellKind` for every cell that fits the bowl; the same function draws the previews.
  */
@@ -60,4 +60,61 @@ const PATTERNS:readonly Pattern[]=[
   boss:{name:'星核',u:0,v:-.08,radius:.17,hp:80,shields:[{radius:.3,width:.06,gaps:2,gapDeg:40,speed:.7},{radius:.45,width:.06,gaps:2,gapDeg:34,speed:-.5}]}},
 ];
 export const CAMPAIGN_PATTERNS=PATTERNS;
+
+/**
+ * Campaign chapter 2 (levels 13–24, 2.33): twelve more pictures, built from the same brick kinds and boss rules.
+ * Faster balls, shorter paddles, narrower exits and fewer drops than chapter 1; bosses on 18 and 24.
+ */
+const SQ3=Math.sqrt(3),HEX=.19;
+/** Honeycomb centres covering the arena (pointy-top hexagons of size HEX). */
+const HEX_CENTRES:[number,number,boolean][]=[];
+for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++){const x=(i+(j&1)/2)*HEX*SQ3,y=j*HEX*1.5;if(Math.hypot(x,y)<1.25)HEX_CENTRES.push([x,y,((i%3)+3+j)%3===0]);}
+const BOLT:readonly [number,number][]=[[-.18,-.86],[.22,-.34],[-.12,-.18],[.26,.36],[.02,.3],[.16,.72]];
+function heart(u:number,v:number,s:number){const x=u/s,y=-(v+.02)/s+.15;const q=x*x+y*y-1;return q*q*q-x*x*y*y*y<0;}
+const CHAPTER2:readonly Pattern[]=[
+ {name:'月牙',shape:'新月',cell:(u,v)=>{
+  if(len(u-.45,v+.38)<.075||len(u-.3,v+.12)<.06||len(u-.55,v+.05)<.05)return Cell.Bomb;
+  const d=len(u+.08,v),inner=len(u-.2,v+.1);if(d<.74&&inner>.56)return Cell.Hard2;return Cell.Normal;}},
+ {name:'风车',shape:'风车',cell:(u,v)=>{const d=len(u,v);if(d<.09)return Cell.Steel;if(d<.16)return Cell.Hard2;
+  const a=bearing(u,v)-d*1.3;if(d<.84&&inGap(a,4,30)){return d>.7?Cell.Bomb:Cell.Hard2;}return Cell.Normal;}},
+ {name:'蜂巢',shape:'六边形',cell:(u,v)=>{let n1=Infinity,n2=Infinity,bomb=false;
+  for(const [x,y,b] of HEX_CENTRES){const e=len(u-x,v-y);if(e<n1){n2=n1;n1=e;bomb=b;}else if(e<n2)n2=e;}
+  if(n2-n1<.045)return Cell.Hard2;if(bomb&&n1<.06)return Cell.Bomb;return Cell.Normal;}},
+ {name:'钻石',shape:'菱形',cell:(u,v)=>{const m=Math.abs(u)+Math.abs(v+.02);
+  if(Math.abs(m-.66)<.03)return Math.abs(u)<.08||Math.abs(v+.02)<.08?Cell.Normal:Cell.Steel;
+  if(m<.62){if(m<.1)return Cell.Bomb;return Math.floor(m/.13)%2?Cell.Hard3:Cell.Hard2;}return Cell.Normal;}},
+ {name:'心锁',shape:'爱心',cell:(u,v)=>{const outer=heart(u,v,.74),inner=heart(u,v,.64);
+  if(outer&&!inner){if((v>.4&&Math.abs(u)<.1)||(v<-.2&&Math.abs(u)<.09))return Cell.Normal;return Cell.Steel;}
+  if(inner){if(len(u,v+.08)<.14)return Cell.Bomb;return Cell.Hard2;}return Cell.Normal;}},
+ {name:'深渊之眼',shape:'Boss',cell:(u,v)=>{const d=len(u,v+.08);if(d<.5)return Cell.Empty;if(d<.62)return Cell.Hard3;
+  if(d>.76&&d<.84&&inGap(bearing(u,v+.08),10,10))return Cell.Bomb;return d<.74?Cell.Hard2:Cell.Normal;},
+  boss:{name:'深渊之眼',u:0,v:-.08,radius:.15,hp:60,shields:[{radius:.29,width:.06,gaps:1,gapDeg:56,speed:.7},{radius:.41,width:.06,gaps:2,gapDeg:36,speed:-.55}]}},
+ {name:'闪电',shape:'闪电',cell:(u,v)=>{let e=Infinity;for(let i=1;i<BOLT.length;i++)e=Math.min(e,segDist(u,v,BOLT[i-1][0],BOLT[i-1][1],BOLT[i][0],BOLT[i][1]));
+  if(e<.035)return Cell.Steel;if(e<.095)return Cell.Hard3;
+  if(len(u+.5,v+.25)<.07||len(u-.55,v-.05)<.07||len(u+.35,v-.4)<.06)return Cell.Bomb;
+  // Storm clouds: the top of the bowl is 2-hit bricks.
+  return v<-.2?Cell.Hard2:Cell.Normal;}},
+ {name:'齿轮',shape:'齿轮',cell:(u,v)=>{const d=len(u,v),a=bearing(u,v);
+  if(d>.55&&d<.62)return inGap(a,3,26,Math.PI/3)?Cell.Normal:Cell.Steel;
+  if(d>=.62&&d<.75&&inGap(a,12,15))return Cell.Hard3;
+  if(d<.55){if(d<.13)return Cell.Bomb;for(let k=0;k<6;k++){const w=k*Math.PI/3;if(Math.abs(Math.sin(a-w))*d<.035&&Math.cos(a-w)>0)return Cell.Hard3;}return Cell.Hard2;}
+  return Cell.Normal;}},
+ {name:'雪花',shape:'雪花',cell:(u,v)=>{const d=len(u,v),a=bearing(u,v),sector=Math.PI/3,a6=((a+sector/2)%sector+sector)%sector-sector/2;
+  const perp=Math.abs(d*Math.sin(a6)),along=d*Math.cos(a6);
+  if(d<.12)return Cell.Hard3;if(perp<.035&&along<.86)return Cell.Hard3;
+  for(const [b0,l] of [[.42,.2],[.64,.15]] as const){const dx=along-b0;if(dx>0&&dx<l*.9&&Math.abs(perp-dx*SQ3)<.06)return Cell.Hard2;}
+  if(Math.abs(Math.abs(a6)-sector/2)<.12&&Math.abs(d-.52)<.06)return Cell.Bomb;return d<.36?Cell.Hard2:Cell.Normal;}},
+ {name:'黑洞',shape:'双螺旋',cell:(u,v)=>{const d=len(u,v);if(d<.13)return Cell.Bomb;
+  const a=bearing(u,v);let near=Infinity;for(const off of [0,Math.PI])for(let k=0;k<4;k++){const r=.16+.32*(a+off+k*TAU)/TAU;near=Math.min(near,Math.abs(d-r));}
+  return near<.03?Cell.Steel:near<.075?Cell.Hard3:d<.3?Cell.Hard2:Cell.Normal;}},
+ {name:'王座',shape:'五层城',cell:(u,v)=>{const d=len(u,v+.04),a=bearing(u,v+.04);if(d>.92)return Cell.Empty;if(d>.82)return Cell.Hard3;
+  if(d>.72)return Math.floor(a/(TAU/20))%2===0?Cell.Steel:Cell.Hard3;if(d>.6)return Cell.Normal;
+  if(d>.48)return inGap(a,3,22)?Cell.Normal:Cell.Hard3;
+  if(d>.32)return Math.floor(a/(TAU/16))%2===0?Cell.Bomb:Cell.Hard2;return Cell.Hard3;}},
+ {name:'深空之主',shape:'最终Boss',cell:(u,v)=>{const d=len(u,v+.08);if(d>.92)return Cell.Empty;if(d<.62)return Cell.Empty;
+  if(d>.78&&d<.86&&inGap(bearing(u,v+.08),12,9))return Cell.Bomb;return d<.74?Cell.Hard3:Cell.Hard2;},
+  refill:(u,v)=>{const d=len(u,v+.08);return d>=.62&&d<.72;},
+  boss:{name:'深空之主',u:0,v:-.08,radius:.16,hp:120,shields:[{radius:.27,width:.055,gaps:2,gapDeg:42,speed:.75},{radius:.39,width:.055,gaps:2,gapDeg:36,speed:-.6},{radius:.51,width:.05,gaps:3,gapDeg:30,speed:.45}]}},
+];
+export const CHAPTER2_PATTERNS=CHAPTER2;
 export const CELL_HP:Record<Cell,number>={[Cell.Empty]:0,[Cell.Normal]:1,[Cell.Hard2]:2,[Cell.Hard3]:3,[Cell.Steel]:Infinity,[Cell.Bomb]:1};

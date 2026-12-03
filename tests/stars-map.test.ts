@@ -37,7 +37,8 @@ it('微信：选模式页有关卡地图；未解锁关卡点不动；练习通�
  try{app.frame(16);expect(p.panel.title).toBe('选择游戏模式');p.panel.actions.find(a=>a.label==='关卡地图')!.run();app.frame(32);
   expect(p.panel.title).toBe('关卡地图');expect(p.panel.mapView!.open.slice(0,3)).toEqual([true,false,false]);
   p.panel.actions[3].run();expect(p.panel.title).toBe('关卡地图');// level 3 is locked: no hit target is registered for it
-  expect(p.panel.hits.length).toBe(2);
+  // close, level 1 and the chapter-2 tab (2.33)
+  expect(p.panel.hits.length).toBe(3);
   p.panel.actions[1].run();expect(app.game.practice).toBe(true);expect(app.game.levels.current.number).toBe(1);
   app.game.start();breakAll(app.game);app.frame(48);app.frame(64);
   expect(p.panel.title).toContain('第1关');expect(p.panel.title).toContain('★★★');expect(p.panel.actions.map(a=>a.label)).toEqual(['下一关','再来一次','关卡地图']);

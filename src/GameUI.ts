@@ -20,7 +20,7 @@ import { STATE_LABELS } from './GameState';
 import { ARCADE } from './ArcadeRules';
 import { fitGamePanel } from './ViewportLayout';
 import { CampaignProgress, MAX_STARS, starText } from './campaign/Progress';
-import { LEVELS } from './Levels';
+import { LEVELS, CHAPTERS, CHAPTER_SIZE } from './Levels';
 
 /** DOM presentation and inputs only; scoring, lives and levels are owned by Game. */
 export function mountGame(root: HTMLElement) {
@@ -71,7 +71,7 @@ export function mountGame(root: HTMLElement) {
         </div>
         <div class="ts-again">再来一局 · 选择模式</div>
         <div class="ts-cards">
-          <button type="button" class="ts-card ts-campaign" data-pick="campaign"><span class="ts-icon">${iconSvg('flag')}</span><span class="ts-text"><strong>闯关模式</strong><span class="ts-desc">12 关逐关突破，死了从本关接着打</span><span class="ts-chips"><em>每关 3 条命</em><em>12 关</em><em>36 星</em></span></span><span class="ts-go">${iconSvg('play')}</span><span class="ts-last">上次玩过</span></button>
+          <button type="button" class="ts-card ts-campaign" data-pick="campaign"><span class="ts-icon">${iconSvg('flag')}</span><span class="ts-text"><strong>闯关模式</strong><span class="ts-desc">两章 24 关逐关突破，死了从本关接着打</span><span class="ts-chips"><em>每关 3 条命</em><em>24 关</em><em>72 星</em></span></span><span class="ts-go">${iconSvg('play')}</span><span class="ts-last">上次玩过</span></button>
           <button type="button" class="ts-card ts-endless" data-pick="endless"><span class="ts-icon">${iconSvg('infinity')}</span><span class="ts-text"><strong>无尽模式</strong><span class="ts-desc">砖墙不断下沉，坚持越久分越高</span><span class="ts-chips"><em>1 条命</em><em>无限阶段</em><em>无尽榜</em></span></span><span class="ts-go">${iconSvg('play')}</span><span class="ts-last">上次玩过</span></button>
         </div>
         <button type="button" id="ts-map" class="ts-map"><span class="ts-map-star">★</span><span>关卡地图 · 选关刷星</span><b id="ts-map-stars">0/36</b></button>
@@ -98,8 +98,9 @@ export function mountGame(root: HTMLElement) {
           </div>
         </div>
         <div id="level-map" class="level-map" role="dialog" aria-label="关卡地图" hidden>
-          <div class="lm-card"><div class="lm-head"><strong>关卡地图</strong><span id="lm-total" class="lm-total">★ 0/36</span><button type="button" id="lm-close" class="st-x" aria-label="关闭">✕</button></div>
+          <div class="lm-card"><div class="lm-head"><strong>关卡地图</strong><span id="lm-total" class="lm-total">★ 0/72</span><button type="button" id="lm-close" class="st-x" aria-label="关闭">✕</button></div>
             <p class="lm-sub">进度自动保存 · 不丢命 ★★★ · 丢 1 条命 ★★ · 通关 ★</p>
+            <div id="lm-tabs" class="lm-tabs"></div>
             <div id="lm-nodes" class="lm-nodes"></div>
           </div>
         </div>
@@ -196,7 +197,7 @@ export function mountGame(root: HTMLElement) {
     el('settlement').hidden = !completed && g.state !== 'gameOver';
     if (completed || g.state === 'gameOver') {
       text('result-title', g.practice && g.state === 'gameOver' ? `第${level.number}关 · 生命耗尽` : GAME_NAME+' · '+(g.state === 'gameOver' ? '游戏结束' : g.state === 'victory' ? '全部关卡突破！' : `第${level.number}关突破成功`));
-      text('result-tip', g.practice ? (g.state === 'gameOver' ? '生命耗尽，从本关重新开始吧，进度不会丢。' : (g.levels.isFinal ? '十二关全部突破！可以回地图刷满三星。' : '进度已保存，可以接着打下一关或再来一次刷星。')) : g.state === 'gameOver' ? (field ? `坚持到第${g.reachedLevel}阶段，砖墙共下沉${field.descents}行。` : '生命已耗尽。在下方选择模式，开始新一局。') : g.state === 'victory' ? '最终核心已击碎，你完成了这次挑战。可在下方选择模式再来一局。' : `保留 ${g.lives} 条生命和累计分数，迎接下一关。`);
+      text('result-tip', g.practice ? (g.state === 'gameOver' ? '生命耗尽，从本关重新开始吧，进度不会丢。' : (g.levels.isFinal ? '全部 24 关突破！可以回地图刷满三星。' : '进度已保存，可以接着打下一关或再来一次刷星。')) : g.state === 'gameOver' ? (field ? `坚持到第${g.reachedLevel}阶段，砖墙共下沉${field.descents}行。` : '生命已耗尽。在下方选择模式，开始新一局。') : g.state === 'victory' ? '最终核心已击碎，你完成了这次挑战。可在下方选择模式再来一局。' : `保留 ${g.lives} 条生命和累计分数，迎接下一关。`);
       text('result-label', g.state === 'levelComplete' || g.practice ? '本关得分' : '最终分数');
       el('result-stars').hidden = !(completed && g.lastStars);text('result-stars', g.lastStars ? starText(g.lastStars) : '');
       text('result-score', String(g.state === 'levelComplete' ? g.result!.levelTotal : g.score.total));
@@ -320,14 +321,21 @@ export function mountGame(root: HTMLElement) {
   game.onLevelCleared = (level, stars) => { progress.record(level, stars); showStars(); };
   game.onLevelEntered = level => progress.reach(level);
   const showStars = () => { text('ts-map-stars', `${progress.total}/${MAX_STARS}`); text('lm-total', `★ ${progress.total}/${MAX_STARS}`); };
+  // 2.33: one chapter (twelve levels) per page, with chapter tabs; the map opens on the frontier's chapter.
+  let mapPage = 0;
   const renderMap = () => {
-    el('lm-nodes').innerHTML = LEVELS.map((l, i) => {
-      const n = i + 1, open = progress.unlocked(n), stars = progress.stars[i], boss = !!l.pattern?.boss;
+    el('lm-tabs').innerHTML = CHAPTERS.map((name, c) => {
+      const open = progress.unlocked(c * CHAPTER_SIZE + 1), got = progress.stars.slice(c * CHAPTER_SIZE, (c + 1) * CHAPTER_SIZE).reduce((a, b) => a + b, 0);
+      return `<button type="button" class="lm-tab${c === mapPage ? ' on' : ''}${open ? '' : ' locked'}" data-chapter="${c}">${name}<small>${open ? `★${got}/${CHAPTER_SIZE * 3}` : '未解锁'}</small></button>`;
+    }).join('');
+    for (const b of Array.from(el('lm-tabs').querySelectorAll<HTMLButtonElement>('[data-chapter]'))) b.onclick = () => { mapPage = Number(b.dataset.chapter); renderMap(); };
+    el('lm-nodes').innerHTML = LEVELS.slice(mapPage * CHAPTER_SIZE, (mapPage + 1) * CHAPTER_SIZE).map((l) => {
+      const n = l.number, i = n - 1, open = progress.unlocked(n), stars = progress.stars[i], boss = !!l.pattern?.boss;
       return `<button type="button" class="lm-node${boss ? ' boss' : ''}${open ? '' : ' locked'}${stars === 3 ? ' perfect' : ''}" data-level="${n}" ${open ? '' : 'disabled'} aria-label="第${n}关 ${l.name}${open ? '' : '（未解锁）'}"><span class="lm-num">${open ? n : '🔒'}</span><span class="lm-name">${l.name}</span><span class="lm-stars">${starText(stars)}</span>${boss ? '<em>BOSS</em>' : ''}</button>`;
     }).join('');
     for (const b of Array.from(el('lm-nodes').querySelectorAll<HTMLButtonElement>('[data-level]'))) b.onclick = () => { el('level-map').hidden = true; picking = false; game.startPractice(Number(b.dataset.level)); update(game); };
   };
-  const openMap = () => { renderMap(); showStars(); el('level-map').hidden = false; };
+  const openMap = () => { mapPage = Math.floor((progress.frontier - 1) / CHAPTER_SIZE); renderMap(); showStars(); el('level-map').hidden = false; };
   button('ts-map').onclick = openMap;
   button('lm-close').onclick = () => { el('level-map').hidden = true; };
   el('level-map').onclick = e => { if (e.target === el('level-map')) el('level-map').hidden = true; };

@@ -62,7 +62,7 @@ import {loadSkinArt} from '../../src/SkinPaint';
 import {Inventory,DailyBonus,WELFARE,ITEMS,ITEM_KINDS,rewardText,type ItemKind,type Reward,type TaskId} from '../../src/campaign/Welfare';
 import type {WelfareView,WelfareTab} from './WelfareView';
 import type {CollectionView} from './Collection';
-import {LEVELS} from '../../src/Levels';
+import {LEVELS,CHAPTER_SIZE,CHAPTERS} from '../../src/Levels';
 import type {Wx,Canvas,Config,TouchEvent} from './Platform';
 interface Region {code:string;prefix:string;name:string;hasChildren:boolean;path:string}
 // This ID is only an idempotency key, never an authentication credential.
@@ -605,7 +605,7 @@ export class MiniGameApp {
  /** The mode picker panel; it has no close button, so a mode must be chosen to play. */
  /** Full-screen pages (mode picker and result page) cover the game, HUD and top bar. */
  private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection||!!this.panel.welfare;}
- private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：12 关逐关突破 · 死了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
+ private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：两章 24 关逐关突破 · 死了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
   {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
   {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>void this.board()},{label:'福利',run:()=>this.welfareCenter()}]);
   // 2.25.1: no automatic sign-in popup; the game always opens on the mode picker (the 福利 red dot shows what is waiting).
@@ -613,14 +613,14 @@ export class MiniGameApp {
  /** Level map: any open level can be replayed (campaign is unranked since 2.16; progress and stars are saved). */
  private levelMap(){const p=this.progress;this.panel.mapStars=`${p.total}/${MAX_STARS}`;
   this.panel.showMap([{label:'关闭',run:()=>this.modePicker()},...LEVELS.map(l=>({label:`第${l.number}关`,run:()=>{if(!p.unlocked(l.number))return;this.picking=false;this.online=false;this.lastEnd=-1;this.panel.close();this.game.startPractice(l.number);this.renderer.resize();}}))],
-   {names:LEVELS.map(l=>l.name),stars:p.stars,open:LEVELS.map(l=>p.unlocked(l.number)),boss:LEVELS.map(l=>!!l.pattern?.boss),total:p.total,max:MAX_STARS});}
+   {names:LEVELS.map(l=>l.name),stars:p.stars,open:LEVELS.map(l=>p.unlocked(l.number)),boss:LEVELS.map(l=>!!l.pattern?.boss),total:p.total,max:MAX_STARS,chapters:CHAPTERS,page:Math.floor((p.frontier-1)/CHAPTER_SIZE)});}
  /** End of a practice level: stars, then next level / retry / back to the map. */
  private practicePanel(){const g=this.game,n=g.levels.current.number,cleared=g.state==='levelComplete',actions:Action[]=[];
   if(cleared&&!g.levels.isFinal)actions.push({label:'下一关',icon:'play',primary:true,run:()=>{this.panel.close();g.nextLevel();this.renderer.resize();}});
   actions.push({label:'再来一次',icon:'restart',primary:!cleared||g.levels.isFinal,run:()=>{this.panel.close();g.startPractice(n);this.renderer.resize();}},// 2.29.3: after a death the second choice goes home (a cleared level still offers the map for replays).
    cleared?{label:'关卡地图',icon:'flag',run:()=>{g.reset();this.levelMap();}}:{label:'回到主界面',icon:'menu',run:()=>{g.reset();this.modePicker();}});
   const reward=this.rewardAction();if(reward)actions.push({...reward,primary:false});
-  this.panel.show(cleared?`第${n}关 · ${g.levels.current.name}  ${'★'.repeat(g.lastStars)}`:`第${n}关 · 生命耗尽`,[cleared?(g.lastStars===3?'完美！3 星，没有丢命':g.lastStars===2?'2 星：丢了 1 条命，不丢命可得 3 星':'1 星：少丢命可以拿更多星'):'从本关重新开始，进度不会丢',`${cleared&&g.levels.isFinal?'十二关全部突破！':'进度已自动保存'} · 总星数 ${this.progress.total}/${MAX_STARS}`],actions);}
+  this.panel.show(cleared?`第${n}关 · ${g.levels.current.name}  ${'★'.repeat(g.lastStars)}`:`第${n}关 · 生命耗尽`,[cleared?(g.lastStars===3?'完美！3 星，没有丢命':g.lastStars===2?'2 星：丢了 1 条命，不丢命可得 3 星':'1 星：少丢命可以拿更多星'):'从本关重新开始，进度不会丢',`${cleared&&g.levels.isFinal?'全部 24 关突破！':n===CHAPTER_SIZE&&cleared?'第一章通关！第二章「深空」已开启':'进度已自动保存'} · 总星数 ${this.progress.total}/${MAX_STARS}`],actions);}
  private async history(){return this.task(async()=>{
   this.me=await this.api.me();const lines=scoreHistoryLines(this.me.historicalBests,this.me.historicalBest);
   this.panel.show('个人历史记录',lines.length?[...lines,'历史有效成绩已参与所属模式永久统一排行榜。']:['暂无旧版有效记录'],[{label:'返回设置',run:()=>this.settings()}]);
@@ -637,7 +637,7 @@ export class MiniGameApp {
   const view={mode:g.mode,title:g.state==='victory'?'全部关卡突破！':endless?'挑战结束':'生命耗尽',score:g.score.total,
    stats:[[endless?'到达阶段':'到达关卡',endless?`第${g.reachedLevel}阶段`:`第${g.levels.current.number}关`],['消除砖块',g.journal.bricksDestroyed.toLocaleString('zh-CN')],endless?['砖墙下沉',`${field?.descents??0} 行`]:['挑战用时',`${Math.round(s.durationMs/1000)} 秒`]] as [string,string][],
    goal:this.skinGoal(),submitLabel:!this.online?'单机局 · 不上传':this.submitState==='done'?'已上榜 · 点此改昵称':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
-  this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'十二关突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
+  this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'全部关卡突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
   {label:'提交本次成绩',run:()=>{if(!this.online)void this.scoreEntry();else if(this.submitState==='done')void this.changeNickname();else if(this.submitState==='failed')void this.autoSubmit();else this.toast('成绩提交中，请稍候');}}, {label:'查看全球排行榜',half:true,run:()=>void this.board()}, {label:'分享成绩',half:true,run:()=>void this.shareScore()},
   {label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},{label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},
   ...(reward?[reward]:[])
@@ -759,6 +759,6 @@ export class MiniGameApp {
   {label:'默认资料',half:true,run:()=>{this.profile.nickname('球球玩家');this.profile.data.avatar='';this.profile.image=undefined;this.platform.write('qiulegeqiu:local-profile:v1',{...this.profile.data});this.myProfile();}},
   {label:'返回排行榜',half:true,run:()=>void this.board()},{label:'关闭',run:()=>{this.profile.clearButton();this.panel.close();}}
  ]);}
- private shareData(){if(this.game.state==='gameOver'||this.game.state==='victory')return {title:shareTitle({mode:this.game.mode,score:this.game.score.total}),imageUrl:this.scoreShareImage,query:'source=score&mode='+this.game.mode};return {title:this.me?.best?`${GAME_NAME}：我的最高纪录 ${this.me.best.score} 分，一起突破！`:`${GAME_NAME}：十二关弹球挑战，一起突破！`,imageUrl:this.shareImage,query:'source=friend'};}
+ private shareData(){if(this.game.state==='gameOver'||this.game.state==='victory')return {title:shareTitle({mode:this.game.mode,score:this.game.score.total}),imageUrl:this.scoreShareImage,query:'source=score&mode='+this.game.mode};return {title:this.me?.best?`${GAME_NAME}：我的最高纪录 ${this.me.best.score} 分，一起突破！`:`${GAME_NAME}：24 关弹球挑战，一起突破！`,imageUrl:this.shareImage,query:'source=friend'};}
  private makeShareImage(){const card=this.wx.createCanvas();card.width=500;card.height=400;const c=context(card);c.fillStyle=OCEAN.colors.background;c.fillRect(0,0,500,400);c.strokeStyle=OCEAN.colors.border;c.lineWidth=2;c.beginPath();c.arc(250,190,145,0,Math.PI*2);c.stroke();for(let y=90;y<220;y+=18)for(let x=155;x<350;x+=18)if(Math.hypot(x-250,y-190)<130){c.fillStyle=brickColor(Math.floor((y-90)/18),40);c.fillRect(x,y,14,14);}c.fillStyle=OCEAN.paddle.body;c.fillRect(195,310,110,8);c.fillStyle=OCEAN.ball.body;c.beginPath();c.arc(245,270,6,0,Math.PI*2);c.fill();c.font='bold 30px sans-serif';c.textAlign='center';c.fillText(GAME_NAME,250,375);card.toTempFilePath?.({success:r=>{this.shareImage=r.tempFilePath;}});}
 }

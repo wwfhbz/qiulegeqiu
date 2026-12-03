@@ -1,7 +1,7 @@
 import type {PowerProfile} from './PowerRules';
 import {TUTORIAL_POWERS,type BrickPowerConfig} from './BrickPowerRules';
 import {LEGACY_LEVELS} from './LegacyLevels';
-import {CAMPAIGN_PATTERNS,type Pattern} from './campaign/Patterns';
+import {CAMPAIGN_PATTERNS,CHAPTER2_PATTERNS,type Pattern} from './campaign/Patterns';
 export type ObstacleKind = 'fixed'|'moving'|'rotating';
 export interface ObstacleConfig {
   readonly id:string;readonly kind:ObstacleKind;readonly x:number;readonly y:number;readonly length:number;readonly thickness:number;readonly angle:number;
@@ -83,12 +83,41 @@ const V111_LATER:readonly [string,number,number,number,number,PowerProfile,numbe
  ['堡垒',10,1.28,0.90,90,'patternsLate',38,[fixed('左斜梁',320,770,130,-.3),fixed('右斜梁',480,770,130,.3)],'三层城墙 · 中心是炸弹芯'],
  ['星核',10,1.32,0.90,90,'boss',22,[],'最终 Boss：核心 80 下，双层钢盾'],
 ];
-/** Current twelve levels (rules 1.11.0): levels 1–2 as in 1.10, levels 3–12 the picture levels above. */
-export const LEVELS:readonly LevelConfig[]=V110_LEVELS.map(level=>{
+/** Frozen twelve levels of rules 1.11.0 (chapter 1): levels 1–2 as in 1.10, levels 3–12 the picture levels above. */
+export const V111_LEVELS:readonly LevelConfig[]=V110_LEVELS.map(level=>{
  if(level.number<3)return level;
  const [name,gridStep,speedScale,paddleScale,exitWidth,powerProfile,every,obstacles,intro]=V111_LATER[level.number-3];
  return {number:level.number,name,intro,speedScale,paddleScale,exitWidth,gridStep,gridSize:gridStep-2,fullFloorGap:FULL_FLOOR_GAP,powerProfile,powerDropMultiplier:BASE_DROP_EVERY/every,obstacles,pattern:CAMPAIGN_PATTERNS[level.number-1]};
 });
+/**
+ * 2.33 chapter 2 (levels 13–24, 深空): starts a touch easier than level 12 and climbs past it — balls ×1.24→×1.46,
+ * paddle ×0.95→×0.84, exit 100→80, a drop every 30→48 bricks; bosses on 18 and 24. Campaign is unranked, so the
+ * rules version (and the server replay of 1.11 runs) keeps the frozen twelve-level table.
+ */
+const CHAPTER2_LATER:readonly [number,number,number,number,PowerProfile,number,readonly ObstacleConfig[],string][]=[
+ [11,1.24,0.95,100,'patternsLate',30,[],'第二章 · 深空：球更快、挡板更短、道具更少'],
+ [10,1.26,0.94,98,'patternsLate',32,[rotating('风车轴',400,770,130)],'风车叶片是硬砖 · 叶尖藏着炸弹'],
+ [10,1.28,0.92,96,'patternsLate',34,[],'蜂巢硬墙 · 引爆蜂房里的炸弹'],
+ [10,1.30,0.92,94,'patternsLate',36,[moving('巡逻梁',400,772,110,100)],'钢框钻石 · 从四角缺口打进去'],
+ [10,1.32,0.90,92,'patternsLate',38,[],'钢铸心锁 · 上下两处缺口'],
+ [10,1.32,0.90,92,'boss',24,[],'Boss：核心 60 下，双层钢盾'],
+ [10,1.36,0.88,90,'patternsLate',40,[moving('巡逻梁',400,772,110,100)],'钢铁闪电劈开砖墙'],
+ [10,1.38,0.88,88,'patternsLate',42,[rotating('齿轮轴',400,770,140)],'齿轮钢圈 · 三个缺口轮流对准'],
+ [10,1.40,0.86,86,'patternsLate',44,[],'六臂雪花 · 炸弹藏在臂间'],
+ [10,1.42,0.86,84,'patternsLate',46,[rotating('旋转屏障',400,770,140)],'双螺旋钢墙 · 中心是炸弹'],
+ [10,1.45,0.84,82,'patternsLate',48,[fixed('左斜梁',320,770,130,-.3),fixed('右斜梁',480,770,130,.3)],'五层城墙 · 最后的考验'],
+ [10,1.46,0.84,80,'boss',26,[],'最终 Boss：核心 120 下，三层钢盾，会补砖'],
+];
+export const CHAPTER2_LEVELS:readonly LevelConfig[]=CHAPTER2_LATER.map(([gridStep,speedScale,paddleScale,exitWidth,powerProfile,every,obstacles,intro],i)=>{
+ const pattern=CHAPTER2_PATTERNS[i];
+ return {number:13+i,name:pattern.name,intro,speedScale,paddleScale,exitWidth,gridStep,gridSize:gridStep-2,fullFloorGap:FULL_FLOOR_GAP,powerProfile,powerDropMultiplier:BASE_DROP_EVERY/every,obstacles,pattern};
+});
+/** Number of levels per chapter on the level map. */
+export const CHAPTER_SIZE=12;
+/** Chapter names on the level map and mode picker. */
+export const CHAPTERS:readonly string[]=['第一章 星海','第二章 深空'];
+/** Current campaign (2.33): chapter 1 (the frozen 1.11 table) then chapter 2. */
+export const LEVELS:readonly LevelConfig[]=[...V111_LEVELS,...CHAPTER2_LEVELS];
 export function dropMultiplier(level:LevelConfig){return level.powerDropMultiplier??((level.legacyNumber??level.number)===1?1:.5);}
 export function powerProfile(level:LevelConfig){return level.powerProfile??((level.legacyNumber??level.number)===1?'first':'later');}
 

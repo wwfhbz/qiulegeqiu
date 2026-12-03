@@ -9,11 +9,11 @@ const descentInterval=(n:number)=>interval(n,ENDLESS_V4);
 function endless(seed=11){const g=new Game();g.setMode('endless');g.physics.endless!.variant=ENDLESS_V4;g.journal.seed=seed;g.physics.setSeed(seed);g.physics.reset();return g;}
 function loseRound(g:Game){for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(C.step);}
 
-it('切换无尽模式：3条命、单一关卡、规则版本独立；切回闯关恢复12关与5条命',()=>{
+it('切换无尽模式：3条命、单一关卡、规则版本独立；切回闯关恢复24关与5条命',()=>{
  const g=new Game();expect(g.rulesVersion).toBe(RULES_VERSION);g.setMode('endless');
  expect(g.mode).toBe('endless');expect(g.lives).toBe(1);expect(g.maxLives).toBe(2);expect(g.levels.count).toBe(1);expect(g.rulesVersion).toBe('endless-1.10.0-1l-exit-v11');
  expect(g.physics.endless).toBeDefined();expect(g.physics.blocks.total).toBeGreaterThan(400);expect(g.reachedLevel).toBe(1);
- g.setMode('campaign');expect(g.lives).toBe(3);expect(g.levels.count).toBe(12);expect(g.physics.endless).toBeUndefined();expect(g.physics.blocks.total).toBe(600);
+ g.setMode('campaign');expect(g.lives).toBe(3);expect(g.levels.count).toBe(24);expect(g.physics.endless).toBeUndefined();expect(g.physics.blocks.total).toBe(600);
 });
 it('运行时砖墙按间隔下沉，球速随之加快；日志记录稳定的世界编号而非格子位置',()=>{
  const g=endless();g.start();const field=g.physics.endless!;const index=Array.from(field.alive.keys()).find(i=>field.alive[i])!,id=field.worldId(index);

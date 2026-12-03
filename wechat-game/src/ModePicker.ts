@@ -69,7 +69,7 @@ export interface ResultView {mode:'campaign'|'endless';title:string;score:number
 // Deterministic stars (fractions of the screen), so the page never flickers between frames.
 const STARS=[[.12,.18,1.5],[.78,.12,1],[.64,.34,1.5],[.28,.46,1],[.88,.52,1],[.08,.72,1.5],[.46,.84,1],[.92,.88,1],[.36,.06,1],[.56,.62,1],[.18,.94,1],[.72,.76,1.5]];
 const CARDS=[
- {title:'闯关模式',desc:'12 关逐关突破，死了从本关接着打',chips:['每关 3 条命','12 关','36 星'],icon:'flag' as const,from:'#4FD8FF',mid:'#3A8CFF',to:'#4B5BFF',edge:'#2443B8',go:'#2D6BFF'},
+ {title:'闯关模式',desc:'两章 24 关逐关突破，死了从本关接着打',chips:['每关 3 条命','24 关','72 星'],icon:'flag' as const,from:'#4FD8FF',mid:'#3A8CFF',to:'#4B5BFF',edge:'#2443B8',go:'#2D6BFF'},
  {title:'无尽模式',desc:'砖墙不断下沉，坚持越久分越高',chips:['1 条命','无限阶段','无尽榜'],icon:'infinity' as const,from:'#FF8CC6',mid:'#C25CFF',to:'#7A4BFF',edge:'#5A2AB8',go:'#A040FF'},
 ];
 
@@ -212,14 +212,17 @@ export function drawReviveCard(c:CanvasRenderingContext2D,width:number,height:nu
  c.restore();return {watch,card,skip};
 }
 
-export interface MapView {readonly names:readonly string[];readonly stars:readonly number[];readonly open:readonly boolean[];readonly boss:readonly boolean[];readonly total:number;readonly max:number}
+export interface MapView {readonly names:readonly string[];readonly stars:readonly number[];readonly open:readonly boolean[];readonly boss:readonly boolean[];readonly total:number;readonly max:number;/** 2.33: chapter shown (0-based), twelve levels each. */readonly page?:number;readonly chapters?:readonly string[]}
+/** Levels per map page (one chapter). */
+export const MAP_PAGE=12;
 /**
- * Level map (mirrors .level-map on the web): twelve nodes on a winding path, three per row, each with its best stars.
- * Returns the node rectangles (index = level - 1) and the close button.
+ * Level map (mirrors .level-map on the web): one chapter of twelve nodes on a winding path, three per row, each with
+ * its best stars, and chapter tabs. Returns the node rectangles (index = level - 1; other chapters' levels have none),
+ * the tab rectangles and the close button.
  */
 export function drawLevelMap(c:CanvasRenderingContext2D,width:number,height:number,top:number,bottom:number,view:MapView,now=0){
  c.save();backdrop(c,width,height,now);
- const side=width<=360?10:16,w=Math.min(420,width-side*2),x=(width-w)/2,pad=12,head=54,sub=22;
+ const side=width<=360?10:16,w=Math.min(420,width-side*2),x=(width-w)/2,pad=12,head=54,chapters=view.chapters??[],sub=chapters.length>1?58:22,pages=Math.max(1,Math.ceil(view.names.length/MAP_PAGE)),page=Math.max(0,Math.min(pages-1,view.page??0)),first=page*MAP_PAGE;
  const rows=4,cellW=(w-pad*2)/3,cellH=Math.max(78,Math.min(104,(bottom-top-head-sub-40)/rows)),h=head+sub+rows*cellH+pad*2,y=Math.max(top+4,top+(bottom-top-h)/2);
  c.fillStyle='#5A2AB8';c.beginPath();c.roundRect(x,y+6,w,h,24);c.fill();
  const bg=c.createLinearGradient(0,y,0,y+h);bg?.addColorStop(0,'#2A2266');bg?.addColorStop(.6,'#151A46');bg?.addColorStop(1,'#0E1236');c.fillStyle=bg||'#151A46';c.beginPath();c.roundRect(x,y,w,h,24);c.fill();c.strokeStyle='rgba(255,255,255,.14)';c.lineWidth=1;c.stroke();
@@ -228,11 +231,15 @@ export function drawLevelMap(c:CanvasRenderingContext2D,width:number,height:numb
  const close={x:x+w-44,y:y+12,width:34,height:34};c.fillStyle='#9E1F33';c.beginPath();c.arc(close.x+17,close.y+19,16,0,Math.PI*2);c.fill();c.fillStyle='#E8384F';c.beginPath();c.arc(close.x+17,close.y+17,16,0,Math.PI*2);c.fill();
  c.strokeStyle='#FFFFFF';c.lineWidth=3;c.lineCap='round';c.beginPath();c.moveTo(close.x+11,close.y+11);c.lineTo(close.x+23,close.y+23);c.moveTo(close.x+23,close.y+11);c.lineTo(close.x+11,close.y+23);c.stroke();c.lineCap='butt';
  canvasText(c,'进度自动保存 · 不丢命★★★ · 丢1命★★ · 通关★',width/2,y+head+4,w-24,11,'#8FA6C8','center');
- const nodes:Rect[]=[],centres:[number,number][]=[];
- for(let i=0;i<view.names.length;i++){const row=Math.floor(i/3),k=i%3,col=row%2?2-k:k;const r={x:x+pad+col*cellW+4,y:y+head+sub+pad+row*cellH,width:cellW-8,height:cellH-8};nodes.push(r);centres.push([r.x+r.width/2,r.y+24]);}
+ // Chapter tabs: a locked chapter is dimmed (its first level is not open yet) but can still be browsed.
+ const tabs:Rect[]=[];if(chapters.length>1){const tw2=(w-pad*2-8*(chapters.length-1))/chapters.length;chapters.forEach((label,i)=>{const r={x:x+pad+i*(tw2+8),y:y+head+20,width:tw2,height:30},on=i===page,locked=!view.open[i*MAP_PAGE];tabs.push(r);
+  c.fillStyle=on?'#FFD24D':'rgba(255,255,255,.08)';c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,15);c.fill();if(!on){c.strokeStyle='rgba(255,255,255,.16)';c.lineWidth=1;c.stroke();}
+  const got=view.stars.slice(i*MAP_PAGE,(i+1)*MAP_PAGE).reduce((a,b)=>a+b,0);canvasText(c,locked?`${label} · 未解锁`:`${label}  ★${got}/${MAP_PAGE*3}`,r.x+r.width/2,r.y+r.height/2,r.width-10,12,on?'#5A2C00':locked?'#7E93B5':'#EAF6FF','center');});}
+ const nodes:Rect[]=[],centres:[number,number][]=[],shown=Math.max(0,Math.min(MAP_PAGE,view.names.length-first));
+ for(let k0=0;k0<shown;k0++){const row=Math.floor(k0/3),k=k0%3,col=row%2?2-k:k;const r={x:x+pad+col*cellW+4,y:y+head+sub+pad+row*cellH,width:cellW-8,height:cellH-8};nodes[first+k0]=r;centres.push([r.x+r.width/2,r.y+24]);}
  // Path: dotted gold line through the node centres in level order.
  c.setLineDash?.([4,6]);c.strokeStyle='rgba(255,210,77,.4)';c.lineWidth=2.5;c.beginPath();centres.forEach(([px,py],i)=>{if(i)c.lineTo(px,py);else c.moveTo(px,py);});c.stroke();c.setLineDash?.([]);
- nodes.forEach((r,i)=>{const open=view.open[i],stars=view.stars[i],boss=view.boss[i],[cx,cy]=centres[i];
+ nodes.forEach((r,i)=>{if(!r)return;const k0=i-first;const open=view.open[i],stars=view.stars[i],boss=view.boss[i],[cx,cy]=centres[k0];
   c.globalAlpha=open?1:.45;c.fillStyle=stars===3?'rgba(255,210,77,.12)':'rgba(255,255,255,.06)';c.strokeStyle=stars===3?'rgba(255,210,77,.6)':'rgba(255,255,255,.14)';c.lineWidth=1;c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,16);c.fill();c.stroke();
   c.fillStyle=open?(boss?'#A82A66':'#C9770A'):'rgba(0,0,0,.3)';c.beginPath();c.arc(cx,cy+3,18,0,Math.PI*2);c.fill();
   const g=c.createLinearGradient(0,cy-18,0,cy+18);if(open){g?.addColorStop(0,boss?'#FF8CC6':'#FFE27A');g?.addColorStop(1,boss?'#E0458F':'#FFB31F');}c.fillStyle=open?(g||'#FFD24D'):'rgba(255,255,255,.14)';c.beginPath();c.arc(cx,cy,18,0,Math.PI*2);c.fill();
@@ -242,7 +249,7 @@ export function drawLevelMap(c:CanvasRenderingContext2D,width:number,height:numb
   // Earned stars gold, missing ones grey (the hollow ☆ glyph is too close to ★ in some phone fonts).
   c.font=`700 14px ${OCEAN.fonts.body}`;for(let k=0;k<3;k++){c.fillStyle=k<stars?'#FFD24D':'rgba(255,255,255,.2)';c.fillText('★',cx+(k-1)*16,r.y+r.height-11);}c.globalAlpha=1;});
  c.restore();
- return {nodes,close};
+ return {nodes,close,tabs,page};
 }
 
 /** The picker's 福利 key: a gift box that bobs gently, with a red dot while a reward is waiting. */

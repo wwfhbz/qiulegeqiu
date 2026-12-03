@@ -62,7 +62,8 @@ export class Panel {
    // The detail sheet is modal: only its own buttons answer while it is open.
    const hits=detail?drawSkinDetail(c,width,sc.height,top,bottom,detail,k.view,now):r.hits;for(const h of hits)this.hits.push({rect:h.rect,run:()=>k.onHit(h.id)});return;}
   if(this.mapView){const sc=this.screen??{height:bottom,top,muted:false},r=drawLevelMap(c,width,sc.height,sc.top,bottom,this.mapView,now);
-   if(this.actions[0])this.hits.push({rect:r.close,run:this.actions[0].run});r.nodes.forEach((rect,i)=>{const a=this.actions[i+1];if(a&&this.mapView!.open[i])this.hits.push({rect,run:a.run});});return;}
+   if(this.actions[0])this.hits.push({rect:r.close,run:this.actions[0].run});r.nodes.forEach((rect,i)=>{const a=this.actions[i+1];if(rect&&a&&this.mapView!.open[i])this.hits.push({rect,run:a.run});});
+   r.tabs.forEach((rect,i)=>{if(i!==r.page)this.hits.push({rect,run:()=>{if(this.mapView)this.mapView={...this.mapView,page:i};}});});return;}
   if(this.resultView){const sc=this.screen??{height:bottom,top,muted:false},v=resultLayout(width,sc.height,sc.resultTop??sc.top,bottom,!!this.resultView.reward);drawResultPage(c,width,sc.height,v,this.resultView,now);
    const by=(label:string)=>this.actions.find(a=>a.label.replace('▶ ','')===label);
    const reward=this.resultView.reward&&by(this.resultView.reward);if(v.reward&&reward)this.hits.push({rect:v.reward,run:reward.run});
@@ -74,7 +75,7 @@ export class Panel {
   const screenH=this.screen?.height??bottom;c.fillStyle='rgba(3,5,12,.8)';c.fillRect(0,0,width,screenH);
   const w=Math.min(360,width-28),x=(width-w)/2,pad=16,inner=w-pad*2;
   const lines:{text:string;big:boolean}[]=[];c.font='500 12px '+OCEAN.fonts.body;
-  for(const [index,line] of this.lines.entries()){const big=index===0&&(this.title.endsWith('挑战结束')||this.title.endsWith('十二关突破成功'));if(big){lines.push({text:line,big});continue;}
+  for(const [index,line] of this.lines.entries()){const big=index===0&&(this.title.endsWith('挑战结束')||this.title.endsWith('全部关卡突破成功'));if(big){lines.push({text:line,big});continue;}
    let text='';for(const ch of [...line]){if(c.measureText(text+ch).width>inner){lines.push({text,big:false});text='';}text+=ch;}if(text)lines.push({text,big:false});}
   const rows:Action[][]=[];for(let i=0;i<this.actions.length;i++){const a=this.actions[i];rows.push(a.half&&this.actions[i+1]?.half&&a.toggle===undefined?[a,this.actions[++i]]:[a]);}
   const linesH=lines.reduce((h,l)=>h+(l.big?34:18),0),gaps=rows.filter(r=>r.length===1&&r[0].primary&&rows.length>1).length*8,h=22+30+(lines.length?linesH+12:4)+rows.length*50+gaps+8;

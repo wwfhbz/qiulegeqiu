@@ -28,13 +28,13 @@ it('Web适配器保留指针/可见性，dispose取消RAF并释放监听器',()=
  const b=browserHost(),game=new Game(b.host);expect(game.renderer?.draw).toBeTypeOf('function');game.start();b.tick(100);b.listeners.get('pointermove')!({pointerType:'mouse',clientX:200});expect(game.physics.targetX).toBe(400);b.listeners.get('pointermove')!({pointerType:'mouse',clientX:210});expect(game.physics.targetX).toBeGreaterThan(400);b.document.hidden=true;b.visibility.get('visibilitychange')!();expect(game.state).toBe('paused');game.dispose();expect(b.frames.size).toBe(0);expect(b.listeners.size).toBe(0);expect(b.visibility.size).toBe(0);expect(b.disconnected).toBe(true);expect(game.renderer).toBeUndefined();
 });
 it('Web帧更新回调中销毁也不会残留下一帧',()=>{const b=browserHost();let dispose=false;const g=new Game(b.host,game=>{if(dispose)game.dispose();});dispose=true;b.tick(100);expect(b.frames.size).toBe(0);});
-it('真实两套宿主的12关、触屏/鼠标输入、物理/五道具/积分日志一致',()=>{
+it('真实两套宿主的24关、触屏/鼠标输入、物理/五道具/积分日志一致',()=>{
  const b=browserHost(),web=new Game(b.host),f=wxFixture(),app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false}),wx=app.game;(app as unknown as {chooseMode(m:string):void}).chooseMode('campaign');
  // Full twelve-level run (the engine still supports it; the menu now continues from the saved level instead).
  wx.reset();
  for(const g of [web,wx]){g.journal.seed=12345;g.physics.setSeed(12345);}let now=1000;
  const advance=()=>{now+=1000*C.step;b.tick(now);app.frame(now);};b.tick(now);app.frame(now);
- for(let level=1;level<=12;level++){
+ for(let level=1;level<=24;level++){
   expect(web.levels.current.number).toBe(level);expect(wx.levels.current).toEqual(web.levels.current);expect(wx.physics.blocks.alive).toEqual(web.physics.blocks.alive);
   for(const g of [web,wx])g.start();app.frame(now);
   const view=(app as unknown as {view:{arena:{x:number;y:number;width:number;height:number}}}).view;
@@ -48,7 +48,7 @@ it('真实两套宿主的12关、触屏/鼠标输入、物理/五道具/积分�
   f.events.up(touch(400));b.listeners.get('pointerleave')!({pointerType:'mouse'});
   expect(wx.lives).toBe(web.lives);expect(wx.score.total).toBe(web.score.total);expect(wx.physics.blocks.alive).toEqual(web.physics.blocks.alive);expect(wx.physics.balls.length).toBe(web.physics.balls.length);expect(wx.physics.wideRemaining).toBeCloseTo(web.physics.wideRemaining,9);
   for(let i=0;i<web.physics.balls.length;i++){expect(wx.physics.balls[i].x).toBeCloseTo(web.physics.balls[i].x,6);expect(wx.physics.balls[i].y).toBeCloseTo(web.physics.balls[i].y,6);}
-  for(const g of [web,wx]){g.start();breakAll(g);g.update(0);if(level>=3&&level<12)g.nextLevel();}
+  for(const g of [web,wx]){g.start();breakAll(g);g.update(0);if(level>=3&&level<24)g.nextLevel();}
  }
  expect(wx.state).toBe('victory');expect(web.state).toBe('victory');expect(wx.journal.events).toEqual(web.journal.events);expect(wx.score.total).toBe(web.score.total);web.dispose();app.dispose();
 });
