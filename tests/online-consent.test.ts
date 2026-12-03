@@ -145,3 +145,22 @@ it('2.39 玩家主动关闭联网（单机模式）时，不在本机保存待�
  const {f}=phone('agree');f.storage.set(NET,'off');const a=app(f),p=a as unknown as Private&{queuedRun:boolean};
  try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);expect(p.queuedRun).toBe(false);expect(f.storage.get('qiulegeqiu:offline-runs:v1')).toBeUndefined();expect(f.requests).toHaveLength(0);}finally{a.dispose();}
 });
+it('2.39.2 已授权微信头像昵称：登录后自动把微信头像同步到全球榜（之前没同步上的也补上）；默认名字换成微信昵称，自己改过的昵称不覆盖',async()=>{
+ const wechat={nickname:'阿球',avatar:'https://thirdwx.qlogo.cn/mmopen/abc/132'};
+ const one=phone('agree');one.register();one.f.storage.set(NET,'on');one.f.storage.set('qiulegeqiu:local-profile:v1',{nickname:'阿球',avatar:'',wechat});
+ const a=app(one.f);
+ try{await vi.waitFor(()=>expect(one.f.requests.some(r=>r.url.endsWith('/players/avatar'))).toBe(true));
+  expect(one.f.requests.find(r=>r.url.endsWith('/players/avatar'))!.data).toEqual({avatarUrl:wechat.avatar});
+  await vi.waitFor(()=>expect(one.f.requests.some(r=>r.url.endsWith('/players/nickname'))).toBe(true));
+  expect(one.f.requests.find(r=>r.url.endsWith('/players/nickname'))!.data).toEqual({nickname:'阿球'});
+  const nameCalls=()=>one.f.requests.filter(r=>r.url.endsWith('/players/nickname')).length,before=nameCalls();
+  await (a as unknown as {ensureBoardProfile():Promise<void>}).ensureBoardProfile();expect(nameCalls()).toBe(before);// tried once per WeChat nickname
+ }finally{a.dispose();}
+ // A nickname the player chose stays; only the avatar follows WeChat.
+ const two=phone('agree');two.register();two.f.storage.set(NET,'on');two.f.storage.set('qiulegeqiu:local-profile:v1',{nickname:'阿球',avatar:'',wechat});
+ const meReply=two.f.wx.request;two.f.wx.request=o=>{if(o.url.includes('/me?')){two.f.requests.push(o);return o.success({statusCode:200,data:{csrfToken:'csrf',player:{id:'p1',nickname:'我的名字',avatar_url:null},best:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'}});}return meReply(o);};
+ const b=app(two.f);
+ try{await vi.waitFor(()=>expect(two.f.requests.some(r=>r.url.endsWith('/players/avatar'))).toBe(true));await new Promise(r=>setTimeout(r,20));
+  expect(two.f.requests.some(r=>r.url.endsWith('/players/nickname'))).toBe(false);
+ }finally{b.dispose();}
+});
