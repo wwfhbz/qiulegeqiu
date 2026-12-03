@@ -15,6 +15,8 @@ export class Panel {
  friend?:FriendBoard;
  ranking?:RankingCanvas;private rankSurface?:CanvasSurface;private canvasFactory?:()=>CanvasSurface;
  configureRankingCache(factory:()=>CanvasSurface){this.canvasFactory=factory;}
+ /** The shared offscreen surface for board frames (global and friend boards reuse one). */
+ get rankingCache():(()=>CanvasSurface)|undefined{return this.canvasFactory?()=>this.rankSurface??=this.canvasFactory!():undefined;}
  /** Full-screen title page geometry: screen height, first row under the capsule, and the sound state. */
  screen?:{height:number;top:number;muted:boolean;resultTop?:number};
  title='';lines:string[]=[];actions:Action[]=[];hits:{rect:Rect;run:()=>void}[]=[];
@@ -53,7 +55,7 @@ export class Panel {
  /** Accent per action, from its label: campaign cyan, endless pink, submitting gold, closing dim. */
  private accentFor(label:string):NeonAccent{const text=label.replace('▶ ','');return text.includes('闯关')?'cyan':text.includes('无尽')?'pink':text.startsWith('提交')?'gold':text.startsWith('关闭')||text.startsWith('取消')?'dim':'cyan';}
  draw(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,now=0,animate=true,lowDevice=false,art?:CanvasImageSource,pixelRatio=1){
-  if(!this.open)return;if(this.friend){this.friend.draw(c,width,top,bottom,pixelRatio);return;}if(this.ranking){this.ranking.draw(c,width,top,bottom,now,animate,lowDevice,art,pixelRatio);return;}this.hits=[];c.textBaseline='alphabetic';
+  if(!this.open)return;if(this.friend){this.friend.draw(c,width,top,bottom,pixelRatio,now,art);return;}if(this.ranking){this.ranking.draw(c,width,top,bottom,now,animate,lowDevice,art,pixelRatio);return;}this.hits=[];c.textBaseline='alphabetic';
   if(this.reviveView){const r=drawReviveCard(c,width,this.screen?.height??bottom,this.reviveView,now),by=(p:string)=>this.actions.find(x=>x.label.startsWith(p));
    for(const [rect,a] of [[r.card,by('使用复活卡')],[r.watch,by('▶ 看视频复活')],[r.skip,by('放弃')]] as const)if(rect&&a)this.hits.push({rect,run:a.run});return;}
   if(this.welfare){const sc=this.screen??{height:bottom,top,muted:false},k=this.welfare;for(const h of drawWelfare(c,width,sc.height,top,bottom,k.view,now))this.hits.push({rect:h.rect,run:()=>k.onHit(h.id)});return;}

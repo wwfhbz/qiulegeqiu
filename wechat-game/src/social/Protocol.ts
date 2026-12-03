@@ -5,7 +5,7 @@ export const rulesFor=(mode:SocialMode)=>mode==='campaign'?RULES_VERSION:ENDLESS
 /** Reuse the deployed V1.3 key permanently; never rotate it when gameplay rules change. */
 export const cloudKey=(mode:SocialMode)=>'qqcj_'+mode+'_'+(mode==='endless'?ENDLESS_V4_RULES_VERSION:rulesFor(mode));
 export const cloudReadKeys=(mode:SocialMode)=>mode==='endless'?[...new Set([cloudKey(mode),...ENDLESS_BOARD_RULES_VERSIONS.map(v=>'qqcj_endless_'+v)])]:[cloudKey(mode)];
-export interface CloudScore {schema:1;score:number;rulesVersion:string;marker:string;sourceRulesVersion?:string}
+export interface CloudScore {schema:1;score:number;rulesVersion:string;marker:string;sourceRulesVersion?:string;stage?:number}
 export function cloudScore(value:string|undefined,mode:SocialMode):CloudScore|undefined{try{const r=JSON.parse(value||'');if(r.schema===1&&Number.isSafeInteger(r.score)&&r.score>=0&&typeof r.rulesVersion==='string'&&r.rulesVersion.length<=100&&(mode==='endless'?isEndlessRules(r.rulesVersion):r.rulesVersion===rulesFor(mode))&&typeof r.marker==='string'&&/^[a-zA-Z0-9_-]{16,80}$/.test(r.marker))return r;}catch{/* Invalid or old records never become invented scores. */}}
 export interface KV {key:string;value:string}
 /** One logical best, merging pre-unification keys without deleting or downgrading any record. */
@@ -13,3 +13,21 @@ export function cloudBest(rows:KV[],mode:SocialMode){let best:CloudScore|undefin
 export function cloudEnvelope(record:CloudScore,mode:SocialMode):CloudScore{return mode==='endless'?{...record,sourceRulesVersion:record.sourceRulesVersion??record.rulesVersion,rulesVersion:ENDLESS_V4_RULES_VERSION}:record;}
 export interface FriendRecord {openid:string;nickname:string;avatarUrl:string;KVDataList:KV[]}
 export function friendRows(data:FriendRecord[],mode:SocialMode){return data.filter(friend=>friend&&typeof friend.openid==='string'&&typeof friend.nickname==='string'&&typeof friend.avatarUrl==='string'&&Array.isArray(friend.KVDataList)).map((friend,index)=>({friend,index,record:cloudBest(friend.KVDataList,mode)})).filter((r):r is typeof r&{record:CloudScore}=>!!r.record).sort((a,b)=>b.record.score-a.record.score||a.index-b.index);}
+/**
+ * 2.40 friend board, 闯关 tab: how far each friend has come in the campaign (the local save — the campaign is not on
+ * the global board). One permanent key; `level` is the furthest open level, `cleared` the levels cleared or skipped.
+ */
+export const PROGRESS_KEY='qqcj_progress_v1';
+export const PROGRESS_LEVELS=24;
+export interface CloudProgress {schema:1;level:number;cleared:number;stars:number;marker:string}
+const int=(v:unknown,min:number,max:number)=>Number.isSafeInteger(v)&&(v as number)>=min&&(v as number)<=max;
+export function cloudProgress(value:string|undefined):CloudProgress|undefined{try{const r=JSON.parse(value||'');if(r.schema===1&&int(r.level,1,PROGRESS_LEVELS)&&int(r.cleared,0,PROGRESS_LEVELS)&&int(r.stars,0,PROGRESS_LEVELS*3)&&typeof r.marker==='string'&&/^[a-zA-Z0-9_-]{16,80}$/.test(r.marker))return {schema:1,level:r.level,cleared:r.cleared,stars:r.stars,marker:r.marker};}catch{/* invalid records are ignored */}}
+export const progressText=(p:{level:number;cleared:number})=>p.cleared>=PROGRESS_LEVELS?'全部通关':`第 ${p.level} 关`;
+/** Further first (cleared levels, then stars). */
+export const progressAhead=(a:{cleared:number;stars:number},b:{cleared:number;stars:number})=>a.cleared-b.cleared||a.stars-b.stars;
+export function progressRows(data:FriendRecord[]){return data.filter(friend=>friend&&typeof friend.openid==='string'&&typeof friend.nickname==='string'&&typeof friend.avatarUrl==='string'&&Array.isArray(friend.KVDataList)).map((friend,index)=>({friend,index,record:cloudProgress(friend.KVDataList.find(k=>k.key===PROGRESS_KEY)?.value)})).filter((r):r is typeof r&{record:CloudProgress}=>!!r.record).sort((a,b)=>progressAhead(b.record,a.record)||a.index-b.index);}
+/** Endless stage stored next to the score (2.40; older records have none). */
+export const stageOf=(r:CloudScore)=>{const s=(r as CloudScore&{stage?:unknown}).stage;return Number.isSafeInteger(s)&&(s as number)>0&&(s as number)<10000?s as number:undefined;};
+/** Friend-board columns (rank, player, two values) and their headers per tab. */
+export const FRIEND_COLUMNS=[.12,.40,.27,.21] as const;
+export const FRIEND_LABELS={endless:['排名','好友','最高总分','最高阶段'],campaign:['排名','好友','闯关进度','星星']} as const;

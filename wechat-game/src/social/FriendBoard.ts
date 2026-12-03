@@ -1,30 +1,57 @@
 import {socialLog,socialEnvironment} from './Diagnostics';
-import {OCEAN} from '../../../shared/VisualTheme';
-import {canvasText,neonButton} from '../../../shared/CanvasUI';
+import {label} from '../../../src/online/ranking/RowPaint';
 import type {CanvasSurface} from '../../../src/platform/Contracts';
 import type {Wx,OpenContext} from '../Platform';
 import {inside,type Rect} from '../Layout';
-import type {SocialMode} from './Protocol';
+import {RankingCanvas,type FriendFrame,type RankingView} from '../RankingCanvas';
+import type {AvatarCache} from './AvatarCache';
+import {FRIEND_COLUMNS,FRIEND_LABELS,type SocialMode} from './Protocol';
+export interface FriendActions {global:()=>void;tab:(mode:SocialMode)=>void;close:()=>void;invite:()=>void;retry:()=>void;status:()=>string;personal:(mode:SocialMode)=>FriendFrame['personal']}
+/** Rows only shape the frame (the open-data canvas paints the real friends into the body). */
+const FRAME_ROWS=Array.from({length:8},(_,i)=>({rank:i+1}));
+/**
+ * 2.40: the friend board uses the global board's frame and art (title, tabs, column header, personal card, buttons).
+ * Its body is the open-data canvas, which paints the friend rows with the same row art. Two tabs: 好友·无尽 (scores)
+ * and 好友·闯关 (how far each friend has come). Permission is asked on entry; there is no settings button any more.
+ */
 export class FriendBoard {
- body:Rect={x:0,y:0,width:0,height:0};private hits:{rect:Rect;run:()=>void}[]=[];private open?:OpenContext;private key='';private active=true;private allowed=false;private message='正在检查朋友信息权限…';
- constructor(private wx:Wx,readonly mode:SocialMode,private actions:{global:()=>void;change:()=>void;close:()=>void;invite:()=>void;retry:()=>void;status:()=>string;permissions:()=>void}){socialEnvironment(wx);try{this.open=wx.getOpenDataContext?.();}catch(e){socialLog('getOpenDataContext',e,mode);}}
+ body:Rect={x:0,y:0,width:0,height:0};private open?:OpenContext;private key='';private active=true;private allowed=false;private message='正在检查朋友信息权限…';private frame:RankingCanvas;
+ constructor(private wx:Wx,readonly mode:SocialMode,private actions:FriendActions,avatars?:AvatarCache,cacheFactory?:()=>CanvasSurface){socialEnvironment(wx);try{this.open=wx.getOpenDataContext?.();}catch(e){socialLog('getOpenDataContext',e,mode);}
+  const view:RankingView={state:'ready',items:FRAME_ROWS as RankingView['items'],offset:0,nextOffset:null,friends:{title:'好友排行榜',labels:FRIEND_LABELS[mode],columns:FRIEND_COLUMNS,personal:actions.personal(mode)}};
+  this.frame=new RankingCanvas(view,[
+   {label:'全球榜',tab:true,run:actions.global},
+   {label:'好友·无尽',tab:true,disabled:mode==='endless',run:()=>actions.tab('endless')},
+   {label:'好友·闯关',tab:true,disabled:mode==='campaign',run:()=>actions.tab('campaign')},
+   {label:'邀请好友',run:actions.invite},
+   {label:'刷新',run:()=>{this.block('正在刷新好友榜…');actions.retry();}},
+   {label:'关闭',run:actions.close},
+  ],undefined,cacheFactory,avatars);
+ }
  private send(message:Record<string,unknown>){try{this.open?.postMessage(message);}catch(e){socialLog('postMessage',e,this.mode);this.open=undefined;this.key='';}}
  hide(){this.active=false;this.send({type:'hide'});}
  resume(){this.active=true;this.block('正在重新检查朋友信息权限…');this.actions.retry();}
  allow(){this.allowed=true;this.message='';this.key='';if(!this.open)try{this.open=this.wx.getOpenDataContext?.();}catch(e){socialLog('getOpenDataContext',e,this.mode);}}
  block(message:string){this.allowed=false;this.message=message;this.key='';this.send({type:'hide'});}
  scroll(dy:number,x:number,y:number){if(this.active&&this.allowed&&inside(this.body,x,y))this.send({type:'scroll',dy});}
- tap(x:number,y:number){this.hits.find(h=>inside(h.rect,x,y))?.run();}
- draw(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,ratio=1){if(!this.active)return;this.hits=[];c.fillStyle=OCEAN.colors.background;c.fillRect(0,top,width,bottom-top);canvasText(c,'好友排行榜 · '+(this.mode==='campaign'?'闯关':'无尽'),16,top+22,width-76,18,OCEAN.colors.gold);canvasText(c,'微信托管展示 · 正式成绩以全球榜为准',16,top+40,width-32,9,OCEAN.colors.muted);
-  const button=(r:Rect,label:string,run:()=>void,selected=false)=>{neonButton(c,r,selected?'gold':'cyan',10);canvasText(c,label,r.x+r.width/2,r.y+r.height/2,r.width-8,12,selected?OCEAN.colors.gold:OCEAN.colors.text,'center');this.hits.push({rect:r,run});};
-  button({x:12,y:top+48,width:90,height:44},'全球榜',this.actions.global);button({x:110,y:top+48,width:90,height:44},'好友榜',()=>{},true);button({x:width-56,y:top,width:44,height:44},'关闭',this.actions.close);
-  this.body={x:8,y:top+100,width:width-16,height:Math.max(60,bottom-top-178)};const key=[width,top,bottom,ratio].join(':');if(this.allowed&&this.open&&key!==this.key){this.key=key;try{this.open.canvas.width=Math.ceil(this.body.width*ratio);this.open.canvas.height=Math.ceil(this.body.height*ratio);this.send({type:'show',mode:this.mode,width:this.body.width,height:this.body.height,ratio});}catch(e){socialLog('sharedCanvas',e,this.mode);this.open=undefined;}}
-  if(this.allowed&&this.open){try{c.drawImage(this.open.canvas as unknown as CanvasSurface as CanvasImageSource,this.body.x,this.body.y,this.body.width,this.body.height);}catch(e){socialLog('drawSharedCanvas',e,this.mode);this.open=undefined;}}if(this.open&&!this.allowed){const lines=wrap(c,this.message,width-32,13);lines.forEach((line,i)=>canvasText(c,line,16,this.body.y+32+i*22,width-32,13));canvasText(c,'授权设置仅在主动点击时打开',16,this.body.y+32+lines.length*22+8,width-32,10,OCEAN.colors.muted);}if(!this.open){canvasText(c,'当前微信环境暂不支持好友榜',16,this.body.y+32,width-32,14);canvasText(c,'可继续查看全球榜和单机游玩',16,this.body.y+58,width-32,11,OCEAN.colors.muted);}
-  canvasText(c,this.actions.status(),12,bottom-70,width-24,9,OCEAN.colors.muted);
-  const y=bottom-60,w=(width-40)/4;button({x:8,y,width:w,height:44},'邀请好友',this.actions.invite);button({x:16+w,y,width:w,height:44},'刷新',()=>{this.block('正在刷新权限与好友榜…');this.actions.retry();});if(this.mode==='campaign')button({x:24+w*2,y,width:w,height:44},'无尽好友榜',this.actions.change);button({x:32+w*3,y,width:w,height:44},'授权设置',this.actions.permissions);
+ tap(x:number,y:number){this.frame.tap(x,y);}
+ /** Tappable controls with their rectangles (tests and layout checks). */
+ get hits(){return this.frame.hits;}
+ /** Labels of the tappable controls (tests and diagnostics). */
+ get labels(){return this.frame.hits.length?['全球榜','好友·无尽','好友·闯关','邀请好友','刷新','关闭']:[];}
+ draw(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,ratio=1,now=0,art?:CanvasImageSource){if(!this.active)return;
+  this.frame.view.friends!.personal=this.actions.personal(this.mode);
+  this.frame.draw(c,width,top,bottom,now,false,false,art,ratio);this.body=this.frame.body;const s=this.frame.pixelScale,u=1/s;
+  const key=[width,top,bottom,ratio].join(':');
+  if(this.allowed&&this.open&&key!==this.key){this.key=key;try{this.open.canvas.width=Math.ceil(this.body.width*ratio);this.open.canvas.height=Math.ceil(this.body.height*ratio);this.send({type:'show',mode:this.mode,width:this.body.width,height:this.body.height,ratio,scale:s});}catch(e){socialLog('sharedCanvas',e,this.mode);this.open=undefined;}}
+  if(this.allowed&&this.open){try{c.drawImage(this.open.canvas as unknown as CanvasSurface as CanvasImageSource,this.body.x,this.body.y,this.body.width,this.body.height);}catch(e){socialLog('drawSharedCanvas',e,this.mode);this.open=undefined;}return;}
+  // Not shown yet: the reason in the body, in the board's own lettering.
+  c.save();c.translate(this.body.x,this.body.y);c.scale(s,s);const W=this.body.width*u;
+  const lines=this.open?wrap(c,this.message,W-24*u,13*u):['当前微信环境暂不支持好友榜'];
+  lines.forEach((line,i)=>label(c,line,12*u,(30+i*22)*u,W-24*u,13*u,'#fff0ac','left'));
+  const tip=this.open?this.actions.status():'可继续查看全球榜和单机游玩';label(c,tip,12*u,(30+lines.length*22+12)*u,W-24*u,10*u,'#c6c5ed','left');c.restore();
  }
 }
 /** Break a long status message into lines that fit (long errors were shrunk to unreadable size on one line). */
-function wrap(c:CanvasRenderingContext2D,text:string,max:number,size:number){c.font=`700 ${size}px ${OCEAN.fonts.body}`;const lines:string[]=[];let line='';
+function wrap(c:CanvasRenderingContext2D,text:string,max:number,size:number){c.font=`900 ${size}px "Microsoft YaHei",sans-serif`;const lines:string[]=[];let line='';
  for(const ch of text){const next=line+ch,w=Number(c.measureText(next)?.width);if(line&&Number.isFinite(w)&&w>max){lines.push(line);line=ch;}else line=next;}
  if(line)lines.push(line);return lines.slice(0,5);}
