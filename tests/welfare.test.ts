@@ -30,7 +30,7 @@ it('背包：每种道具最多 9 个；每天每种 2 次视频；跨天恢复�
 it('七日签到：累计天数，断签不重置，每天一次；双倍只翻倍一次；第 8 天从头开始',()=>{
  const paid:Reward[]=[];const s=memStore(),d=new DailyBonus(s,r=>paid.push(r));
  expect(d.signState('d1')).toEqual({signed:false,index:0,count:0});
- expect(d.claimSign(2,'d1')).toEqual({supply:2});expect(d.claimSign(1,'d1')).toBeNull();expect(d.claimSign(2,'d1')).toBeNull();
+ expect(d.claimSign(2,'d1')).toEqual({supply:2,trailTrial:2});expect(d.claimSign(1,'d1')).toBeNull();expect(d.claimSign(2,'d1')).toBeNull();
  expect(d.signState('d1')).toEqual({signed:true,index:0,count:1});
  expect(d.claimSign(1,'d5')).toEqual({shards:3});// missed days do not reset
  for(let i=3;i<=7;i++)d.claimSign(1,`e${i}`);expect(paid.at(-1)).toEqual(WELFARE.signIn[6]);
@@ -104,10 +104,10 @@ it('福利中心四种屏幕布局：每页按钮都在屏幕内',()=>{
   }finally{a.dispose();}}
 });
 it('2.28 碎片换道具：补给/救援 10 片、复活卡 20 片；碎片不足或背包满时不扣碎片',()=>{
- expect(WELFARE.shardPrice).toEqual({supply:10,rescue:10,revive:20});
+ expect(WELFARE.shardPrice).toEqual({supply:10,rescue:10,revive:20,paddleTrial:0,trailTrial:0});
  const f=wxFixture();const a=mk(f),p=a as unknown as Private;
  try{a.shards.earnBonus(25);p.welfareCenter('bag');a.frame(32);
-  expect(a.panel.welfare!.view.items.map(i=>i.price)).toEqual([10,10,20]);
+  expect(a.panel.welfare!.view.items.map(i=>i.price)).toEqual([10,10,20,0,0]);
   p.onWelfare('buy:revive');expect(a.inventory.count('revive')).toBe(1);expect(a.shards.balance).toBe(5);
   p.onWelfare('buy:supply');expect(a.inventory.count('supply')).toBe(0);expect(a.shards.balance).toBe(5);// not enough
   a.shards.earnBonus(200);a.inventory.add('rescue',9);p.onWelfare('buy:rescue');expect(a.inventory.count('rescue')).toBe(9);expect(a.shards.balance).toBe(205);// full
