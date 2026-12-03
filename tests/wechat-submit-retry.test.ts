@@ -2,10 +2,10 @@ import {it,expect,vi} from 'vitest';
 import {Game,type GameMode} from '../src/Game';
 import {C} from '../src/GameConfig';
 import {ChallengeSync} from '../src/online/ChallengeSync';
-import {CHALLENGE_FEATURES,CHALLENGE_PROTOCOL_VERSION} from '../shared/Challenge';
+import {CHALLENGE_FEATURES,CHALLENGE_PROTOCOL_VERSION,RULES_VERSION} from '../shared/Challenge';
 import type {ApiTransport} from '../shared/ApiTransport';
 function ended(mode:GameMode){const g=new Game();g.setMode(mode);for(let n=0;n<5&&g.state!=='gameOver';n++){g.start();for(const b of g.physics.balls)Object.assign(b,{x:C.arena.x,y:C.height+C.ball.radius*2,vx:0,vy:C.ball.speed,outsideArena:true});g.update(C.step);}expect(g.state).toBe('gameOver');return g;}
-function fixture(mode:GameMode){const g=ended(mode),calls:{path:string;body?:unknown}[]=[],metadata={ok:true,rulesVersion:g.rulesVersion,supportedRulesVersions:[g.rulesVersion],challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES};let failEvents=false,failSubmit=false;
+function fixture(mode:GameMode){const g=ended(mode),calls:{path:string;body?:unknown}[]=[],metadata={ok:true,rulesVersion:g.rulesVersion,supportedRulesVersions:[...new Set([RULES_VERSION,g.rulesVersion])],challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES};let failEvents=false,failSubmit=false;
  const api:ApiTransport={request:async<T>(path:string,body?:unknown)=>{calls.push({path,body});if(path==='/health')return metadata as T;if(path==='/challenges')return {...metadata,id:'fixture-run'} as T;
  if(path.endsWith('/events')&&failEvents){failEvents=false;throw Error('临时网络异常');}if(path.endsWith('/submit')&&failSubmit){failSubmit=false;throw Error('响应丢失，服务器可能已保存');}return {verificationStatus:'verified'} as T;}};
  const sync=new ChallengeSync(api,g,()=>0,()=> 'stable-fixture-key');return {g,api,sync,calls,eventsFail:()=>{failEvents=true;},submitFail:()=>{failSubmit=true;}};}
@@ -27,7 +27,7 @@ it('验证失败不被当网络成功；错误响应后保留同一挑战，401�
 });
 
 it.each(['campaign','endless'] as const)('%s首发前创建原挑战：网络等待不推进物理，发射后不重复创建',async mode=>{
- const g=new Game();g.setMode(mode);const calls:string[]=[],metadata={ok:true,rulesVersion:g.rulesVersion,supportedRulesVersions:[g.rulesVersion],challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES};
+ const g=new Game();g.setMode(mode);const calls:string[]=[],metadata={ok:true,rulesVersion:g.rulesVersion,supportedRulesVersions:[...new Set([RULES_VERSION,g.rulesVersion])],challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES};
  const api:ApiTransport={request:async<T>(path:string)=>{calls.push(path);return (path==='/health'?metadata:path==='/challenges'?{...metadata,id:'prepared'}:{nextSequence:1}) as T;}};
  const sync=new ChallengeSync(api,g,()=>2000,()=> 'prepared-key'),seed=g.journal.seed;await sync.prepare();expect(g.state).toBe('ready');expect(g.journal.tick).toBe(0);expect(g.journal.events).toHaveLength(0);expect(g.journal.seed).toBe(seed);
  g.start();sync.observe();await sync.flush();expect(calls.filter(p=>p==='/challenges')).toHaveLength(1);expect(calls.some(p=>p==='/challenges/prepared/events')).toBe(true);
