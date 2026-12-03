@@ -3,7 +3,9 @@ import {drawGem} from '../../shared/CanvasUI';
 import {RelativeSteer} from '../../src/Steer';
 import {ENDLESS_BEST_KEY} from '../../src/endless/EndlessBest';
 import {CloudSync} from './social/CloudSync';
-import {FriendAccess} from './social/FriendAccess';
+import {FriendAccess,friendPermission} from './social/FriendAccess';
+import {socialLog} from './social/Diagnostics';
+import {progressText,PROGRESS_LEVELS,type SocialMode} from './social/Protocol';
 import {FriendBoard} from './social/FriendBoard';
 import {Profile} from './social/Profile';
 import {drawShareCard,SHARE_CARD,type ShareScene} from './social/ShareCard';
@@ -100,7 +102,7 @@ export class MiniGameApp {
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
   // Level map stars (this phone only; never part of scoring).
   this.progress=new CampaignProgress({read:()=>{const v=this.platform.read(STARS_KEY);return typeof v==='string'?v:null;},write:v=>this.platform.write(STARS_KEY,v)});
-  this.game.onLevelCleared=(level,stars)=>{this.progress.record(level,stars);if(stars===3){this.daily.record('stars3',1);const got=this.shards.earnThreeStars(level);this.addRunShards(got);if(got)this.shardGain(got,`第${level}关首次三星`);}this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;};this.game.onLevelEntered=level=>this.progress.reach(level);
+  this.game.onLevelCleared=(level,stars)=>{this.progress.record(level,stars);this.postFriendProgress();if(stars===3){this.daily.record('stars3',1);const got=this.shards.earnThreeStars(level);this.addRunShards(got);if(got)this.shardGain(got,`第${level}关首次三星`);}this.panel.mapStars=`${this.progress.total}/${MAX_STARS}`;};this.game.onLevelEntered=level=>this.progress.reach(level);
   this.shards=new ShardWallet({read:()=>this.platform.read(SHARDS_KEY),write:v=>this.platform.write(SHARDS_KEY,v)});
   // 2.22: skins owned / worn / on trial (same storage keys as every earlier version) and anonymous shop stats.
   this.wardrobe=new Wardrobe({read:key=>this.platform.read(key),write:(key,value)=>this.platform.write(key,value)},this.shards,()=>this.progress.total,(kind,id)=>{if(!this.renderer)return;if(kind==='trail')this.renderer.trail=id as TrailSkin;else this.renderer.paddleSkin=id as PaddleSkin;},()=>this.game?.endlessBest.stage??0);
@@ -802,17 +804,24 @@ export class MiniGameApp {
   await this.api.request('/wechat/bind',{ticket:ticket.content?.trim()});this.me=await this.api.me();this.toast('已绑定原网页玩家');this.settings();});}
  private async appeal(){return this.task(async()=>{if(!this.api.authenticated)throw Error('请先在开始挑战时选择联网登录');const r=await this.modal('账号与隐私申诉','请说明更正、注销或删除请求，不要填写密码。','提交','取消',true);if(r.confirm){await this.api.request('/appeals',{message:r.content||''});this.toast('申诉已提交');}});}
  private async shareScore(){if(this.sharing||(this.game.state!=='gameOver'&&this.game.state!=='victory'))return;this.sharing=true;try{const data=await scoreShare(this.wx,{mode:this.game.mode,score:this.game.score.total,detail:this.shareDetail()},this.shareScene());this.wx.shareAppMessage(data);}catch{this.toast('分享暂不可用，可继续游戏');}finally{this.sharing=false;}}
- private friends(){
+ private friendMode:SocialMode='endless';
+ /** 2.40 friend board: the global board's look, tabs 好友·无尽 / 好友·闯关; no settings button (WeChat's own ··· → 设置 still works). */
+ private friends(mode:SocialMode=this.friendMode){this.friendMode=mode;
   this.game.pause();this.boardRevision++;this.boardLoading=false;
   const access=new FriendAccess(this.wx);let accessRevision=0;
-  const apply=(ok:boolean)=>{if(this.panel.friend!==friend||!this.active)return;if(ok){friend.allow();void this.cloud.retry();}else friend.block(access.message);};
+  const apply=(ok:boolean)=>{if(this.panel.friend!==friend||!this.active)return;if(ok){friend.allow();void this.cloud.retry();this.postFriendProgress(true);}else friend.block(access.message);};
   const refresh=(request=true)=>{const revision=++accessRevision;friend.block('正在检查朋友信息权限…');void access.ensure(request).then(ok=>{if(revision===accessRevision)apply(ok);});};
-  const friend=new FriendBoard(this.wx,'endless',{global:()=>void this.board(),change:()=>this.friends(),close:()=>this.panel.close(),invite:()=>this.wx.shareAppMessage(this.shareData()),retry:()=>refresh(),status:()=>this.cloud.status,permissions:()=>{
-   // openSetting is invoked directly from this explicit tap, never from getSetting/authorize.fail.
-   const revision=++accessRevision;void access.settings().then(ok=>{if(revision===accessRevision)apply(ok);});
-  }});
+  const friend=new FriendBoard(this.wx,mode,{global:()=>void this.board(),tab:m=>this.friends(m),close:()=>this.panel.close(),invite:()=>this.wx.shareAppMessage(this.shareData()),retry:()=>refresh(),status:()=>this.cloud.status,personal:m=>this.friendPersonal(m)},this.panel.avatars,this.panel.rankingCache);
   this.panel.showFriends(friend);refresh();
  }
+ /** The player's own values on the friend board's personal card. */
+ private friendPersonal(mode:SocialMode){const wechat=this.profile.data.wechat,name=wechat?.nickname||this.profile.data.nickname,avatar=wechat?.avatar||null;
+  if(mode==='campaign'){const p=this.friendProgress();return {title:'我的闯关',name,avatar,cells:[['闯关进度',progressText(p)],['星星',`${p.stars} / ${PROGRESS_LEVELS*3}`]] as [string,string][]};}
+  const best=this.game.endlessBest;return {title:'我的无尽',name,avatar,cells:[['最高总分',best.score>0?best.score.toLocaleString('en-US'):'—'],['最高阶段',best.stage>0?`第 ${best.stage} 阶段`:'—']] as [string,string][]};}
+ private friendProgress(){const p=this.progress,last=p.stars[PROGRESS_LEVELS-1]>0;return {level:p.frontier,cleared:Math.min(PROGRESS_LEVELS,p.frontier-1+(last?1:0)),stars:p.total};}
+ /** Campaign progress for the 好友·闯关 tab (only once the player has granted the friend permission). */
+ private postFriendProgress(known=false){if(!this.wx.getOpenDataContext)return;const post=()=>{try{this.wx.getOpenDataContext!().postMessage({type:'sync-progress',...this.friendProgress()});}catch(e){socialLog('sync-progress',e);}};
+  if(known){post();return;}void friendPermission(this.wx).then(state=>{if(state===true)post();}).catch(()=>{});}
  private myProfile(){this.game.pause();this.boardRevision++;this.boardLoading=false;this.profile.clearButton();this.panel.show('我的资料',['展示昵称：'+this.profile.data.nickname,'榜单昵称：'+(this.me?.player?.display_name||'登记后由服务器管理'),'全球榜可用微信头像昵称，榜单昵称可修改；好友榜始终显示微信资料'],[
   {label:'填写昵称',half:true,run:()=>void this.task(async()=>{const r=await this.modal('本机展示昵称','2～12个中文、字母或数字','保存','取消',true,this.profile.data.nickname);if(r.confirm)this.profile.nickname(r.content||'');this.myProfile();})},
   {label:'选择头像',half:true,run:()=>void this.task(async()=>{await this.profile.chooseAvatar();this.myProfile();})},

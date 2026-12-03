@@ -1,0 +1,36 @@
+import {it,expect,vi} from 'vitest';
+import {createOpenDataRuntime,type OpenWx} from '../wechat-game/open-data/Runtime';
+import {PROGRESS_KEY,cloudProgress,progressText,progressRows,FRIEND_LABELS,type FriendRecord} from '../wechat-game/src/social/Protocol';
+import {MiniGameApp} from '../wechat-game/src/App';
+import {wxFixture} from './helpers/WxFixture';
+const M='m'.repeat(24);
+function open(){const f=wxFixture(),canvas=f.wx.createCanvas(),store=new Map<string,string>();let message:(r:Record<string,unknown>)=>void=()=>{},rows:FriendRecord[]=[];
+ const wx:OpenWx={getSharedCanvas:()=>canvas,onMessage:h=>{message=h;},getUserCloudStorage:o=>o.success({KVDataList:o.keyList.flatMap(key=>store.has(key)?[{key,value:store.get(key)!}]:[])}),setUserCloudStorage:o=>{for(const k of o.KVDataList)store.set(k.key,k.value);o.success();},getFriendCloudStorage:o=>o.success({data:rows})};createOpenDataRuntime(wx);
+ return {f,store,send:(r:Record<string,unknown>)=>message(r),setRows:(r:FriendRecord[])=>{rows=r;}};}
+const friend=(name:string,value:object)=>({openid:name,nickname:name,avatarUrl:'',KVDataList:[{key:PROGRESS_KEY,value:JSON.stringify({schema:1,marker:M+name.length+name.charCodeAt(0),...value})}]});
+it('闯关进度：只前进不后退，保留原标记；非法值不写入',()=>{const f=open();
+ f.send({type:'sync-progress',level:5,cleared:4,stars:10});const first=cloudProgress(f.store.get(PROGRESS_KEY))!;expect(first).toMatchObject({level:5,cleared:4,stars:10});
+ f.send({type:'sync-progress',level:3,cleared:2,stars:5});expect(cloudProgress(f.store.get(PROGRESS_KEY))).toEqual(first);
+ f.send({type:'sync-progress',level:9,cleared:8,stars:20});const next=cloudProgress(f.store.get(PROGRESS_KEY))!;expect(next).toMatchObject({level:9,cleared:8,stars:20,marker:first.marker});
+ for(const bad of [{level:0,cleared:0,stars:0},{level:3,cleared:2,stars:999},{level:1.5,cleared:0,stars:0}])f.send({type:'sync-progress',...bad});expect(cloudProgress(f.store.get(PROGRESS_KEY))).toEqual(next);
+});
+it('好友·闯关：按通关数、星星排序，显示第N关/全部通关和星星',()=>{
+ const data=[friend('慢慢',{level:3,cleared:2,stars:6}),friend('满星',{level:24,cleared:24,stars:72}),friend('中间',{level:10,cleared:9,stars:20}),{openid:'x',nickname:'坏',avatarUrl:'',KVDataList:[{key:PROGRESS_KEY,value:'{}'}]}];
+ expect(progressRows(data).map(r=>r.friend.nickname)).toEqual(['满星','中间','慢慢']);
+ expect(progressText({level:24,cleared:24})).toBe('全部通关');expect(progressText({level:10,cleared:9})).toBe('第 10 关');
+ const f=open();f.setRows(data);f.send({type:'show',mode:'campaign',width:340,height:400,ratio:2,scale:.28});
+ for(const t of ['满星','全部通关','★ 72','中间','第 10 关','★ 20','慢慢','第 3 关'])expect(f.f.texts).toContain(t);expect(f.f.texts).not.toContain('坏');
+});
+it('好友榜：全球榜同款外框，三个标签切换无尽/闯关，没有授权设置；通关后同步闯关进度',()=>{
+ const f=wxFixture(375,812,3),post=vi.fn();f.wx.getSetting=o=>o.success({authSetting:{'scope.WxFriendInteraction':true}});f.wx.getOpenDataContext=()=>({canvas:f.wx.createCanvas(),postMessage:post});
+ const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});
+ try{app.frame(16);const a=app as unknown as {friends(m?:string):void;game:{onLevelCleared?:(l:number,s:number)=>void}};
+  a.friends();f.texts.length=0;app.frame(32);
+  for(const t of ['好友排行榜','全球榜','好友·无尽','好友·闯关','邀请好友','刷新','×',...FRIEND_LABELS.endless,'我的无尽'])expect(f.texts).toContain(t);expect(f.texts).not.toContain('授权设置');
+  const board=app.panel.friend as unknown as {hits:{rect:{x:number;y:number;width:number;height:number}}[];labels:string[];mode:string};expect(board.labels).not.toContain('授权设置');
+  const tab=board.hits.filter(h=>h.rect.y<300&&h.rect.width>60).sort((p,q)=>q.rect.x-p.rect.x)[0].rect;app.panel.friend!.tap(tab.x+tab.width/2,tab.y+tab.height/2);expect((app.panel.friend as unknown as {mode:string}).mode).toBe('campaign');
+  f.texts.length=0;app.frame(48);for(const t of FRIEND_LABELS.campaign)expect(f.texts).toContain(t);expect(f.texts).toContain('我的闯关');expect(f.texts).toContain('第 1 关');
+  return Promise.resolve().then(()=>new Promise(r=>setTimeout(r,0))).then(()=>{post.mockClear();a.game.onLevelCleared!(1,3);
+   return new Promise(r=>setTimeout(r,0));}).then(()=>{expect(post).toHaveBeenCalledWith(expect.objectContaining({type:'sync-progress',level:2,cleared:1,stars:3}));});
+ }finally{setTimeout(()=>app.dispose(),5);}
+});

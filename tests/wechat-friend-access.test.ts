@@ -16,7 +16,7 @@ it('首次授权先读取设置和隐私流程，再申请朋友权限；重复�
 it('已授权不重复authorize；曾拒绝与初次拒绝不自动打开设置',async()=>{
  const f=wxFixture(),authorize=vi.fn(),settings=vi.fn();f.wx.authorize=authorize;f.wx.openSetting=settings;
  f.wx.getSetting=o=>o.success({authSetting:{[FRIEND_SCOPE]:true}});expect(await new FriendAccess(f.wx).ensure()).toBe(true);expect(authorize).not.toHaveBeenCalled();
- f.wx.getSetting=o=>o.success({authSetting:{[FRIEND_SCOPE]:false}});const a=new FriendAccess(f.wx);expect(await a.ensure()).toBe(false);expect(a.message).toContain('授权设置');expect(authorize).not.toHaveBeenCalled();expect(settings).not.toHaveBeenCalled();
+ f.wx.getSetting=o=>o.success({authSetting:{[FRIEND_SCOPE]:false}});const a=new FriendAccess(f.wx);expect(await a.ensure()).toBe(false);expect(a.message).toContain('「设置」');expect(authorize).not.toHaveBeenCalled();expect(settings).not.toHaveBeenCalled();
  f.wx.getSetting=o=>o.success({authSetting:{}});f.wx.authorize=o=>o.fail({errCode:2001,errMsg:'authorize:fail auth deny'});
  expect(await a.ensure()).toBe(false);expect(a.message).toContain('未授权');expect(settings).not.toHaveBeenCalled();
 });

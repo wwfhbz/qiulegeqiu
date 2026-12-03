@@ -12,7 +12,7 @@ export class FriendAccess {
  private async check(request:boolean){
  let step='读取授权状态';
  try{this.message='正在检查朋友信息权限…';const state=await friendPermission(this.wx);
-  if(state===false){this.message='朋友信息未授权，请点击授权设置；全球榜和游戏不受影响';return false;}
+  if(state===false){this.message='朋友信息未授权：可点右上角「···」→「设置」开启后回来点「刷新」；全球榜和游戏不受影响';return false;}
   if(state!==true&&!request){this.message='点击刷新可申请朋友信息授权';return false;}
   step='隐私同意';await this.privacy();
   step='朋友信息授权';if(state!==true)await socialPromise<void>('authorize',(success,fail)=>this.wx.authorize?this.wx.authorize({scope:FRIEND_SCOPE,success,fail}):fail(unsupported('authorize')),120000);
@@ -23,7 +23,7 @@ export class FriendAccess {
  async settings(){try{
   const r=await socialPromise<AuthResult>('openSetting',(success,fail)=>this.wx.openSetting?this.wx.openSetting({success,fail}):fail(unsupported('openSetting')),120000);
   const state=r.authSetting?.[FRIEND_SCOPE]??await friendPermission(this.wx);
-  if(state!==true){this.message='仍未开启朋友信息权限，可稍后点击刷新或授权设置';return false;}
+  if(state!==true){this.message='仍未开启朋友信息权限：可点右上角「···」→「设置」开启后点「刷新」';return false;}
   await this.privacy();this.message='';return true;
  }catch(e){this.message=socialErrorText('openSetting',e);return false;}}
 }
