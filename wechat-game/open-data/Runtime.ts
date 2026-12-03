@@ -1,7 +1,7 @@
 import {socialCall,socialErrorText} from '../src/social/Diagnostics';
 import {context} from '../src/CanvasAdapter';
 import {OCEAN} from '../../shared/VisualTheme';
-import {paintRow,label} from '../../src/online/ranking/RowPaint';
+import {paintRow,label,face} from '../../src/online/ranking/RowPaint';
 import {referenceRowHeight} from '../../src/online/ranking/ReferenceLayout';
 import {cloudKey,cloudScore,cloudReadKeys,friendReadKeys,cloudBest,cloudEnvelope,friendRows,stageOf,PROGRESS_KEY,cloudProgress,progressRows,progressText,progressAhead,FRIEND_COLUMNS,PROGRESS_LEVELS,type SocialMode,type KV,type FriendRecord,type CloudScore,type CloudProgress} from '../src/social/Protocol';
 interface Image {src:string;onload?:()=>void;onerror?:()=>void}
@@ -12,6 +12,8 @@ export interface OpenWx {
  getUserCloudStorage(options:{keyList:string[];success:(r:{KVDataList:KV[]})=>void;fail:(error?:unknown)=>void}):void;
  setUserCloudStorage(options:{KVDataList:KV[];success:()=>void;fail:(error?:unknown)=>void}):void;
  createImage?():Image;
+ /** Open-data only: the player's own nickname + avatar (`selfOpenId`), no authorization needed. */
+ getUserInfo?(options:{openIdList:string[];lang?:string;success:(r:{data?:{nickName?:string;avatarUrl?:string}[]})=>void;fail?:(error?:unknown)=>void}):void;
 }
 interface Row {friend:FriendRecord;name:string;marker:string;cells:{text:string;main?:boolean}[]}
 const randomMarker=()=>Array.from({length:24},()=>Math.floor(Math.random()*36).toString(36)).join('');
@@ -22,7 +24,7 @@ const randomMarker=()=>Array.from({length:24},()=>Math.floor(Math.random()*36).t
  */
 export function createOpenDataRuntime(wx:OpenWx){
  const canvas=wx.getSharedCanvas(),c=context(canvas);let mode:SocialMode='endless',width=320,height=400,ratio=1,scale=.3,scroll=0,visible=false,revision=0,state='loading',rows:Row[]=[],ownMarker='';
- let readError='',ownError='';const syncStatus=new Map<string,string>();
+ let readError='',ownError='',stripWidth=0,stripHeight=0,selfName='',selfAsked=false;let self:{name:string;avatar:string}|undefined;const syncStatus=new Map<string,string>();
  const avatars=new Map<string,Image|null>(),pending=new Map<SocialMode,CloudScore>(),working=new Set<string>();let pendingProgress:CloudProgress|undefined;
  const u=()=>1/scale,rowHeight=(rank:number)=>Math.max(referenceRowHeight(rank),40/scale),gap=()=>6/scale;
  const contentHeight=()=>rows.reduce((n,_,i)=>n+(rowHeight(i+1)+gap())*scale,0);
@@ -30,8 +32,15 @@ export function createOpenDataRuntime(wx:OpenWx){
   if(url.startsWith('https://')&&!avatars.has(url)&&wx.createImage){if(avatars.size>=64)avatars.delete(avatars.keys().next().value!);const img=wx.createImage();avatars.set(url,null);img.onload=()=>{if(avatars.has(url)){avatars.set(url,img);draw();}};img.onerror=()=>{};img.src=url;}
   return undefined;}
  function statusLine(){const value=ownError||(mode==='campaign'?syncStatus.get('progress')||syncStatus.get('campaign'):syncStatus.get(mode));if(value){c.setTransform(ratio,0,0,ratio,0,0);c.font=`600 10px ${OCEAN.fonts.body}`;c.fillStyle=OCEAN.colors.warning;c.textAlign='left';c.textBaseline='middle';c.fillText(value,8,height-8,width-16);}}
+ /** 2.44: the personal card's avatar + nickname, painted below the list area (the main canvas copies it onto the card). */
+ function strip(){if(stripWidth<=0||stripHeight<=0)return;const k=ratio*scale;c.setTransform(k,0,0,k,0,height*ratio);
+  const own=rows.find(r=>ownMarker&&r.marker===ownMarker)?.friend,name=self?.name||own?.nickname||selfName||'我',url=self?.avatar||own?.avatarUrl||'';
+  face(c,url?avatar(url):undefined,18*u(),24*u(),12*u());label(c,name,40*u(),33*u(),stripWidth/scale-50*u(),11*u(),'#d8c5ef','left',true);}
+ function askSelf(){if(selfAsked||!wx.getUserInfo)return;selfAsked=true;
+  try{wx.getUserInfo({openIdList:['selfOpenId'],lang:'zh_CN',success:r=>{const d=r?.data?.[0];if(d&&(d.nickName||d.avatarUrl)){self={name:d.nickName||'',avatar:typeof d.avatarUrl==='string'&&d.avatarUrl.startsWith('https://')?d.avatarUrl:''};draw();}},fail:()=>{selfAsked=false;}});}catch{selfAsked=false;}}
  function draw(){if(!visible)return;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height);
-  const k=ratio*scale,W=width/scale;c.setTransform(k,0,0,k,0,0);
+  c.save();c.beginPath();c.rect(0,0,width*ratio,height*ratio);c.clip();drawList();c.restore();strip();}
+ function drawList(){const k=ratio*scale,W=width/scale;c.setTransform(k,0,0,k,0,0);
   if(state!=='ready'||!rows.length){const title=state==='loading'?'正在读取同玩好友…':state==='error'?readError:'还没有同玩好友的有效记录';
    label(c,title,12*u(),30*u(),W-24*u(),14*u(),'#fff0ac','left');label(c,mode==='campaign'?'好友玩过闯关并打开过好友榜后，会显示他闯到第几关':'好友在无尽模式上过全球榜后才会出现在这里',12*u(),58*u(),W-24*u(),11*u(),'#c6c5ed','left');
    label(c,'邀请好友一起玩，看看谁更厉害',12*u(),82*u(),W-24*u(),11*u(),'#c6c5ed','left');statusLine();return;}
@@ -89,7 +98,9 @@ export function createOpenDataRuntime(wx:OpenWx){
    const next={...p,level:Math.min(PROGRESS_LEVELS,p.level),marker:randomMarker()};if(!pendingProgress||progressAhead(next,pendingProgress)>0||next.level>pendingProgress.level)pendingProgress=next;syncProgress();return;}
   if(msg.type==='hide'){visible=false;revision++;return;}
   if(msg.type==='show'){if(!Number.isFinite(msg.width)||!Number.isFinite(msg.height))return;mode=m;width=Math.max(1,Math.min(2048,Number(msg.width)));height=Math.max(1,Math.min(2048,Number(msg.height)));ratio=Math.max(1,Math.min(2,Number(msg.ratio)||1));
-   scale=Number.isFinite(msg.scale)&&(msg.scale as number)>.05&&(msg.scale as number)<4?msg.scale as number:Math.max(.1,width/1150);canvas.width=Math.ceil(width*ratio);canvas.height=Math.ceil(height*ratio);visible=true;load();for(const key of pending.keys())sync(key);syncProgress();}
+   scale=Number.isFinite(msg.scale)&&(msg.scale as number)>.05&&(msg.scale as number)<4?msg.scale as number:Math.max(.1,width/1150);
+   stripWidth=Number.isFinite(msg.stripWidth)?Math.max(0,Math.min(2048,Number(msg.stripWidth))):0;stripHeight=Number.isFinite(msg.stripHeight)?Math.max(0,Math.min(512,Number(msg.stripHeight))):0;selfName=typeof msg.selfName==='string'?msg.selfName.slice(0,24):'';
+   canvas.width=Math.ceil(Math.max(width,stripWidth)*ratio);canvas.height=Math.ceil((height+stripHeight)*ratio);visible=true;askSelf();load();for(const key of pending.keys())sync(key);syncProgress();}
   if(msg.type==='scroll'&&visible){scroll=Math.max(0,Math.min(Math.max(0,contentHeight()-height),scroll-Number(msg.dy||0)));draw();}
   if(msg.type==='refresh'&&visible){load();for(const key of pending.keys())sync(key);syncProgress();}
  });

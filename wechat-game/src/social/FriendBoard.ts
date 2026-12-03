@@ -39,11 +39,14 @@ export class FriendBoard {
  /** Labels of the tappable controls (tests and diagnostics). */
  get labels(){return this.frame.hits.length?['全球榜','好友·无尽','好友·闯关','邀请好友','刷新','关闭']:[];}
  draw(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,ratio=1,now=0,art?:CanvasImageSource){if(!this.active)return;
-  this.frame.view.friends!.personal=this.actions.personal(this.mode);
-  this.frame.draw(c,width,top,bottom,now,false,false,art,ratio);this.body=this.frame.body;const s=this.frame.pixelScale,u=1/s;
-  const key=[width,top,bottom,ratio].join(':');
-  if(this.allowed&&this.open&&key!==this.key){this.key=key;try{this.open.canvas.width=Math.ceil(this.body.width*ratio);this.open.canvas.height=Math.ceil(this.body.height*ratio);this.send({type:'show',mode:this.mode,width:this.body.width,height:this.body.height,ratio,scale:s});}catch(e){socialLog('sharedCanvas',e,this.mode);this.open=undefined;}}
-  if(this.allowed&&this.open){try{c.drawImage(this.open.canvas as unknown as CanvasSurface as CanvasImageSource,this.body.x,this.body.y,this.body.width,this.body.height);}catch(e){socialLog('drawSharedCanvas',e,this.mode);this.open=undefined;}return;}
+  // 2.44: while the open-data canvas is live it also paints the player's own WeChat avatar + nickname on the personal
+  // card (WeChat gives them to the open-data context without any authorization); the main canvas cannot read them.
+  const personal=this.actions.personal(this.mode),native=this.allowed&&!!this.open;this.frame.view.friends!.personal=native?{...personal,native:true}:personal;
+  this.frame.draw(c,width,top,bottom,now,false,false,art,ratio);this.body=this.frame.body;const s=this.frame.pixelScale,u=1/s,strip=this.frame.personalStrip;
+  const key=[width,top,bottom,ratio,strip.width,strip.height].join(':');
+  if(this.allowed&&this.open&&key!==this.key){this.key=key;try{this.open.canvas.width=Math.ceil(Math.max(this.body.width,strip.width)*ratio);this.open.canvas.height=Math.ceil((this.body.height+strip.height)*ratio);this.send({type:'show',mode:this.mode,width:this.body.width,height:this.body.height,ratio,scale:s,stripWidth:strip.width,stripHeight:strip.height,selfName:personal.name});}catch(e){socialLog('sharedCanvas',e,this.mode);this.open=undefined;}}
+  if(this.allowed&&this.open){try{const img=this.open.canvas as unknown as CanvasSurface as CanvasImageSource;c.drawImage(img,0,0,Math.ceil(this.body.width*ratio),Math.ceil(this.body.height*ratio),this.body.x,this.body.y,this.body.width,this.body.height);
+    if(strip.width>0&&strip.height>0)c.drawImage(img,0,Math.ceil(this.body.height*ratio),Math.ceil(strip.width*ratio),Math.ceil(strip.height*ratio),strip.x,strip.y,strip.width,strip.height);}catch(e){socialLog('drawSharedCanvas',e,this.mode);this.open=undefined;}return;}
   // Not shown yet: the reason in the body, in the board's own lettering.
   c.save();c.translate(this.body.x,this.body.y);c.scale(s,s);const W=this.body.width*u;
   const lines=this.open?wrap(c,this.message,W-24*u,13*u):['当前微信环境暂不支持好友榜'];
