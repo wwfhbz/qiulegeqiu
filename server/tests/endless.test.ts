@@ -90,7 +90,7 @@ function crushRun(seed:number){
  for(let life=0;life<5&&g.state!=='gameOver';life++){for(const b of p.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(C.step);if(g.state==='ready')g.start();}
  expect(g.state).toBe('gameOver');return g;
 }
-it('1.3压线死亡回放：压线扣命、清行与补偿奖励按同一种子通过校验；伪造奖励、漏报压线、旧版冒充均被拒绝',()=>{
+it('1.3压线失败回放：压线扣命、清行与补偿奖励按同一种子通过校验；伪造奖励、漏报压线、旧版冒充均被拒绝',()=>{
  const g=crushRun(31),events=g.journal.events,ok=verifyTrace(events,1e9,31,g.rulesVersion);
  expect(ok.summary).toEqual(g.journal.summary(g.score.total,g.reachedLevel,false));
  const bonus=events.findIndex(e=>e.type==='bonus');expect(bonus).toBeGreaterThan(0);expect(events[bonus-1].type).toBe('launch');

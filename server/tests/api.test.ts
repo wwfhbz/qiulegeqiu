@@ -51,7 +51,7 @@ describe('事件验证、真实提交与榜单',()=>{
 import {LegacyGame as Game} from '../../tests/helpers/LegacyGame';
 import { C } from '../../src/GameConfig';
 describe('真实游戏事件与服务端重算一致',()=>{
- it('真实物理死亡回调、五轮扣命和时钟产生可验证日志',()=>{
+ it('真实物理失败回调、五轮扣命和时钟产生可验证日志',()=>{
   const g=new Game();for(let round=0;round<5;round++){g.start();Object.assign(g.physics.balls[0],{x:400,y:940,vx:380,vy:0,outsideArena:true});for(let i=0;i<20;i++)g.update(.1);Object.assign(g.physics.balls[0],{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(C.step);}
   expect(g.state).toBe('gameOver');const result=verifyTrace(g.journal.events,20000);expect(result.summary).toEqual(g.journal.summary(g.score.total,g.levels.current.number,false));expect(result.suspicious).toEqual([]);
  });

@@ -102,7 +102,7 @@ export function verifyTrace(events: ChallengeEvent[], wallMs: number,seed=1,rule
         // The final boss grows its refill band back as 2-hit bricks on each new stage.
         if(stage!==undefined)for(const i of blocks.refillCells)if(!valid[i]){valid[i]=2;remaining++;score.unscore([i]);}
         if(!boss.alive)score.addBonus(BOSS_KILL_BONUS);break;}
-      case 'ballLost':if(phase!=='running'||balls<=0)throw new ApiError(422,'重复弹球死亡');balls--;break;
+      case 'ballLost':if(phase!=='running'||balls<=0)throw new ApiError(422,'重复弹球失败');balls--;break;
       case 'lost':if(phase!=='running'||balls!==0||(patterns?remaining===0&&!boss?.alive:destroyedThisLevel===blocks.total))throw new ApiError(422,'回合扣命无效');lives--;if(lives<0)throw new ApiError(422,'生命异常');phase=lives?'ready':'gameOver';drops.length=0;dropSequence=0;score.resetCombo();lostRound=true;break;
       case 'revive':if(phase!=='gameOver'||lives!==0||revives>=MAX_REVIVES)throw new ApiError(422,'复活无效');revives++;lives=1;phase='ready';lostRound=true;if(isThreeLifeCampaign(rulesVersion))bonusPending=true;break;
       case 'boost':if(phase!=='running'||e.tick!==launchTick||boosted||!afterLoss||boosts>=MAX_BOOSTS)throw new ApiError(422,'加球奖励无效');boosts++;boosted=true;balls=Math.min(C.maxBalls,balls+BOOST_BALLS);break;

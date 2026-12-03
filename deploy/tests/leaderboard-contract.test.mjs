@@ -59,7 +59,7 @@ test('V1.8（吃道具+100分）可从线上任一十二关赛季经--api-only�
  assert.doesNotThrow(()=>verifyCompatibilityBridgeHealth(health,current));
 });
 
-test('相同计分版本但缺失轨迹能力时停止新版发布，不能仅凭health 200通过',()=>{const health={ok:true,challengeProtocolVersion:2,database:'ready',rulesVersion:rules,supportedRulesVersions:[rules],leaderboard:{board:'global',rankingRulesVersion:rules,rankingScope:'all-campaign-versions'},challengeFeatures:['triple-threshold20-v1','tutorial-brick-powers-v1']};assert.throws(()=>verifyLeaderboardHealth(health,rules),/轨迹防卡死/);assert.doesNotThrow(()=>verifyLeaderboardHealth({...health,challengeFeatures:[...health.challengeFeatures,'deterministic-trajectory-v1']},rules));});
+test('相同计分版本但缺失轨迹能力时停止新版发布，不能仅凭health 200通过',()=>{const health={ok:true,challengeProtocolVersion:2,database:'ready',rulesVersion:rules,supportedRulesVersions:[rules],leaderboard:{board:'global',rankingRulesVersion:rules,rankingScope:'all-campaign-versions'},challengeFeatures:['triple-threshold20-v1','tutorial-brick-powers-v1']};assert.throws(()=>verifyLeaderboardHealth(health,rules),/轨迹防卡住/);assert.doesNotThrow(()=>verifyLeaderboardHealth({...health,challengeFeatures:[...health.challengeFeatures,'deterministic-trajectory-v1']},rules));});
 test('同一个规则号不能冒充永久双模式查询；全版本范围不与未来游戏版本绑定',()=>{
  const health={ok:true,database:'ready',rulesVersion:rules,supportedRulesVersions:[rules],challengeProtocolVersion:2,challengeFeatures:['triple-threshold20-v1','tutorial-brick-powers-v1','deterministic-trajectory-v1'],leaderboard:{board:'global',rankingRulesVersion:'legacy-metadata',rankingScope:'all-campaign-versions'}};
  assert.doesNotThrow(()=>verifyLeaderboardHealth(health,rules));assert.throws(()=>verifyLeaderboardHealth({...health,leaderboard:{board:'global',rankingRulesVersion:rules}},rules));

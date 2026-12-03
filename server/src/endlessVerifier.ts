@@ -88,7 +88,7 @@ export function verifyEndlessTrace(events:ChallengeEvent[],wallMs:number,seed:nu
         if(variant.powerPoints)score.addPowerPoints();
         break;
       }
-      case 'ballLost':if(phase!=='running'||balls<=0)throw new ApiError(422,'重复弹球死亡');balls--;break;
+      case 'ballLost':if(phase!=='running'||balls<=0)throw new ApiError(422,'重复弹球失败');balls--;break;
       case 'lost':if(phase!=='running'||balls!==0)throw new ApiError(422,'回合扣命无效');lives--;if(variant.pressureReset)field.pressure=0;phase=lives>0?'ready':'gameOver';drops.length=0;dropSequence=0;pending.length=0;lastDrop=-Infinity;score.resetCombo();lostRound=true;break;
       case 'finish':if(phase!=='gameOver')throw new ApiError(422,'挑战尚未结束');finished=true;break;
       default:throw new ApiError(422,'无尽模式不支持该事件');

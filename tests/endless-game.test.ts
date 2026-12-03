@@ -67,7 +67,7 @@ it('修复：砖墙压到底线后，球仍能从出口掉出并扣命（1.1版�
  for(let n=0;n<360&&g.state==='running';n++){g.physics.setTarget(120);g.update(C.step);}
  expect(g.lives).toBe(2);expect(g.state).toBe('ready');
 });
-it('1.3压线死亡：砖墙压线满10秒扣1条命；下次发射清掉底线附近5行（不计分）并立即奖励一个效果球',()=>{
+it('1.3压线失败：砖墙压线满10秒扣1条命；下次发射清掉底线附近5行（不计分）并立即奖励一个效果球',()=>{
  const g=endless(21);g.start();const f=g.physics.endless!;let guard=0;while(!f.blocked&&guard++<400000)f.tick();expect(f.blocked).toBe(true);
  const keep=()=>{for(const b of g.physics.balls)Object.assign(b,{x:C.arena.x,y:C.arena.y+C.arena.radius+40,vx:0,vy:-1,outsideArena:true});};
  // 9.9 running seconds on the line: no penalty yet.
@@ -97,7 +97,7 @@ it('吃道具加分：闯关与无尽每接住一个道具+100分（不乘连击
   const old=new Game();old.powerPointsEnabled=false;old.start();old.physics.collect('wide');expect(old.score.total).toBe(0);
  }
 });
-it('闪电链：击碎最靠近死亡线的12块砖（最低的行优先），不再按离球远近',()=>{
+it('闪电链：击碎最靠近失败线的12块砖（最低的行优先），不再按离球远近',()=>{
  const g=endless(17);g.start();const p=g.physics,f=p.endless!;let guard=0;while(f.descents<6&&guard++<100000)f.tick();
  // Ball high above the wall: the old rule would have struck the top rows.
  Object.assign(p.balls[0],{x:C.arena.x,y:f.top+20,vx:0,vy:-440,outsideArena:false});

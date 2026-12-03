@@ -30,7 +30,7 @@ describe('五命、当前关卡续玩与立即通知', () => {
     expect(changed).toHaveBeenCalledTimes(1); expect(changed.mock.calls[0][0]).toBe(g);
     expect(g.lives).toBe(4); expect(g.state).toBe('ready'); expect(g.readyReason).toBe('lifeLost');
   });
-  it('多球剩1颗不扣命，最后死亡才扣一次，同帧100球仅扣一次', () => {
+  it('多球剩1颗不扣命，最后失败才扣一次，同帧100球仅扣一次', () => {
     const g = new Game(); g.start(); g.physics.triple();
     for (const b of g.physics.balls.slice(0, 2)) Object.assign(b, { y: 1080, vx: 0, vy: 760 });
     g.update(C.step); expect(g.lives).toBe(5); expect(g.physics.balls.length).toBe(1);
@@ -59,11 +59,11 @@ describe('五命、当前关卡续玩与立即通知', () => {
     for(let i=0;i<10;i++){ g.start(); g.update(C.step); } expect(g.lives).toBe(0); expect(g.physics.balls.length).toBe(0);
     activateCentralAction(g); expect(g.lives).toBe(5); expect(g.levels.current.number).toBe(1); expect(g.state).toBe('running');
   });
-  it('暂停/恢复不重置生命，不提前结算死亡，等待不重复扣命', () => {
+  it('暂停/恢复不重置生命，不提前结算失败，等待不重复扣命', () => {
     const g = new Game(); lose(g); g.start(); g.pause(); const y = g.physics.balls[0].y; g.update(1); expect(g.physics.balls[0].y).toBe(y); expect(g.lives).toBe(4);
     activateCentralAction(g); expect(g.lives).toBe(4); lose(g); expect(g.lives).toBe(3); g.update(1); expect(g.lives).toBe(3);
   });
-  it('同帧通关与最后死亡优先通关，不扣命', () => { const g=new Game(); g.start(); hit(g,4203); lose(g); expect(g.state).toBe('levelComplete'); expect(g.lives).toBe(5); });
+  it('同帧通关与最后失败优先通关，不扣命', () => { const g=new Game(); g.start(); hit(g,4203); lose(g); expect(g.state).toBe('levelComplete'); expect(g.lives).toBe(5); });
 });
 
 describe('统一道具掉落平衡', () => {

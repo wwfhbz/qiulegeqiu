@@ -71,7 +71,7 @@ it('联网局结束自动提交：没有榜单名字的玩家自动登记为「�
   if(g.awaitingRevive)g.endRun();a.frame(100);a.frame(116);
   await vi.waitFor(()=>expect(p.submitState).toBe('done'));
   expect(players).toHaveLength(1);expect(players[0].nickname).toMatch(/^玩家\d{4}$/);expect(players[0].regionCode).toBe('ISO:CN');expect(submit).toHaveBeenCalledTimes(1);
-  expect(modals).toEqual([]);expect(toasts.some(t=>t.startsWith('成绩已上榜'))).toBe(true);expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 点此改昵称');
+  expect(modals).toEqual([]);expect(toasts.some(t=>t.startsWith('成绩已上榜'))).toBe(true);expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜');
  }finally{a.dispose();}
 });
 it('已有榜单名字的老玩家：自动提交时不会改名或重复登记',async()=>{
@@ -105,22 +105,18 @@ it('2.31 已授权过微信资料：自动用微信昵称（去掉表情符号�
   expect((players as Players)[0]).toEqual({nickname:'小明',regionCode:'ISO:CN',avatarUrl:'https://thirdwx.qlogo.cn/mmopen/abc/132'});
  }finally{a.dispose();}
 });
-it('2.31 第一次上榜：微信资料按钮盖在「使用微信头像昵称」上，点一下就用微信头像昵称登记；也可选默认名字',async()=>{
- let tap:((r:{userInfo?:{nickName:string;avatarUrl:string}})=>void)|undefined;const made:{text:string}[]=[];
- const one=phone('agree');const {f,players}=one;
- (f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=(o:{text:string})=>{made.push(o);return {onTap:(fn:typeof tap)=>{tap=fn;},destroy:()=>{}};};
- const a=app(f),p=a as unknown as Private;p.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
- try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);
-  await vi.waitFor(()=>expect(a.panel.title).toBe('全球榜显示名'));a.frame(130);await vi.waitFor(()=>expect(tap).toBeDefined());expect(made[0].text).toBe('使用微信头像昵称');
-  tap!({userInfo:{nickName:'阿球',avatarUrl:'https://wx.qlogo.cn/mmhead/q/0'}});
-  await vi.waitFor(()=>expect(p.submitState).toBe('done'));expect((players as Players)[0]).toMatchObject({nickname:'阿球',avatarUrl:'https://wx.qlogo.cn/mmhead/q/0'});expect(a.panel.resultView).toBeDefined();
+it('2.38 游戏结束后不弹昵称/资料面板：未授权直接用默认名字上榜；结算页「已上榜 · 查看排行榜」打开排行榜，改昵称在「我的资料」',async()=>{
+ const {f,players}=phone('agree');let made=0;(f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=()=>{made++;return {onTap:()=>{},destroy:()=>{}};};
+ f.storage.set('qiulegeqiu:wechat-board-ask:v1',true);
+ const a=app(f),p=a as unknown as Private&{myProfile():void;board():Promise<void>};p.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
+ try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);await vi.waitFor(()=>expect(p.submitState).toBe('done'));
+  expect(made).toBe(0);expect(a.panel.resultView).toBeDefined();expect((players as Players)[0].nickname).toMatch(/^玩家\d{4}$/);
+  const labels=a.panel.actions.map(x=>x.label);expect(labels).toContain('回到主界面');expect(labels).toContain('分享给好友');expect(labels).not.toContain('查看全球排行榜');expect(labels).not.toContain('分享成绩');
+  expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜');const board=vi.spyOn(p,'board').mockResolvedValue();a.panel.actions.find(x=>x.label==='提交本次成绩')!.run();expect(board).toHaveBeenCalled();
+  p.myProfile();expect(a.panel.title).toBe('我的资料');expect(a.panel.actions.some(x=>x.label==='修改榜单昵称')).toBe(true);
+  p.myProfile();a.panel.close();p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);await vi.waitFor(()=>expect(a.panel.resultView).toBeDefined());
+  a.panel.actions.find(x=>x.label==='回到主界面')!.run();a.frame(64);expect(a.panel.title).toBe('选择游戏模式');
  }finally{a.dispose();}
- const two=phone('agree');(two.f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=()=>({onTap:()=>{},destroy:()=>{}});
- const b=app(two.f),q=b as unknown as Private;q.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
- try{q.chooseMode('endless');b.frame(32);await q.activate();finishRun(b);await vi.waitFor(()=>expect(b.panel.title).toBe('全球榜显示名'));
-  b.panel.actions.find(x=>x.label.startsWith('用默认名字'))!.run();await vi.waitFor(()=>expect(q.submitState).toBe('done'));
-  expect((two.players as Players)[0].nickname).toMatch(/^玩家\d{4}$/);expect((two.players as Players)[0].avatarUrl).toBeUndefined();
- }finally{b.dispose();}
 });
 it('2.31 头像缓存：只加载 https 图片，同一地址只下载一次，加载完成后版本号变化（排行榜据此重画）',async()=>{
  const {AvatarCache}=await import('../wechat-game/src/social/AvatarCache');const made:{src:string;onload?:(()=>void)|null}[]=[];
