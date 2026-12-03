@@ -239,7 +239,6 @@ export class MiniGameApp {
   this.panel.screen={height:v.height,top:v.titleY,resultTop:v.top+8,muted:this.game.audio.muted};
   // Boards start below the WeChat capsule (its row stays clear), so their close keys never sit under it.
   this.panel.draw(c,v.width,(this.panel.ranking||this.panel.friend)?v.titleY:v.hudY,v.bottom,now,g.state!=='paused',this.lowDevice||v.width<360,this.rankingArt,this.dpr);
-  if(this.panel.title==='我的资料'){if(this.profile.image){try{c.drawImage(this.profile.image,v.width-56,v.hudY+8,32,32);}catch{defaultAvatar(c,v.width-40,v.hudY+24,16);}}else defaultAvatar(c,v.width-40,v.hudY+24,16);}
   // The guide also shows after a lost campaign level (no full-screen result page there).
   if(this.tutorial.active&&!this.panel.open&&!this.titleOpen)this.drawTutorial(c,now);
   if(this.guide)this.drawGuide(c,now);
@@ -667,11 +666,11 @@ export class MiniGameApp {
   finally{if(this.game.journal.generation===generation)this.refreshResult();}}
  /**
   * 2.36: the first tap on 排行榜 (top bar, picker or result page) offers WeChat's avatar + nickname before the board
-  * opens — once only, and it can be refused (WeChat forbids forcing it). Afterwards 我的资料 still has the button.
+  * opens — at most once a day (2.44; it used to be once ever) until the player accepts, and it can always be refused.
   */
- private openBoard(){const known=this.profile.data.wechat?.nickname;let asked=false;try{asked=this.platform.read(BOARD_ASK_KEY)===true;}catch{/* treat as not asked */}
+ private openBoard(){const known=this.profile.data.wechat?.nickname;let asked=false;try{asked=this.platform.read(BOARD_ASK_KEY)===dayKey();}catch{/* treat as not asked */}
   if(known||asked||!this.wx.createUserInfoButton){void this.board();return;}
-  try{this.platform.write(BOARD_ASK_KEY,true);}catch{/* the offer may then repeat; harmless */}
+  try{this.platform.write(BOARD_ASK_KEY,dayKey());}catch{/* the offer may then repeat; harmless */}
   this.game.pause();let settled=false;const title=BOARD_OFFER_TITLE;
   const go=()=>{if(settled)return;settled=true;this.profile.clearButton();void this.board();};
   // WeChat's native profile button sits on top of the gold button. If it is gone (it is destroyed when the app goes to the
@@ -681,7 +680,7 @@ export class MiniGameApp {
     this.toast('已使用微信头像昵称');
     const sync=async()=>{if(!this.api.authenticated)return;try{this.me=await this.api.me();}catch{return;}if(this.me?.player)await this.syncWechatToBoard(info);};// not logged in or not registered yet: ensureBoardProfile uploads it later
     void this.within(sync(),8000,'timeout').catch(()=>{}).finally(go);},'使用微信头像昵称','gold');};
-  this.panel.show(title,['授权后，全球排行榜显示你的微信头像和昵称','好友榜始终显示你的微信资料','不授权也可以照常查看排行榜','以后可在「我的资料」里随时授权或修改'],[{label:'使用微信头像昵称',primary:true,run:()=>{if(this.profile.hasButton)return;arm();if(!this.profile.hasButton)return;this.toast('请再点一次「使用微信头像昵称」');}},{label:'暂不授权，先看排行榜',run:go}]);
+  this.panel.show(title,['授权后，全球排行榜显示你的微信头像和昵称','好友榜始终显示你的微信资料','不授权也可以照常查看排行榜'],[{label:'使用微信头像昵称',primary:true,run:()=>{if(this.profile.hasButton)return;arm();if(!this.profile.hasButton)return;this.toast('请再点一次「使用微信头像昵称」');}},{label:'暂不授权，先看排行榜',run:go}]);
   setTimeout(arm,60);
  }
  /** WeChat nicknames may hold emoji or symbols the board does not allow: keep letters, digits, Chinese and safe marks. */
@@ -812,13 +811,10 @@ export class MiniGameApp {
  /** Campaign progress for the 好友·闯关 tab (only once the player has granted the friend permission). */
  private postFriendProgress(known=false){if(!this.wx.getOpenDataContext)return;const post=()=>{try{this.wx.getOpenDataContext!().postMessage({type:'sync-progress',...this.friendProgress()});}catch(e){socialLog('sync-progress',e);}};
   if(known){post();return;}void friendPermission(this.wx).then(state=>{if(state===true)post();}).catch(()=>{});}
- private myProfile(){this.game.pause();this.boardRevision++;this.boardLoading=false;this.profile.clearButton();this.panel.show('我的资料',['展示昵称：'+this.profile.data.nickname,'榜单昵称：'+(this.me?.player?.display_name||'登记后由服务器管理'),'全球榜可用微信头像昵称，榜单昵称可修改；好友榜始终显示微信资料'],[
-  {label:'填写昵称',half:true,run:()=>void this.task(async()=>{const r=await this.modal('本机展示昵称','2～12个中文、字母或数字','保存','取消',true,this.profile.data.nickname);if(r.confirm)this.profile.nickname(r.content||'');this.myProfile();})},
-  {label:'选择头像',half:true,run:()=>void this.task(async()=>{await this.profile.chooseAvatar();this.myProfile();})},
-  {label:'使用微信头像昵称（可拒绝）',run:()=>void this.task(async()=>{if(this.wx.requirePrivacyAuthorize)await new Promise<void>((resolve,reject)=>this.wx.requirePrivacyAuthorize!({success:resolve,fail:()=>reject(Error('未同意资料隐私授权，默认资料保持不变'))}));if(this.panel.title!=='我的资料'||!this.active)return;const target=this.panel.hits[2]?.rect;if(!target)throw Error('界面已更新，请再次点击资料按钮');this.profile.authorize(target,(message,info)=>{this.toast(message);if(info&&this.api.authenticated)void this.syncWechatToBoard(info).finally(()=>this.myProfile());else this.myProfile();},'使用微信头像昵称（可拒绝）');})},
-  ...(this.me?.player?[{label:'修改榜单昵称',run:()=>void this.changeNickname().then(()=>{if(this.panel.title==='我的资料')this.myProfile();})}]:[]),
-  {label:'默认资料',half:true,run:()=>{this.profile.nickname('球球玩家');this.profile.data.avatar='';this.profile.image=undefined;this.platform.write('qiulegeqiu:local-profile:v1',{...this.profile.data});this.myProfile();}},
-  {label:'返回排行榜',half:true,run:()=>void this.board()},{label:'关闭',run:()=>{this.profile.clearButton();this.panel.close();}}
+ /** 2.44: 我的资料 only changes the leaderboard nickname (plus a way back); local nickname/avatar/authorize buttons are gone. */
+ private myProfile(){this.game.pause();this.boardRevision++;this.boardLoading=false;this.profile.clearButton();this.panel.show('我的资料',['榜单昵称：'+(this.me?.player?.display_name||'上榜后即可修改'),'好友榜始终显示微信资料'],[
+  {label:'修改榜单昵称',run:()=>{if(!this.me?.player){this.toast('完成一局并上榜后即可修改');return;}void this.changeNickname().then(()=>{if(this.panel.title==='我的资料')this.myProfile();});}},
+  {label:'返回',run:()=>void this.board()},
  ]);}
  private shareData(){if(this.game.state==='gameOver'||this.game.state==='victory')return {title:shareTitle({mode:this.game.mode,score:this.game.score.total}),imageUrl:this.scoreShareImage,query:'source=score&mode='+this.game.mode};return {title:this.me?.best?`${GAME_NAME}：我的最高纪录 ${this.me.best.score} 分，一起突破！`:`${GAME_NAME}：24 关弹球挑战，一起突破！`,imageUrl:this.shareImage,query:'source=friend'};}
  /** Stage or level shown on the share card. */

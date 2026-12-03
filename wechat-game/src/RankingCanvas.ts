@@ -9,7 +9,7 @@ import type {AvatarCache} from './social/AvatarCache';
  * 2.40 friend board: the same frame with its own columns/labels, the rows painted by the open-data canvas over `body`
  * (`overlay`), and a personal card with the player's own values.
  */
-export interface FriendFrame {labels:readonly string[];columns:readonly number[];title:string;personal:{title:string;name:string;avatar?:string|null;cells:[string,string][]};note?:string}
+export interface FriendFrame {labels:readonly string[];columns:readonly number[];title:string;personal:{title:string;name:string;avatar?:string|null;cells:[string,string][];native?:boolean};note?:string}
 export interface RankingView {friends?:FriendFrame;board?:'global'|'endless';state:BoardState;items:RankingScore[];best?:RankingScore|null;personalAvailable?:boolean;personalSignedOut?:boolean;error?:string;note?:string;offset:number;nextOffset:number|null}
 export interface RankingAction {label:string;run:()=>void;disabled?:boolean;tab?:boolean}
 export function rankingLayout(width:number,top:number,bottom:number,items:readonly {rank:number}[]=Array.from({length:20},(_,i)=>({rank:i+1})),tabsPixels=0){const s=rankingFlowGeometry(width,top,bottom,items,tabsPixels),R=s.reference;return {body:{x:s.x+R.body.x*s.scale,y:s.y+R.body.y*s.scale,width:R.body.width*s.scale,height:R.body.height*s.scale},navY:s.y+R.navY*s.scale,my:{x:s.x+R.personal.x*s.scale,y:s.y+R.personal.y*s.scale,width:R.personal.width*s.scale,height:R.personal.height*s.scale},scale:s.scale};}
@@ -24,6 +24,8 @@ export class RankingCanvas {
  private get tabsPixels(){return this.actions.some(x=>x.tab)?56:0;}
  /** Screen pixels per reference unit (the friend board's open-data canvas paints at this scale). */
  get pixelScale(){return this.scale;}
+ /** 2.44: screen rectangle of the personal card's top strip (avatar + name); the friend board lets the open-data canvas paint it. */
+ personalStrip:Rect={x:0,y:0,width:0,height:0};
  scroll(dy:number){this.scrollY=Math.max(0,Math.min(Math.max(0,this.contentHeight-this.viewportHeight),this.scrollY-dy/this.scale));}
  tap(x:number,y:number){this.hits.find(h=>inside(h.rect,x,y))?.run();}
  draw(c:CanvasRenderingContext2D,width:number,top:number,bottom:number,now:number,animate:boolean,lowDevice:boolean,art?:CanvasImageSource,pixelRatio=1){
@@ -59,7 +61,8 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
   c.restore();
   const my=R.personal,me=personalRanking(this.view.best,this.view.personalAvailable!==false,this.view.personalSignedOut);
   rounded(c,my,14*u,gradient(c,my.y,my.height,['#553783','#37255f']),'#a78acb');
-  if(fr){const p=fr.personal;this.face(c,p.avatar,my.x+18*u,my.y+24*u,12*u);label(c,p.title,my.x+40*u,my.y+16*u,my.width-50*u,12*u,'#ffe6ac','left');label(c,p.name,my.x+40*u,my.y+33*u,my.width-50*u,11*u,'#d8c5ef','left',true);
+  this.personalStrip=screen({x:my.x,y:my.y,width:my.width,height:44*u});
+  if(fr){const p=fr.personal;if(!p.native)this.face(c,p.avatar,my.x+18*u,my.y+24*u,12*u);label(c,p.title,my.x+40*u,my.y+16*u,my.width-50*u,12*u,'#ffe6ac','left');if(!p.native)label(c,p.name,my.x+40*u,my.y+33*u,my.width-50*u,11*u,'#d8c5ef','left',true);
    p.cells.forEach(([k,v],i)=>{const w=my.width/Math.max(1,p.cells.length),x=my.x+w*i+6*u;label(c,k,x,my.y+53*u,w-10*u,9*u,'#b9add2','left');label(c,v,x,my.y+73*u,w-10*u,(width<450?10:12)*u,'#fff0bd','left');});}
   else{this.face(c,this.view.best?.avatar_url,my.x+18*u,my.y+24*u,12*u);
   label(c,me.title,my.x+40*u,my.y+16*u,my.width-50*u,12*u,'#ffe6ac','left');

@@ -1,3 +1,4 @@
+import {dayKey} from '../src/campaign/Shards';
 import {it,expect,vi} from 'vitest';
 import {MiniGameApp} from '../wechat-game/src/App';
 import {wxFixture} from './helpers/WxFixture';
@@ -113,13 +114,13 @@ it('2.31 已授权过微信资料：自动用微信昵称（去掉表情符号�
 });
 it('2.38 游戏结束后不弹昵称/资料面板：未授权直接用默认名字上榜；结算页「已上榜 · 查看排行榜」打开排行榜，改昵称在「我的资料」',async()=>{
  const {f,players}=phone('agree');let made=0;(f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=()=>{made++;return {onTap:()=>{},destroy:()=>{}};};
- f.storage.set('qiulegeqiu:wechat-board-ask:v1',true);
+ f.storage.set('qiulegeqiu:wechat-board-ask:v1',dayKey());
  const a=app(f),p=a as unknown as Private&{myProfile():void;board():Promise<void>};p.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
  try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);await vi.waitFor(()=>expect(p.submitState).toBe('done'));
   expect(made).toBe(0);expect(a.panel.resultView).toBeDefined();expect((players as Players)[0].nickname).toMatch(/^玩家\d{4}$/);
   const labels=a.panel.actions.map(x=>x.label);expect(labels).toContain('回到主界面');expect(labels).toContain('分享给好友');expect(labels).not.toContain('查看全球排行榜');expect(labels).not.toContain('分享成绩');
   expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜');const board=vi.spyOn(p,'board').mockResolvedValue();a.panel.actions.find(x=>x.label==='提交本次成绩')!.run();expect(board).toHaveBeenCalled();
-  p.myProfile();expect(a.panel.title).toBe('我的资料');expect(a.panel.actions.some(x=>x.label==='修改榜单昵称')).toBe(true);
+  p.myProfile();expect(a.panel.title).toBe('我的资料');expect(a.panel.actions.map(x=>x.label)).toEqual(['修改榜单昵称','返回']);
   p.myProfile();a.panel.close();p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);await vi.waitFor(()=>expect(a.panel.resultView).toBeDefined());
   a.panel.actions.find(x=>x.label==='回到主界面')!.run();a.frame(64);expect(a.panel.title).toBe('选择游戏模式');
  }finally{a.dispose();}
