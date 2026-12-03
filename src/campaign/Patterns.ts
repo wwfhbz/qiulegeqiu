@@ -103,7 +103,7 @@ const CHAPTER2:readonly Pattern[]=[
   const perp=Math.abs(d*Math.sin(a6)),along=d*Math.cos(a6);
   if(d<.12)return Cell.Hard3;if(perp<.035&&along<.86)return Cell.Hard3;
   for(const [b0,l] of [[.42,.2],[.64,.15]] as const){const dx=along-b0;if(dx>0&&dx<l*.9&&Math.abs(perp-dx*SQ3)<.06)return Cell.Hard2;}
-  if(Math.abs(Math.abs(a6)-sector/2)<.12&&Math.abs(d-.52)<.06)return Cell.Bomb;return d<.36?Cell.Hard2:Cell.Normal;}},
+  if(Math.abs(Math.abs(a6)-sector/2)<.12&&Math.abs(d-.52)<.06)return Cell.Bomb;return d<.44?Cell.Hard2:Cell.Normal;}},
  {name:'黑洞',shape:'双螺旋',cell:(u,v)=>{const d=len(u,v);if(d<.13)return Cell.Bomb;
   const a=bearing(u,v);let near=Infinity;for(const off of [0,Math.PI])for(let k=0;k<4;k++){const r=.16+.32*(a+off+k*TAU)/TAU;near=Math.min(near,Math.abs(d-r));}
   return near<.03?Cell.Steel:near<.075?Cell.Hard3:d<.3?Cell.Hard2:Cell.Normal;}},
