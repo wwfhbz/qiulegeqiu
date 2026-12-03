@@ -25,3 +25,10 @@ it('验证失败不被当网络成功；错误响应后保留同一挑战，401�
  const f=fixture('campaign'),base=f.api.request;let status=422;f.api.request=async<T>(path:string,body?:unknown)=>{if(path.endsWith('/submit'))throw Object.assign(Error('服务端拒绝该成绩'),{status});return base<T>(path,body);};
  f.sync.observe();await expect(f.sync.submit()).rejects.toMatchObject({status:422});status=401;await expect(f.sync.submit()).rejects.toMatchObject({status:401});expect(f.calls.filter(c=>c.path==='/challenges')).toHaveLength(1);
 });
+
+it.each(['campaign','endless'] as const)('%s首发前创建原挑战：网络等待不推进物理，发射后不重复创建',async mode=>{
+ const g=new Game();g.setMode(mode);const calls:string[]=[],metadata={ok:true,rulesVersion:g.rulesVersion,supportedRulesVersions:[g.rulesVersion],challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES};
+ const api:ApiTransport={request:async<T>(path:string)=>{calls.push(path);return (path==='/health'?metadata:path==='/challenges'?{...metadata,id:'prepared'}:{nextSequence:1}) as T;}};
+ const sync=new ChallengeSync(api,g,()=>2000,()=> 'prepared-key'),seed=g.journal.seed;await sync.prepare();expect(g.state).toBe('ready');expect(g.journal.tick).toBe(0);expect(g.journal.events).toHaveLength(0);expect(g.journal.seed).toBe(seed);
+ g.start();sync.observe();await sync.flush();expect(calls.filter(p=>p==='/challenges')).toHaveLength(1);expect(calls.some(p=>p==='/challenges/prepared/events')).toBe(true);
+});

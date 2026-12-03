@@ -1,7 +1,7 @@
 import {it,expect,vi} from 'vitest';
 import {MiniGameApp} from '../wechat-game/src/App';
 import {wxFixture} from './helpers/WxFixture';
-import {RULES_VERSION} from '../shared/Challenge';
+import {RULES_VERSION,ENDLESS_RULES_VERSION,CHALLENGE_FEATURES,CHALLENGE_PROTOCOL_VERSION} from '../shared/Challenge';
 import type {Wx} from '../wechat-game/src/Platform';
 
 type Private={chooseMode(m:'campaign'|'endless'):void;activate():Promise<void>;online:boolean;offlinePreference:boolean;settings():void;submitState:string;sync:{submit():Promise<{verificationStatus:string}>}};
@@ -12,6 +12,8 @@ function phone(privacy:'agree'|'refuse'|'hang'|'none'='agree',f=wxFixture()){con
  if(privacy!=='none')(f.wx as {requirePrivacyAuthorize?:Privacy}).requirePrivacyAuthorize=o=>{asks.n++;if(privacy==='agree')o.success();else if(privacy==='refuse')o.fail({errMsg:'requirePrivacyAuthorize:fail user deny'});};
  f.wx.login=o=>o.success({code:'code-1'});f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{modals.push(o.title);o.success?.({confirm:true});};f.wx.showToast=(o:{title:string})=>{toasts.push(o.title);};
  f.wx.request=o=>{f.requests.push(o);const ok=(data:unknown)=>o.success({statusCode:200,data});
+  if(o.url.endsWith('/health'))return ok({ok:true,rulesVersion:RULES_VERSION,supportedRulesVersions:[RULES_VERSION,ENDLESS_RULES_VERSION],challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES});
+  if(o.url.endsWith('/challenges'))return ok({id:'fixture-run',rulesVersion:(o.data as {rulesVersion:string}).rulesVersion,challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES});
   if(o.url.endsWith('/wechat/login'))return ok({token:'a'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+30*86400000});
   if(o.url.includes('/me?'))return ok({csrfToken:'csrf',player:registered?{id:'p1',nickname:'玩家1234'}:null,best:registered?{score:10,rank:7}:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'});
   if(o.url.includes('/players/availability'))return ok({available:true,message:'可用'});

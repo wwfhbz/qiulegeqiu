@@ -515,8 +515,9 @@ export class MiniGameApp {
      catch(error){this.online=false;this.loginError=(error as Error).message||'未知原因';this.wx.showModal({title:'本局按单机进行',content:`联网登录没有成功：${this.loginError}\n成绩不会上传，进度保存在本机。可在「设置 → 重新登录」重试。`,showCancel:false});}}
     // A start supply bought before the online choice: an old server could not verify it, so that run stays offline.
     if(this.online&&this.game.supplyArmed){await this.sync.probe();if(!this.sync.supplySupported){this.online=false;this.toast('服务器暂不支持开局补给，本局按单机进行');}}
+    if(this.online)await this.sync.prepare();
    }
-  }catch(error){this.online=false;this.toast((error as Error).message);}finally{this.busy=false;if(this.game.journal.generation===generation&&this.game.state===state)activateCentralAction(this.game);if(!this.active)this.game.pause();this.previous=0;}
+  }catch(error){this.online=false;this.loginError=(error as Error).message||'联网挑战未建立';this.toast(this.loginError);}finally{this.busy=false;if(this.game.journal.generation===generation&&this.game.state===state)activateCentralAction(this.game);if(!this.active)this.game.pause();this.previous=0;}
  }
  /** 2.29 network consent: 'on' (online + cloud save, logs in automatically) or 'off' (single player); undefined = not asked yet. */
  private netConsent:'on'|'off'|undefined;

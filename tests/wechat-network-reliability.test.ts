@@ -3,7 +3,7 @@ import {WechatApi} from '../wechat-game/src/Api';
 import {explicitPrivacyDenial,redactNetworkMessage} from '../wechat-game/src/TransportDiagnostics';
 import {wxFixture} from './helpers/WxFixture';
 import {storageKey} from '../wechat-game/src/Platform';
-import {RULES_VERSION} from '../shared/Challenge';
+import {RULES_VERSION,ENDLESS_RULES_VERSION,CHALLENGE_FEATURES,CHALLENGE_PROTOCOL_VERSION} from '../shared/Challenge';
 import {MiniGameApp} from '../wechat-game/src/App';
 const config={apiBase:'https://ball.gmgnclaw.com/api',development:false};
 const session=(letter='a',ttl=30*86400000)=>({token:letter.repeat(43),csrfToken:'fixture-csrf',expiresAt:Date.now()+ttl});
@@ -72,5 +72,17 @@ it('复核成绩明确显示待复核，不显示已上榜或误报断网，不�
  const f=wxFixture(),app=new MiniGameApp(f.wx,config),p=app as unknown as {online:boolean;autoSubmit():Promise<void>;submitState:string;sync:{submit():Promise<{verificationStatus:string}>}};
  try{p.online=true;app.game.state='gameOver';vi.spyOn(app.api,'me').mockResolvedValue({...me,player:{id:'stable',nickname:'本地测试',region_code:'ISO:CN',prefix:'中国',status:'active',display_name:'中国·本地测试'},rankingAvailable:true});
  const submit=vi.spyOn(p.sync,'submit').mockResolvedValue({verificationStatus:'quarantined'});await p.autoSubmit();expect(p.submitState).toBe('review');expect(submit).toHaveBeenCalledTimes(1);
+ }finally{app.dispose();}
+});
+
+it('真实App在健康检查/挑战创建完成前不发射，避免服务端挑战时钟短于游戏时钟',async()=>{
+ const f=wxFixture();f.storage.set('qiulegeqiu:wechat-online:v2','on');f.wx.login=o=>o.success({code:'fixture-code'});
+ let health:Parameters<typeof f.wx.request>[0]|undefined,app:MiniGameApp;
+ const metadata={ok:true,rulesVersion:RULES_VERSION,supportedRulesVersions:[RULES_VERSION,ENDLESS_RULES_VERSION],challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES};
+ f.wx.request=o=>{if(o.url.endsWith('/health')){health=o;return;}
+ if(o.url.endsWith('/challenges')){expect(app.game.state).toBe('ready');expect(app.game.journal.tick).toBe(0);o.success({statusCode:200,data:{...metadata,id:'prepared',rulesVersion:(o.data as {rulesVersion:string}).rulesVersion}});return;}
+ o.success({statusCode:200,data:o.url.endsWith('/wechat/login')?session():o.url.includes('/me?')?me:{save:null}});};
+ app=new MiniGameApp(f.wx,config);try{const starting=(app as unknown as {activate():Promise<void>}).activate();await vi.waitFor(()=>expect(health).toBeDefined());
+ app.frame(1000);expect(app.game.state).toBe('ready');expect(app.game.journal.tick).toBe(0);health!.success({statusCode:200,data:metadata});await starting;expect(app.game.state).toBe('running');expect(app.game.journal.events.filter(e=>e.type==='launch')).toHaveLength(1);
  }finally{app.dispose();}
 });

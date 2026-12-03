@@ -29,13 +29,24 @@ export class ChallengeSync {
     finally{if(timer!==undefined)clearTimeout(timer);}
   }
   constructor(private api:ApiTransport,private game:Game,private clock:()=>number=()=>performance.now(),private clientId:()=>string=()=>crypto.randomUUID()){}
-  observe(){const journal=this.game.journal;if(!journal.events.length||this.game.practice)return;
+  /** WeChat waits here BEFORE the first launch, so network latency cannot shrink the server's challenge clock. */
+  async prepare(){
+    if(this.game.practice||this.game.journal.events.length||this.game.state!=='ready'||this.game.readyReason!=='initial')throw new Error('只能在首发前建立联网挑战');
+    const run=this.ensureRun(),id=await run.id;
+    if(this.run!==run||this.game.journal.generation!==run.generation)throw new Error('挑战已重新开始');
+    if(!id||run.fatal)throw new Error(run.error||'未建立联网挑战');
+  }
+  private ensureRun():Run {const journal=this.game.journal;
     if(!this.run||this.run.generation!==journal.generation){
-      const rulesVersion=this.game.rulesVersion,run:Run={generation:journal.generation,id:Promise.resolve(''),sequence:0,acknowledged:0,key:this.clientId()};
-      run.id=this.request<Parameters<typeof assertChallengeSupport>[0]&Parameters<typeof assertChallengeProtocol>[0]&Parameters<typeof assertTripleRuleSupport>[0]>('/health').then(health=>{if(Array.isArray((health as {challengeFeatures?:unknown}).challengeFeatures))this.features=(health as {challengeFeatures:unknown[]}).challengeFeatures;run.rewards=Array.isArray((health as {challengeFeatures?:unknown}).challengeFeatures)&&((health as {challengeFeatures:unknown[]}).challengeFeatures).includes(REWARD_FEATURE);run.skip=Array.isArray((health as {challengeFeatures?:unknown}).challengeFeatures)&&((health as {challengeFeatures:unknown[]}).challengeFeatures).includes(SKIP_FEATURE);assertChallengeSupport(health);assertChallengeProtocol(health);assertTripleRuleSupport(health);assertBrickPowerSupport(health);if(this.game.physics.trajectoryVersion===1)assertTrajectorySupport(health);if(rulesVersion!==RULES_VERSION&&!(health as {supportedRulesVersions?:string[]}).supportedRulesVersions?.includes(rulesVersion))throw Error('排行榜服务尚未支持无尽模式，本局仍可单机游玩');return this.request<{id:string;rulesVersion:string;challengeProtocolVersion?:number;challengeFeatures?:unknown}>('/challenges',{rulesVersion,unranked:journal.unranked,seed:journal.seed});}).then(r=>{if(r.rulesVersion!==rulesVersion||typeof r.id!=='string'||!r.id)throw Error('挑战接口返回的规则版本或标识无效，本次不能登记成绩');assertChallengeProtocol(r);assertTripleRuleSupport(r);assertBrickPowerSupport(r);if(this.game.physics.trajectoryVersion===1)assertTrajectorySupport(r);return r.id;}).catch(error=>{run.error=String(error.message);run.fatal=true;return '';});this.run=run;
+      const seed=journal.seed,unranked=journal.unranked,rulesVersion=this.game.rulesVersion,run:Run={generation:journal.generation,id:Promise.resolve(''),sequence:0,acknowledged:0,key:this.clientId()};
+      run.id=this.request<Parameters<typeof assertChallengeSupport>[0]&Parameters<typeof assertChallengeProtocol>[0]&Parameters<typeof assertTripleRuleSupport>[0]>('/health').then(health=>{if(Array.isArray((health as {challengeFeatures?:unknown}).challengeFeatures))this.features=(health as {challengeFeatures:unknown[]}).challengeFeatures;run.rewards=Array.isArray((health as {challengeFeatures?:unknown}).challengeFeatures)&&((health as {challengeFeatures:unknown[]}).challengeFeatures).includes(REWARD_FEATURE);run.skip=Array.isArray((health as {challengeFeatures?:unknown}).challengeFeatures)&&((health as {challengeFeatures:unknown[]}).challengeFeatures).includes(SKIP_FEATURE);assertChallengeSupport(health);assertChallengeProtocol(health);assertTripleRuleSupport(health);assertBrickPowerSupport(health);if(this.game.physics.trajectoryVersion===1)assertTrajectorySupport(health);if(rulesVersion!==RULES_VERSION&&!(health as {supportedRulesVersions?:string[]}).supportedRulesVersions?.includes(rulesVersion))throw Error('排行榜服务尚未支持无尽模式，本局仍可单机游玩');if(this.run!==run||journal.generation!==run.generation)throw Error('挑战已重新开始');return this.request<{id:string;rulesVersion:string;challengeProtocolVersion?:number;challengeFeatures?:unknown}>('/challenges',{rulesVersion,unranked,seed});}).then(r=>{if(r.rulesVersion!==rulesVersion||typeof r.id!=='string'||!r.id)throw Error('挑战接口返回的规则版本或标识无效，本次不能登记成绩');assertChallengeProtocol(r);assertTripleRuleSupport(r);assertBrickPowerSupport(r);if(this.game.physics.trajectoryVersion===1)assertTrajectorySupport(r);return r.id;}).catch(error=>{run.error=String(error.message);run.fatal=true;return '';});this.run=run;
     }
-    if(this.run.fatal||this.run.blocked||this.clock()<(this.run.retryAt??0))return;
-    if(this.clock()-this.lastPump>1500||journal.events.length-this.run.acknowledged>=128){this.lastPump=this.clock();void this.flush().catch(()=>{});}
+    return this.run!;
+  }
+  observe(){const journal=this.game.journal;if(!journal.events.length||this.game.practice)return;
+    const run=this.ensureRun();
+    if(run.fatal||run.blocked||this.clock()<(run.retryAt??0))return;
+    if(this.clock()-this.lastPump>1500||journal.events.length-run.acknowledged>=128){this.lastPump=this.clock();void this.flush().catch(()=>{});}
   }
   async flush(manual=false){const run=this.run;if(!run)throw new Error('本次未建立联网挑战，仍可直接重新挑战');if(run.fatal)throw new Error(run.error||'本轮会话已失效，请重新开始');if(run.pumping)return run.pumping;if(run.blocked&&!manual)throw new Error(run.blocked);if(manual)run.blocked=undefined;
     run.pumping=(async()=>{const started=this.clock();const cid=await run.id;if(!cid)throw new Error(run.error||'本次挑战未连接服务器，无法登记');
