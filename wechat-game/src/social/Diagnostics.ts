@@ -1,12 +1,13 @@
 import type {Wx} from '../Platform';
-export interface WxFailure {errCode?:number|string;errMsg?:string}
-export type FailureKind='permission'|'privacy'|'network'|'unsupported'|'timeout'|'unknown';
+export interface WxFailure {errCode?:number|string;errno?:number|string;errMsg?:string}
+export type FailureKind='permission'|'privacy'|'undeclared'|'network'|'unsupported'|'timeout'|'unknown';
 export function diagnostic(error:unknown){
  const e=error as WxFailure|undefined;
  const raw=typeof e?.errMsg==='string'?e.errMsg:error instanceof Error?error.message:'微信接口未提供errMsg';
  const errMsg=raw.replace(/(openid|unionid|session_key|access_token|token|cookie|authorization|appsecret)\s*[:=]\s*[^\s,;]+/gi,'$1=[已隐藏]').replace(/https?:\/\/\S+/g,'[链接已隐藏]').slice(0,240);
- const errCode=typeof e?.errCode==='number'||typeof e?.errCode==='string'?e.errCode:'未提供';
- const kind:FailureKind=/privacy|隐私/i.test(raw)?'privacy':/auth.?deny|auth.?denied|permission.?denied|未授权|拒绝授权/i.test(raw)?'permission':/not.?support|not a function|unsupported/i.test(raw)?'unsupported':/timeout|超时/i.test(raw)?'timeout':/network|offline|网络|request:fail|connect|socket/i.test(raw)?'network':'unknown';
+ // WeChat's privacy-era APIs report the code in `errno` (e.g. 112, 104); older ones in `errCode`.
+ const code=e?.errCode??e?.errno,errCode=typeof code==='number'||typeof code==='string'?code:'未提供';
+ const kind:FailureKind=String(errCode)==='112'||/not declared in the privacy agreement/i.test(raw)?'undeclared':String(errCode)==='104'||/privacy permission is not authorized/i.test(raw)?'privacy':/privacy|隐私/i.test(raw)?'privacy':/auth.?deny|auth.?denied|permission.?denied|未授权|拒绝授权/i.test(raw)?'permission':/not.?support|not a function|unsupported/i.test(raw)?'unsupported':/timeout|超时/i.test(raw)?'timeout':/network|offline|网络|request:fail|connect|socket/i.test(raw)?'network':'unknown';
  return {kind,errCode,errMsg};
 }
 export function socialLog(api:string,error:unknown,mode?:string){
@@ -15,7 +16,7 @@ export function socialLog(api:string,error:unknown,mode?:string){
  console.warn('[好友榜]',{api,...detail,...(mode?{mode}:{})});return detail;
 }
 export function socialErrorText(api:string,error:unknown){
- const d=diagnostic(error),reason=d.kind==='permission'?'朋友信息未授权，请点击授权设置':d.kind==='privacy'?'隐私授权未完成，可主动重试':d.kind==='network'?'网络请求失败，请稍后刷新':d.kind==='timeout'?'接口响应超时，请刷新重试':d.kind==='unsupported'?'当前微信环境不支持，请更新微信并用真机检查':'微信接口失败，请刷新并查看调试日志';
+ const d=diagnostic(error),reason=d.kind==='undeclared'?'好友榜暂未开放：小游戏《用户隐私保护指引》还没声明「微信朋友关系」，需在微信公众平台补充后生效':d.kind==='permission'?'朋友信息未授权，请点击授权设置':d.kind==='privacy'?'还没同意本游戏的隐私保护指引，点「刷新」会再次弹出':d.kind==='network'?'网络请求失败，请稍后刷新':d.kind==='timeout'?'接口响应超时，请刷新重试':d.kind==='unsupported'?'当前微信环境不支持，请更新微信并用真机检查':'微信接口失败，请刷新并查看调试日志';
  return reason+'（'+api+'，错误码：'+d.errCode+'）';
 }
 /** Callback form: open-data read APIs do not support native Promisify. Handles throws/no callbacks as well. */
