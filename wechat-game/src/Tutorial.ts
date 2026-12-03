@@ -13,7 +13,13 @@ export type TipKind='power'|'lost'|'sink';
 export const TUTORIAL_KEY='qiulegeqiu:wechat-tutorial:v1';
 /** How far (world units) the paddle must be slid before the launch step. */
 export const MOVE_GOAL=90;
-interface Saved {basics:boolean;power:boolean;lost:boolean;sink:boolean}
+interface Saved {basics:boolean;power:boolean;lost:boolean;sink:boolean;replay?:boolean}
+/**
+ * 2.40.1: what the player has already done, read from the real save (it comes back with the cloud save on a new
+ * phone, unlike the guide's own record). Veterans never get the guide, not even the situational tips.
+ */
+export interface Experience {runs:number;cleared:number;endless:boolean}
+const VETERAN_RUNS=3;
 export interface TutorialStore {read(key:string):unknown;write(key:string,value:unknown):void}
 export interface Spot {x:number;y:number;width:number;height:number;round:number}
 export interface Tip {kind:TipKind;title:string;lines:string[];spot:Spot}
@@ -30,11 +36,22 @@ export class Tutorial {
  moved=0;
  /** Situational tip on screen (the game is paused or waiting). */
  tip?:Tip;
- constructor(private store:TutorialStore,returning:boolean){const v=store.read(TUTORIAL_KEY) as Partial<Saved>|undefined;
-  this.saved={basics:v?.basics===true||returning,power:v?.power===true,lost:v?.lost===true,sink:v?.sink===true};if(returning&&v?.basics!==true)this.save();}
+ private seen:Experience;
+ private experience:()=>Experience;
+ /** `history`: the player's record (a boolean is the old "has finished a run" flag). */
+ constructor(private store:TutorialStore,history:boolean|(()=>Experience)){const v=store.read(TUTORIAL_KEY) as Partial<Saved>|undefined;
+  this.experience=typeof history==='function'?history:()=>history?{runs:VETERAN_RUNS,cleared:VETERAN_RUNS,endless:true}:{runs:0,cleared:0,endless:false};
+  this.saved={basics:v?.basics===true,power:v?.power===true,lost:v?.lost===true,sink:v?.sink===true,replay:v?.replay===true};this.seen=this.read();this.settle();}
+ private read():Experience{try{return this.experience();}catch{return {runs:0,cleared:0,endless:false};}}
+ /** Mark what the player's record proves they already know (unless they asked to see the guide again). */
+ private settle(){if(this.saved.replay)return;const e=this.seen,before=JSON.stringify(this.saved);
+  if(e.runs>=1||e.cleared>=1||e.endless)this.saved.basics=true;
+  if(e.runs>=VETERAN_RUNS||e.cleared>=2){this.saved.power=true;this.saved.lost=true;}
+  if(e.endless)this.saved.sink=true;
+  if(JSON.stringify(this.saved)!==before)this.save();}
  private save(){try{this.store.write(TUTORIAL_KEY,this.saved);}catch{/* the guide is optional */}}
  /** A fresh run is ready to launch: start the hands-on steps if the player has never done them. */
- beginRun(){if(!this.saved.basics&&!this.step){this.step='move';this.moved=0;}}
+ beginRun(){if(!this.step&&!this.tip){this.seen=this.read();this.settle();}if(!this.saved.basics&&!this.step){this.step='move';this.moved=0;}}
  /** The paddle moved by dx (world units) while the move step is active. */
  onSlide(dx:number){if(this.step!=='move')return;this.moved+=Math.abs(dx);if(this.moved>=MOVE_GOAL)this.step='launch';}
  /** While sliding is being taught, a touch must not launch the ball. */
@@ -45,9 +62,9 @@ export class Tutorial {
  show(kind:TipKind,spot:Spot){if(!this.wants(kind))return false;this.tip={kind,...TIP_TEXT[kind],spot};this.saved[kind]=true;this.save();return true;}
  dismiss(){const had=!!this.tip;this.tip=undefined;return had;}
  skip(){this.step=undefined;this.tip=undefined;this.saved={basics:true,power:true,lost:true,sink:true};this.save();}
- reset(){this.saved={basics:false,power:false,lost:false,sink:false};this.step=undefined;this.tip=undefined;this.save();}
+ reset(){this.saved={basics:false,power:false,lost:false,sink:false,replay:true};this.step=undefined;this.tip=undefined;this.save();}
  get active(){return !!this.step||!!this.tip;}
- get done(){return Object.values(this.saved).every(Boolean);}
+ get done(){return this.saved.basics&&this.saved.power&&this.saved.lost&&this.saved.sink;}
 }
 
 type Ctx=CanvasRenderingContext2D;

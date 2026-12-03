@@ -98,7 +98,7 @@ export class MiniGameApp {
   this.ctx=context(this.canvas);context(this.arena);context(cache);
   this.api=new WechatApi(wx,config);this.profile=new Profile(wx);this.panel.avatars=new AvatarCache(()=>wx.createImage?.());
   // 2.32 新手引导: players who already finished a run skip the hands-on first-run steps.
-  this.tutorial=new Tutorial({read:k=>this.platform.read(k),write:(k,v)=>this.platform.write(k,v)},(Number(this.platform.read(SETTING.runs))||0)>=1);this.cloud=new CloudSync(wx,this.api);
+  this.cloud=new CloudSync(wx,this.api);
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
   // Level map stars (this phone only; never part of scoring).
   this.progress=new CampaignProgress({read:()=>{const v=this.platform.read(STARS_KEY);return typeof v==='string'?v:null;},write:v=>this.platform.write(STARS_KEY,v)});
@@ -126,7 +126,7 @@ export class MiniGameApp {
   // A shared score card opens straight into the same mode.
   try{const mode=wx.getLaunchOptionsSync?.().query?.mode;if(mode==='endless'||mode==='campaign'){this.game.setMode(mode);this.platform.write(MODE_KEY,mode);}}catch{/* Optional API. */}
   if(this.platform.read(MODE_KEY)==='endless')this.game.setMode('endless');
-  this.game.endlessBest.attach({read:()=>{const v=this.platform.read(ENDLESS_BEST_KEY);return typeof v==='string'?v:null;},write:value=>this.platform.write(ENDLESS_BEST_KEY,value)});
+  this.game.endlessBest.attach({read:()=>{const v=this.platform.read(ENDLESS_BEST_KEY);return typeof v==='string'?v:null;},write:value=>this.platform.write(ENDLESS_BEST_KEY,value)});this.tutorial=new Tutorial({read:k=>this.platform.read(k),write:(k,v)=>this.platform.write(k,v)},()=>({runs:Number(this.platform.read(SETTING.runs))||0,cleared:this.progress.stars.filter(n=>n>0).length,endless:this.game.endlessBest.score>0||this.game.endlessBest.stage>0}));
   const renderHost=this.platform.rendererHost(cache,()=>({width:this.view.arena.width,height:this.view.arena.height}),()=>this.dpr);renderHost.lowPerformance=()=>this.lowDevice||this.view.width<360;this.renderer=new Renderer(this.arena,renderHost);this.renderer.trail=this.selectedTrail();this.renderer.paddleSkin=this.selectedPaddle();
   this.sync=new ChallengeSync(this.api,this.game,()=>Date.now(),clientId);this.resize();
   // Learn once whether the server verifies the endless start supply, so it can be offered before the first launch.
