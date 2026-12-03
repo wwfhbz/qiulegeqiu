@@ -69,7 +69,7 @@ export interface ResultView {mode:'campaign'|'endless';title:string;score:number
 // Deterministic stars (fractions of the screen), so the page never flickers between frames.
 const STARS=[[.12,.18,1.5],[.78,.12,1],[.64,.34,1.5],[.28,.46,1],[.88,.52,1],[.08,.72,1.5],[.46,.84,1],[.92,.88,1],[.36,.06,1],[.56,.62,1],[.18,.94,1],[.72,.76,1.5]];
 const CARDS=[
- {title:'闯关模式',desc:'两章 24 关逐关突破，死了从本关接着打',chips:['每关 3 条命','24 关','72 星'],icon:'flag' as const,from:'#4FD8FF',mid:'#3A8CFF',to:'#4B5BFF',edge:'#2443B8',go:'#2D6BFF'},
+ {title:'闯关模式',desc:'两章 24 关逐关突破，失败了从本关接着打',chips:['每关 3 条命','24 关','72 星'],icon:'flag' as const,from:'#4FD8FF',mid:'#3A8CFF',to:'#4B5BFF',edge:'#2443B8',go:'#2D6BFF'},
  {title:'无尽模式',desc:'砖墙不断下沉，坚持越久分越高',chips:['1 条命','无限阶段','无尽榜'],icon:'infinity' as const,from:'#FF8CC6',mid:'#C25CFF',to:'#7A4BFF',edge:'#5A2AB8',go:'#A040FF'},
 ];
 
@@ -147,7 +147,7 @@ export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:nu
  if(v.reward&&view.reward){const r=v.reward;goldButton(c,r,r.height/2,false);c.font=`800 15px ${OCEAN.fonts.body}`;const tw=Math.min(c.measureText(view.reward).width,r.width-64),tx=cx-(tw+28)/2;drawIcon(c,'film',tx+10,r.y+r.height/2,20,'#5A2C00');c.fillStyle='#5A2C00';c.textAlign='left';c.textBaseline='middle';c.fillText(view.reward,tx+28,r.y+r.height/2,r.width-64);}
  c.font=`${view.goal?800:700} 13px ${OCEAN.fonts.body}`;c.fillStyle=view.goal?'#FFD98A':'#A9C1DE';c.textAlign='center';c.textBaseline='middle';c.fillText(view.goal?`目标：${view.goal}`:'再来一局 · 选择模式',cx,v.againY,width-40);
  modeCards(c,v.rows,endless?1:0,true,true,'刚刚玩过');
- pillTools(c,v.tools,[{label:'排行榜',icon:'trophy',color:'#FFD24D',badge:BADGE.gold},{label:'分享成绩',icon:'share',color:'#EAF6FF',badge:BADGE.mint}]);
+ pillTools(c,v.tools,[{label:'回到主界面',icon:'menu',color:'#8EE6FF',badge:BADGE.sky},{label:'分享给好友',icon:'share',color:'#EAF6FF',badge:BADGE.mint}]);
  if(v.footY!==undefined)canvasText(c,`${GAME_NAME} · V${MINIGAME_VERSION}`,cx,v.footY,width-40,11,OCEAN.colors.muted,'center');
  c.restore();
 }

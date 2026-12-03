@@ -101,5 +101,5 @@ export function assertBrickPowerSupport(data:{challengeFeatures?:unknown}){if(!A
 
 /** Trajectory version is orthogonal to scoring rules: missing means frozen legacy physics (0). */
 export function trajectoryVersionFor(events:readonly ChallengeEvent[]):0|1{return events.find(e=>e.type==='launch')?.trajectoryVersion??0;}
-export function assertTrajectorySupport(data:{challengeFeatures?:unknown}){if(!Array.isArray(data.challengeFeatures)||!data.challengeFeatures.includes(TRAJECTORY_FEATURE))throw Error('排行榜后端需要更新以支持弹球防卡死轨迹；本轮仍可单机游玩');}
+export function assertTrajectorySupport(data:{challengeFeatures?:unknown}){if(!Array.isArray(data.challengeFeatures)||!data.challengeFeatures.includes(TRAJECTORY_FEATURE))throw Error('排行榜后端需要更新以支持弹球防卡住轨迹；本轮仍可单机游玩');}
 export function validateTrajectoryMarkers(events:readonly ChallengeEvent[]){let launched=false;for(const e of events)if(e.type==='launch'){if(e.trajectoryVersion!==undefined&&(e.trajectoryVersion!==1||launched))throw Error('轨迹版本标记只能在首次发射声明为1');launched=true;}}

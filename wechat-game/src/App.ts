@@ -612,7 +612,7 @@ export class MiniGameApp {
  /** The mode picker panel; it has no close button, so a mode must be chosen to play. */
  /** Full-screen pages (mode picker and result page) cover the game, HUD and top bar. */
  private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection||!!this.panel.welfare;}
- private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：两章 24 关逐关突破 · 死了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
+ private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：两章 24 关逐关突破 · 失败了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
   {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
   {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>this.openBoard()},{label:'福利',run:()=>this.welfareCenter()}]);
   // 2.25.1: no automatic sign-in popup; the game always opens on the mode picker (the 福利 red dot shows what is waiting).
@@ -643,9 +643,9 @@ export class MiniGameApp {
  private resultPage(){const g=this.game,endless=g.mode==='endless',field=g.physics.endless,s=g.journal.summary(g.score.total,g.reachedLevel,g.state==='victory'),reward=this.rewardAction();
   const view={mode:g.mode,title:g.state==='victory'?'全部关卡突破！':endless?'挑战结束':'生命耗尽',score:g.score.total,
    stats:[[endless?'到达阶段':'到达关卡',endless?`第${g.reachedLevel}阶段`:`第${g.levels.current.number}关`],['消除砖块',g.journal.bricksDestroyed.toLocaleString('zh-CN')],endless?['砖墙下沉',`${field?.descents??0} 行`]:['挑战用时',`${Math.round(s.durationMs/1000)} 秒`]] as [string,string][],
-   goal:this.skinGoal(),submitLabel:!this.online?'单机局 · 不上传':this.submitState==='done'?'已上榜 · 点此改昵称':this.submitState==='review'?'已提交 · 待复核':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:this.submitError?this.submitError:!this.online?this.offlineRunReason:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
+   goal:this.skinGoal(),submitLabel:!this.online?'单机局 · 不上传':this.submitState==='done'?'已上榜 · 查看排行榜':this.submitState==='review'?'已提交 · 待复核':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:this.submitError?this.submitError:!this.online?this.offlineRunReason:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
   this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'全部关卡突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
-  {label:'提交本次成绩',run:()=>{if(!this.online)void this.scoreEntry();else if(this.submitState==='done')void this.changeNickname();else if(this.submitState==='failed')void this.autoSubmit();else if(this.submitState==='review')this.toast('成绩已提交复核，尚未进入排行榜；这不是断网');else this.toast('成绩提交中，请稍候');}}, {label:'查看全球排行榜',half:true,run:()=>this.openBoard()}, {label:'分享成绩',half:true,run:()=>void this.shareScore()},
+  {label:'提交本次成绩',run:()=>{if(!this.online)void this.scoreEntry();else if(this.submitState==='done')this.openBoard();else if(this.submitState==='failed')void this.autoSubmit();else if(this.submitState==='review')this.toast('成绩已提交复核，尚未进入排行榜；这不是断网');else this.toast('成绩提交中，请稍候');}}, {label:'回到主界面',half:true,run:()=>{this.game.reset();this.modePicker();}}, {label:'分享给好友',half:true,run:()=>void this.shareScore()},
   {label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},{label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},
   ...(reward?[reward]:[])
  ],{...view,reward:reward?.label.replace('▶ ','')});}
@@ -655,23 +655,12 @@ export class MiniGameApp {
   */
  private submitState:'idle'|'busy'|'done'|'failed'|'review'='idle';private submitError='';
  private async autoSubmit(){if(this.submitState==='busy'||!this.online)return;this.submitState='busy';this.submitError='';const generation=this.game.journal.generation;this.refreshResult();
-  try{this.me=await this.api.me();if(this.game.journal.generation!==generation)return;if(!this.me.player){const who=await this.chooseBoardIdentity();if(this.game.journal.generation!==generation)return;await this.autoRegister(who);if(this.game.journal.generation!==generation)return;this.me=await this.api.me();}if(this.game.journal.generation!==generation)return;
+  try{this.me=await this.api.me();if(this.game.journal.generation!==generation)return;if(!this.me.player){const who=this.profile.data.wechat?.nickname?this.profile.data.wechat:undefined;if(this.game.journal.generation!==generation)return;await this.autoRegister(who);if(this.game.journal.generation!==generation)return;this.me=await this.api.me();}if(this.game.journal.generation!==generation)return;
    const result=await this.sync.submit();if(result.verificationStatus==='verified')void this.cloud.retry();try{this.me=await this.api.me();}catch{/* best effort */}
    if(this.game.journal.generation!==generation)return;this.submitState=result.verificationStatus==='verified'?'done':'review';const rank=this.me?.best?.rank;
    this.toast(result.verificationStatus==='verified'?(rank?`成绩已上榜 · 第 ${rank} 名`:'成绩已上榜'):'成绩待复核');}
   catch(error){if(this.game.journal.generation!==generation)return;this.submitState='failed';this.submitError=(error as Error).message||'成绩提交失败';this.toast(this.submitError);}
   finally{if(this.game.journal.generation===generation)this.refreshResult();}}
- /**
-  * 2.31: the first time a player goes on the global board, offer WeChat's avatar + nickname (one tap on WeChat's own
-  * profile button) or a default name. The friend board always shows the player's WeChat profile (WeChat draws it).
-  */
- private chooseBoardIdentity():Promise<WechatInfo|undefined>{const known=this.profile.data.wechat;if(known?.nickname)return Promise.resolve(known);
-  return new Promise(resolve=>{let settled=false;const finish=(who?:WechatInfo)=>{if(settled)return;settled=true;this.profile.clearButton();if(this.panel.title==='全球榜显示名'){this.panel.close();const g=this.game;if(!g.practice&&(g.state==='gameOver'||g.state==='victory'))this.resultPage();}resolve(who);};
-   this.panel.show('全球榜显示名',['用你的微信头像和昵称显示在全球排行榜','好友榜始终显示你的微信资料','上榜后可随时修改榜单昵称'],[{label:'使用微信头像昵称',primary:true,run:()=>{/* WeChat's native button sits on top */}},{label:'用默认名字（玩家+编号）',run:()=>finish()}]);
-   setTimeout(()=>{if(settled||this.panel.title!=='全球榜显示名')return;const target=this.panel.hits[0]?.rect;if(!target){finish();return;}
-    this.profile.authorize(target,(message,info)=>{if(info?.nickname)finish(info);else{this.toast(message);finish();}},'使用微信头像昵称','gold');},60);
-   setTimeout(()=>finish(),90000);// never hold the score back: no choice in 90 s means the default name
-  });}
  /**
   * 2.36: the first tap on 排行榜 (top bar, picker or result page) offers WeChat's avatar + nickname before the board
   * opens — once only, and it can be refused (WeChat forbids forcing it). Afterwards 我的资料 still has the button.
@@ -780,6 +769,7 @@ export class MiniGameApp {
   {label:'填写昵称',half:true,run:()=>void this.task(async()=>{const r=await this.modal('本机展示昵称','2～12个中文、字母或数字','保存','取消',true,this.profile.data.nickname);if(r.confirm)this.profile.nickname(r.content||'');this.myProfile();})},
   {label:'选择头像',half:true,run:()=>void this.task(async()=>{await this.profile.chooseAvatar();this.myProfile();})},
   {label:'使用微信头像昵称（可拒绝）',run:()=>void this.task(async()=>{if(this.wx.requirePrivacyAuthorize)await new Promise<void>((resolve,reject)=>this.wx.requirePrivacyAuthorize!({success:resolve,fail:()=>reject(Error('未同意资料隐私授权，默认资料保持不变'))}));if(this.panel.title!=='我的资料'||!this.active)return;const target=this.panel.hits[2]?.rect;if(!target)throw Error('界面已更新，请再次点击资料按钮');this.profile.authorize(target,(message,info)=>{this.toast(message);if(info&&this.me?.player)void this.syncWechatToBoard(info).finally(()=>this.myProfile());else this.myProfile();},'使用微信头像昵称（可拒绝）');})},
+  ...(this.me?.player?[{label:'修改榜单昵称',run:()=>void this.changeNickname().then(()=>{if(this.panel.title==='我的资料')this.myProfile();})}]:[]),
   {label:'默认资料',half:true,run:()=>{this.profile.nickname('球球玩家');this.profile.data.avatar='';this.profile.image=undefined;this.platform.write('qiulegeqiu:local-profile:v1',{...this.profile.data});this.myProfile();}},
   {label:'返回排行榜',half:true,run:()=>void this.board()},{label:'关闭',run:()=>{this.profile.clearButton();this.panel.close();}}
  ]);}

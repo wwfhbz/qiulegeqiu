@@ -17,7 +17,7 @@ function run(version:1|2){
  for(let life=0;life<5;life++){for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(C.step);if(g.state==='ready')g.start();}
  return {g,counts};
 }
-it.each([1,2] as const)('真实连续掉落拾取/死亡日志在服务端按X3版本%i严格回放',version=>{
+it.each([1,2] as const)('真实连续掉落拾取/失败日志在服务端按X3版本%i严格回放',version=>{
  const {g,counts}=run(version);expect(counts.length).toBeGreaterThan(4);expect(counts.slice(0,4)).toEqual(version===1?[3,9,27,81]:[3,9,27,30]);
  expect(verifyTrace(g.journal.events,1000000,4,RULES_VERSION).summary).toEqual(g.journal.summary(g.score.total,1,false));
  const altered=g.journal.events.map((e,i)=>i===0&&e.type==='launch'?{...e,tripleRuleVersion:version===1?2 as const:undefined}:e);

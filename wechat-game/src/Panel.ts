@@ -67,7 +67,7 @@ export class Panel {
   if(this.resultView){const sc=this.screen??{height:bottom,top,muted:false},v=resultLayout(width,sc.height,sc.resultTop??sc.top,bottom,!!this.resultView.reward);drawResultPage(c,width,sc.height,v,this.resultView,now);
    const by=(label:string)=>this.actions.find(a=>a.label.replace('▶ ','')===label);
    const reward=this.resultView.reward&&by(this.resultView.reward);if(v.reward&&reward)this.hits.push({rect:v.reward,run:reward.run});
-   ([[v.submit,'提交本次成绩'],[v.rows[0],'闯关模式'],[v.rows[1],'无尽模式'],[v.tools[0],'查看全球排行榜'],[v.tools[1],'分享成绩']] as const).forEach(([rect,label])=>{const a=by(label);if(a)this.hits.push({rect,run:a.run});});return;}
+   ([[v.submit,'提交本次成绩'],[v.rows[0],'闯关模式'],[v.rows[1],'无尽模式'],[v.tools[0],'回到主界面'],[v.tools[1],'分享给好友']] as const).forEach(([rect,label])=>{const a=by(label);if(a)this.hits.push({rect,run:a.run});});return;}
   if(this.title==='选择游戏模式'){const sc=this.screen??{height:bottom,top,muted:false},v=modePickerLayout(width,sc.height,sc.top,bottom);
    drawModePicker(c,width,sc.height,v,this.actions[1]?.label.startsWith('▶')?1:0,sc.muted,now,this.mapStars,this.shards,this.welfareDot,this.netStatus);
    [...v.rows,v.map,...v.tools,v.welfare].forEach((rect,i)=>{const a=this.actions[i];if(a)this.hits.push({rect,run:a.run});});return;}

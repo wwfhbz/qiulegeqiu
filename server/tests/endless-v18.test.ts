@@ -56,7 +56,7 @@ it('开局补给（+3球、30秒护盾）与压线救援（清底部5行）服�
  // Frozen 1.7 runs never accept the new help.
  expect(()=>verifyTrace(events,1e9,seed,'endless-1.7.0-3l-sink-v8')).toThrow();
 },300000);
-it('无尽 1.9：1 条命开局，丢一次就结束，服务端按同一规则回放；死后继续发射或冒充 1.8 都会被拒绝',()=>{
+it('无尽 1.9：1 条命开局，丢一次就结束，服务端按同一规则回放；失败后继续发射或冒充 1.8 都会被拒绝',()=>{
  const g=new Game();g.setMode('endless');g.journal.seed=5;g.physics.setSeed(5);g.physics.reset();g.canOfferRevive=()=>false;g.start();
  expect(g.lives).toBe(1);hover(g,3);finish(g);expect(g.state).toBe('gameOver');expect(g.journal.events.filter(e=>e.type==='lost')).toHaveLength(1);
  const events=g.journal.events,s=g.journal.summary(g.score.total,g.reachedLevel,false);expect(verifyTrace(events,1e9,5,ENDLESS_RULES_VERSION).summary).toEqual(s);

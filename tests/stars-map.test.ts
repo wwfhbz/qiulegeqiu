@@ -81,7 +81,7 @@ it('闯关通关后（levelComplete）不算对局进行中：网页顶部模式
  breakAll(g);g.update(0);expect(g.state).toBe('levelComplete');expect(runInProgress(g)).toBe(false);
  const full=new Game();full.start();full.update(C.step);breakAll(full);full.update(0);expect(full.practice).toBe(false);expect(runInProgress(full)).toBe(true);
 });
-it('闯关死亡结算：选项为「再来一次」和「回到主界面」，点回到主界面进入模式选择页；通关仍保留关卡地图',()=>{
+it('闯关失败结算：选项为「再来一次」和「回到主界面」，点回到主界面进入模式选择页；通关仍保留关卡地图',()=>{
  const f=wxFixture();const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});
  try{app.frame(16);(app as unknown as {picking:boolean}).picking=false;app.panel.close();const g=app.game;g.startPractice(1);
   for(let k=0;k<8000&&g.state!=='gameOver';k++){if(g.state==='ready')g.start();for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(C.step);}

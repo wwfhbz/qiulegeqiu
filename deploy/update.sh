@@ -124,7 +124,7 @@ if [ "$OLD" = "$NEW" ]; then
   echo "规则版本一致，直接发布"
 
 # 闯关新赛季（版本号前进）一律走两阶段兼容升级：判断规则以发布包内 deploy/leaderboard-contract.mjs 的
-# isBridgeableTransition 为准，与 publish.sh 同源，不在脚本里写死版本号。新老版本共用一个永久排行榜，
+# isBridgeableTransition 为准，与 publish.sh 同源，不在脚本里固定版本号。新老版本共用一个永久排行榜，
 # 第一阶段会在线上确认新后端仍能验证旧赛季成绩，否则停止切换。
 elif [ "$DECISION" = bridge ]; then
   echo "执行已审核的两阶段兼容升级：$OLD → $NEW"

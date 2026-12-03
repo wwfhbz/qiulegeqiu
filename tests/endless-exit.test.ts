@@ -22,7 +22,7 @@ it('1.10 为当前无尽规则：出口从第 4 阶段起每 3 阶段变宽一�
  // Frozen 1.9 keeps the fixed opening.
  expect(endlessExitHalfWidth(ENDLESS_V10,40)).toBeCloseTo(start,5);
 });
-it('开满时出口两端正好落在无尽死亡线（压线线）上，不会更低也不超过',()=>{
+it('开满时出口两端正好落在无尽失败线（压线线）上，不会更低也不超过',()=>{
  const f=new EndlessField();f.start(1,ENDLESS_V11);const deathY=f.top+(f.floorRow+1)*f.step-1;
  const full=arenaWall(206.3);expect(full.endpointY).toBeGreaterThanOrEqual(deathY);expect(full.endpointY-deathY).toBeLessThan(.5);
  expect(arenaWall(206.4).endpointY).toBeLessThan(deathY+.1);
