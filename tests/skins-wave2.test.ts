@@ -48,7 +48,7 @@ it('你提供的原图作为皮肤贴图：6 张透明 PNG 都在，加载后挡
  setSkinArt('frost',{} as CanvasImageSource,0,0);// zero-size images are ignored (stay on the loaded art)
 });
 
-it('2.41 新上架的 3 款拖尾（七彩流光/火凤凰/银河星辰）用原图时也是动态的：贴图摆动伸缩，火凤凰振翅，并有粒子流出',()=>{
+it('2.41/2.43 新上架的 3 款拖尾用原图时也是动态的：七彩流光只留光带、火凤凰是一群振翅的小凤凰、银河摆动伸缩，并有粒子流出',()=>{
  for(const id of ['prism','phoenix','galaxy'] as const)setSkinArt(id,{} as CanvasImageSource,200,160);
  const ball={x:200,y:300,vx:-200,vy:-300,radius:4.5,alive:true};
  const frame=(id:'prism'|'phoenix'|'galaxy',now:number)=>{const log:string[]=[];const ctx=new Proxy({},{get:(_t,k)=>{if(k==='createLinearGradient'||k==='createRadialGradient')return ()=>({addColorStop(){}});return (...a:unknown[])=>{log.push(`${String(k)}(${a.map(v=>typeof v==='number'?v.toFixed(3):'o').join(',')})`);};},set:()=>true}) as unknown as CanvasRenderingContext2D;paintSkinTrail(ctx,id,[ball],18,now);return log;};
@@ -57,7 +57,9 @@ it('2.41 新上架的 3 款拖尾（七彩流光/火凤凰/银河星辰）用原
   expect(a.filter(x=>x.startsWith('fill(')).length).toBeGreaterThanOrEqual(4);// particles, not only the sprite
   expect(a.filter(x=>/^(rotate|scale)/.test(x))).not.toEqual(b.filter(x=>/^(rotate|scale)/.test(x)));// the sprite itself moves
   expect(a).not.toEqual(b);}
- // The phoenix flaps: its cross-axis scale changes much more than the others.
- const flap=(id:'prism'|'phoenix'|'galaxy')=>{const v=[0,105*Math.PI/2].map(t=>frame(id,t).filter(x=>x.startsWith('scale'))[2]);return v;};
- expect(flap('phoenix')[0]).not.toBe(flap('phoenix')[1]);
+ // 2.43 火凤凰 is a flock: five small phoenixes cut from the art (its head bird), each flapping; no solid streak sprite.
+ const birds=frame('phoenix',0).filter(x=>x.startsWith('drawImage'));expect(birds).toHaveLength(5);for(const b of birds)expect(b).toMatch(/^drawImage\(o,128\.000,0\.000,112\.000,58\.000,/);
+ const flaps=[0,85*Math.PI/2].map(t=>frame('phoenix',t).filter(x=>x.startsWith('scale')).join());expect(flaps[0]).not.toBe(flaps[1]);
+ // 2.43 七彩流光: only the beam is drawn (the column of colour dots on the left of the art is cut away).
+ expect(frame('prism',0).find(x=>x.startsWith('drawImage'))).toMatch(/^drawImage\(o,54\.000,0\.000,58\.000,209\.000,/);
 });

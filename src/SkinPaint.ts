@@ -28,10 +28,11 @@ const ART:Partial<Record<SkinArtId,SkinArt>>={};
 /** Paddle art: drawn width as a multiple of the paddle width, and the art's height fraction that sits on the paddle line. */
 const PADDLE_ART:Partial<Record<SkinArtId,{width:number;line:number}>>={frost:{width:1.3,line:.5},thunder:{width:1.22,line:.5},dragon:{width:1.3,line:.62}};
 /** Trail art: where the ball sits in the sprite, which way the art is flying (radians) and its drawn width in game units. */
-const TRAIL_ART:Partial<Record<SkinArtId,{hx:number;hy:number;angle:number;width:number;upright:boolean}>>={
+/** `src`: the part of the sprite that is drawn (2.43: the prism art had a parallel column of colour dots, cut away). */
+const TRAIL_ART:Partial<Record<SkinArtId,{hx:number;hy:number;angle:number;width:number;upright:boolean;src?:{x:number;y:number;w:number;h:number}}>>={
  galaxy:{hx:164.7,hy:71.3,angle:-.54,width:76,upright:true},
  phoenix:{hx:180,hy:48,angle:-.52,width:96,upright:true},
- prism:{hx:85,hy:206,angle:Math.PI/2,width:44,upright:false},
+ prism:{hx:85,hy:206,angle:Math.PI/2,width:44,upright:false,src:{x:54,y:0,w:58,h:209}},
 };
 export function setSkinArt(id:SkinArtId,img:CanvasImageSource,w:number,h:number){if(w>0&&h>0)ART[id]={img,w,h};}
 export function hasSkinArt(id:string){return !!ART[id as SkinArtId];}
@@ -53,22 +54,37 @@ function trailArt(c:CanvasRenderingContext2D,id:SkinArtId,ball:SkinBall,now:numb
  if(spec.upright&&Math.cos(move)<0)c.scale(1,-1);c.scale(k,k);
  // Stretch along the art's own flight direction and flap across it, both anchored at the ball.
  c.rotate(spec.angle);c.scale(stretch,flap);c.rotate(-spec.angle);
- c.drawImage(art.img,-spec.hx,-spec.hy,art.w,art.h);
+ const src=spec.src??{x:0,y:0,w:art.w,h:art.h},blit=()=>c.drawImage(art.img,src.x,src.y,src.w,src.h,src.x-spec.hx,src.y-spec.hy,src.w,src.h);blit();
  // A travelling glint: the same sprite added on top, pulsing.
- const glow=.5+.5*Math.sin(now/230+seed*3);if(glow>.55){c.globalCompositeOperation='lighter';c.globalAlpha=(glow-.55)*.55;c.drawImage(art.img,-spec.hx,-spec.hy,art.w,art.h);}
+ const glow=.5+.5*Math.sin(now/230+seed*3);if(glow>.55){c.globalCompositeOperation='lighter';c.globalAlpha=(glow-.55)*.55;blit();}
  c.restore();return true;}
+/** 2.43 火凤凰: the phoenix's own bird, cut from the art (its head bird), flown as a flock. */
+const PHOENIX_BIRD={x:128,y:0,w:112,h:58,cx:58,cy:32,angle:-.32};
+/** One small phoenix: the art bird when loaded, otherwise a painted one (body, two flapping flame wings, tail). */
+function phoenixBird(c:CanvasRenderingContext2D,x:number,y:number,size:number,heading:number,flap:number,alpha:number){
+ const art=ART.phoenix,left=Math.cos(heading)<0;c.save();c.globalAlpha=alpha;c.translate(x,y);
+ if(art){const b=PHOENIX_BIRD,k=size/b.w;c.rotate(heading-(left?-b.angle:b.angle)*(left?-1:1));if(left)c.scale(1,-1);c.scale(k,k*flap);c.drawImage(art.img,b.x,b.y,b.w,b.h,-b.cx,-b.cy,b.w,b.h);c.restore();return;}
+ c.rotate(heading);if(left)c.scale(1,-1);const s=size/2;
+ for(const side of [-1,1]){const g=c.createLinearGradient?.(0,0,-s*.4,side*s*1.1*flap);if(g){g.addColorStop(0,'#FFF1B8');g.addColorStop(1,'rgba(255,150,30,.2)');c.fillStyle=g;}else c.fillStyle='#FFC23A';
+  c.beginPath();c.moveTo(s*.15,0);c.quadraticCurveTo(-s*.1,side*s*.9*flap,-s*.7,side*s*1.05*flap);c.quadraticCurveTo(-s*.35,side*s*.35*flap,-s*.25,0);c.closePath();c.fill();}
+ c.fillStyle='#FFD24D';c.beginPath();c.ellipse(0,0,s*.42,s*.16,0,0,Math.PI*2);c.fill();c.fillStyle='#FFF6D8';c.beginPath();c.arc(s*.4,-s*.04,s*.13,0,Math.PI*2);c.fill();
+ c.fillStyle='rgba(255,120,30,.75)';c.beginPath();c.moveTo(-s*.35,0);c.quadraticCurveTo(-s*.8,s*.18,-s*1.1,s*.02);c.quadraticCurveTo(-s*.8,-s*.08,-s*.35,0);c.fill();c.restore();}
+/** A flock of little phoenixes following the ball (like the hearts / blossoms), each flapping on its own beat. */
+function phoenixFlock(c:CanvasRenderingContext2D,ball:SkinBall,now:number){
+ const speed=Math.hypot(ball.vx,ball.vy)||1,ux=ball.vx/speed,uy=ball.vy/speed,px=-uy,py=ux,r=ball.radius,heading=Math.atan2(uy,ux),seed=(ball.x+ball.y)*.02;
+ for(let k=4;k>=0;k--){const d=r*3+k*13,sway=Math.sin(now/170+k*1.6+seed)*(2+k*1.6),x=ball.x-ux*d+px*sway,y=ball.y-uy*d+py*sway;
+  phoenixBird(c,x,y,24-k*3.2,heading+Math.sin(now/240+k)*.18,1+.32*Math.sin(now/85+k*1.3+seed),.95-k*.14);}
+}
 /** Moving particles shared by the painted and the art versions of the three newer trails. */
 function trailMotes(c:CanvasRenderingContext2D,trail:'prism'|'phoenix'|'galaxy',ball:SkinBall,base:number,now:number,art:boolean){
  const speed=Math.hypot(ball.vx,ball.vy)||1,ux=ball.vx/speed,uy=ball.vy/speed,px=-uy,py=ux,r=ball.radius,seed=(ball.x+ball.y)*.003;
  if(trail==='prism'){
-  for(let k=0;k<(art?8:6);k++){const ph=(now/600+k/(art?8:6)+seed)%1,side=k%2?1:-1,d=r*2+ph*(art?70:60),off=side*(4+ph*(art?18:14)),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off;
+  for(let k=0;k<(art?8:6);k++){const ph=(now/600+k/(art?8:6)+seed)%1,side=k%2?1:-1,d=r*2+ph*(art?70:60),off=side*(art?2+ph*5:4+ph*14),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off;
    c.globalAlpha=.95*(1-ph);c.fillStyle=RAINBOW[(k*2+Math.floor(now/300))%RAINBOW.length];starPath(c,sx,sy,2.6*(1-ph*.5)+1,now/300+k);c.fill();}
   if(art)for(let k=0;k<4;k++){const ph=(now/420+k/4+seed)%1,d=r*1.5+ph*44,off=Math.sin(now/150+k*1.9)*6,bx=ball.x-ux*d+px*off,by=ball.y-uy*d+py*off;
    c.globalAlpha=.8*(1-ph);c.fillStyle=RAINBOW[(k+Math.floor(now/200))%RAINBOW.length];c.beginPath();c.arc(bx,by,1.8+1.6*(1-ph),0,Math.PI*2);c.fill();c.fillStyle='#FFFFFF';c.beginPath();c.arc(bx-.6,by-.6,.7,0,Math.PI*2);c.fill();}
  }else if(trail==='phoenix'){
-  for(let k=0;k<(art?7:5);k++){const ph=(now/450+k/(art?7:5)+seed)%1,side=k%2?1:-1,d=r*2+ph*(art?66:56),off=side*(3+ph*(art?14:10)),ex=ball.x-ux*d+px*off,ey=ball.y-uy*d+py*off;c.globalAlpha=.9*(1-ph);c.fillStyle=k%2?'#FFE9A8':'#FF8A2E';c.beginPath();c.arc(ex,ey,1.5+(art?.6*(1-ph):0),0,Math.PI*2);c.fill();}
-  if(art){const back=Math.atan2(-uy,-ux);for(let k=0;k<3;k++){const ph=(now/800+k/3+seed)%1,side=k%2?1:-1,d=r*3+ph*50,off=side*(6+ph*16),fx=ball.x-ux*d+px*off,fy=ball.y-uy*d+py*off+ph*8;
-   c.globalAlpha=.85*(1-ph);c.fillStyle=k%2?'#FFD24D':'#FF7A2E';featherPath(c,fx,fy,r*(2.6-ph),r*.75,back+side*(.6+ph*1.4)+Math.sin(now/160+k)*.4);c.fill();}}
+  for(let k=0;k<(art?7:5);k++){const ph=(now/450+k/(art?7:5)+seed)%1,side=k%2?1:-1,d=r*2+ph*(art?66:56),off=side*(3+ph*(art?14:10)),ex=ball.x-ux*d+px*off,ey=ball.y-uy*d+py*off;c.globalAlpha=.9*(1-ph);c.fillStyle=k%2?'#FFF1B8':'#FFD24D';c.beginPath();c.arc(ex,ey,1.3+(art?.5*(1-ph):0),0,Math.PI*2);c.fill();}
  }else{
   const len=Math.max(64,base*3.6),w=r*2;
   for(let k=0;k<10;k++){const ph=art?(now/1400+k*.1+seed)%1:(k*.11+(ball.x*.01)%1)%1,d=r*2.5+ph*len*.8,off=Math.sin(k*2.3)*w*.9*(1-ph*.6),sx=ball.x-ux*d+px*off,sy=ball.y-uy*d+py*off,tw=.5+.5*Math.sin(now/120+k*1.7);
@@ -183,7 +199,8 @@ export function paintPaddleSkin(c:CanvasRenderingContext2D,skin:Exclude<PaddleSk
 export function paintSkinTrail(c:CanvasRenderingContext2D,trail:Exclude<TrailSkin,'none'>,balls:readonly SkinBall[],base:number,now:number){
    let drawn=0;c.save();c.lineCap='round';
    for(const ball of balls)if(ball.alive){if(++drawn>24)break;
-    if((trail==='prism'||trail==='phoenix'||trail==='galaxy')&&trailArt(c,trail,ball,now)){trailMotes(c,trail,ball,base,now,true);continue;}
+    if(trail==='phoenix'){phoenixFlock(c,ball,now);trailMotes(c,'phoenix',ball,base,now,!!ART.phoenix);continue;}
+    if((trail==='prism'||trail==='galaxy')&&trailArt(c,trail,ball,now)){trailMotes(c,trail,ball,base,now,true);continue;}
     const speed=Math.hypot(ball.vx,ball.vy)||1,ux=ball.vx/speed,uy=ball.vy/speed,px=-uy,py=ux,r=ball.radius;
     if(trail==='heart'){
      for(let k=0;k<4;k++){const d=r*2.6+k*12,sway=Math.sin(now/140+k*1.7+ball.x*.05)*2.6*k/3,x=ball.x-ux*d+px*sway,y=ball.y-uy*d+py*sway,hr=r*(1.3-k*.18);
@@ -204,17 +221,6 @@ export function paintSkinTrail(c:CanvasRenderingContext2D,trail:Exclude<TrailSki
      for(let k=0;k<segs;k++){const d0=r*1.2+k*step,d1=d0+step,w0=Math.sin(now/160+k*.9+ball.x*.03)*2.2*k/segs,w1=Math.sin(now/160+(k+1)*.9+ball.x*.03)*2.2*(k+1)/segs;
       c.globalAlpha=.85*(1-k/segs);c.strokeStyle=RAINBOW[k];c.beginPath();c.moveTo(ball.x-ux*d0+px*w0,ball.y-uy*d0+py*w0);c.lineTo(ball.x-ux*d1+px*w1,ball.y-uy*d1+py*w1);c.stroke();}
      trailMotes(c,'prism',ball,base,now,false);
-    }else if(trail==='phoenix'){
-     // 火凤凰: a flame streak with feathers peeling off both sides and embers flying back.
-     const len=Math.max(58,base*3.2),tx=ball.x-ux*len,ty=ball.y-uy*len,w=r*1.4;
-     const g=c.createLinearGradient?.(ball.x,ball.y,tx,ty);if(g){g.addColorStop(0,'rgba(255,246,200,.95)');g.addColorStop(.25,'rgba(255,176,46,.85)');g.addColorStop(.7,'rgba(255,90,20,.45)');g.addColorStop(1,'rgba(180,30,10,0)');c.fillStyle=g;c.globalAlpha=1;}else{c.fillStyle='#FF9A2E';c.globalAlpha=.6;}
-     c.beginPath();c.moveTo(ball.x+px*w,ball.y+py*w);c.quadraticCurveTo(ball.x-ux*len*.4+px*w*2.2,ball.y-uy*len*.4+py*w*2.2,tx,ty);c.quadraticCurveTo(ball.x-ux*len*.4-px*w*2.2,ball.y-uy*len*.4-py*w*2.2,ball.x-px*w,ball.y-py*w);c.closePath();c.fill();
-     const back=Math.atan2(-uy,-ux),flap=Math.sin(now/110+ball.x*.05)*.35;
-     // Two flapping wings just behind the head: fans of long flame feathers.
-     for(const side of [-1,1]){const wx=ball.x-ux*r*2.2,wy=ball.y-uy*r*2.2;for(let f=0;f<4;f++){const a=back+side*(1.05+flap*.8-f*.22),L=r*(6.2-f*.9);c.globalAlpha=.75-f*.12;
-      const fg=c.createLinearGradient?.(wx,wy,wx+Math.cos(a)*L,wy+Math.sin(a)*L);if(fg){fg.addColorStop(0,'#FFF1B8');fg.addColorStop(.5,'#FFB02E');fg.addColorStop(1,'rgba(255,80,20,0)');c.fillStyle=fg;}else c.fillStyle='#FFB02E';featherPath(c,wx,wy,L,r*.95,a);c.fill();}}
-     for(let k=0;k<3;k++){const d=r*3+k*11;for(const side of [-1,1]){const fx=ball.x-ux*d+px*side*w*.6,fy=ball.y-uy*d+py*side*w*.6;c.globalAlpha=.85-k*.22;c.fillStyle=k%2?'#FFD24D':'#FF7A2E';featherPath(c,fx,fy,r*(3.4-k*.6),r*.9,back+side*(.75+flap));c.fill();}}
-     trailMotes(c,'phoenix',ball,base,now,false);
     }else if(trail==='galaxy'){
      // 银河星辰: a wide magenta-to-blue comet tail holding its own stars, with a soft nebula puff and streaking speed lines.
      const len=Math.max(64,base*3.6),tx=ball.x-ux*len,ty=ball.y-uy*len,w=r*2;

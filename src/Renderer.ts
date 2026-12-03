@@ -90,7 +90,9 @@ export class Renderer {
     if(this.trail==='comet'){q.vx=-170-rnd()*80;q.vy=420+rnd()*160;q.vr=0;q.size=12+rnd()*12;q.life=1300+rnd()*500;q.x+=span*.25;}
     else if(this.trail==='heart'){q.vx=0;q.vy=150+rnd()*90;q.vr=(rnd()-.5)*2;q.size=6+rnd()*5;q.life=2300+rnd()*700;}
     else if(this.trail==='rainbow'){q.vx=20+rnd()*30;q.vy=110+rnd()*70;q.vr=(rnd()-.5)*5;q.size=7+rnd()*5;q.life=2600+rnd()*800;}
-    else{q.vx=(rnd()-.5)*40;q.vy=140+rnd()*90;q.vr=(rnd()-.5)*4;q.size=this.trail==='phoenix'?8+rnd()*5:3+rnd()*3.5;q.life=1900+rnd()*700;}}
+    // 2.43 火凤凰: golden feathers that drift down slowly and rock from side to side, like the petals.
+    else if(this.trail==='phoenix'){q.vx=(rnd()-.5)*30;q.vy=85+rnd()*60;q.vr=(rnd()-.5)*1.5;q.size=13+rnd()*7;q.life=2800+rnd()*900;}
+    else{q.vx=(rnd()-.5)*40;q.vy=140+rnd()*90;q.vr=(rnd()-.5)*4;q.size=3+rnd()*3.5;q.life=1900+rnd()*700;}}
   }
   private drawRain(c:CanvasRenderingContext2D,now:number){
    if(this.trail==='none')return;let any=false;
@@ -101,7 +103,8 @@ export class Renderer {
     if(this.trail==='comet'){const sp=Math.hypot(q.vx,q.vy),ux=q.vx/sp,uy=q.vy/sp,l=q.size*2.4;c.strokeStyle=q.tone%2?'#8EE6FF':'#FFE27A';c.lineWidth=3;c.beginPath();c.moveTo(x,y);c.lineTo(x-ux*l,y-uy*l);c.stroke();c.strokeStyle='#FFFFFF';c.lineWidth=1.4;c.beginPath();c.moveTo(x,y);c.lineTo(x-ux*l*.45,y-uy*l*.45);c.stroke();c.fillStyle='#FFFFFF';c.beginPath();c.arc(x,y,2.6,0,Math.PI*2);c.fill();}
     else if(this.trail==='heart'){c.fillStyle=['#FF5E8A','#FF9BCB','#FF3D7F','#FFC2DA'][q.tone];heartPath(c,x,y,q.size);c.fill();}
     else if(this.trail==='rainbow'){c.fillStyle=['#FF6FAE','#FF8FC0','#FFFFFF','#FF9E7A'][q.tone];petalPath(c,x,y,q.size,q.rot+q.vr*t);c.fill();c.strokeStyle='rgba(255,255,255,.7)';c.lineWidth=.8;c.stroke();}
-    else if(this.trail==='phoenix'){c.fillStyle=['#FF7A2E','#FFB02E','#FFD24D','#FF5A1F'][q.tone];featherPath(c,x,y,q.size,q.size*.32,Math.PI/2+Math.sin(t*3+q.sway)*.6);c.fill();}
+    else if(this.trail==='phoenix'){const a=Math.PI/2+q.rot*.2+Math.sin(t*2.6+q.sway)*.9,cx=x+Math.sin(t*2.6+q.sway)*10;c.fillStyle=['#FFD24D','#FFE27A','#FFC23A','#FFF1B8'][q.tone];featherPath(c,cx,y,q.size,q.size*.5,a);c.fill();
+     c.strokeStyle='rgba(255,250,225,.85)';c.lineWidth=.9;c.beginPath();c.moveTo(cx,y);c.lineTo(cx+Math.cos(a)*q.size,y+Math.sin(a)*q.size);c.stroke();}
     else{const tw=.6+.4*Math.sin(t*9+q.sway);c.fillStyle=this.trail==='prism'?['#FF5E6A','#FFE45C','#4FD5FF','#D07CFF'][q.tone]:['#FFFFFF','#FFD9F2','#BFD8FF','#F0C8FF'][q.tone];starPath(c,x,y,q.size*(.7+.5*tw),q.rot+q.vr*t);c.fill();}}
    if(any)c.restore();
   }
