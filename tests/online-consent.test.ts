@@ -42,11 +42,13 @@ it('在微信隐私弹窗里拒绝：本局及以后单机，不再追问；设�
   expect(f.storage.get(NET)).toBe('off');expect(p.online).toBe(false);expect(logins(f)).toBe(0);expect(toasts.some(t=>t.includes('单机模式'))).toBe(true);
   const n=asks.n;a.game.reset();await p.activate();expect(asks.n).toBe(n);expect(logins(f)).toBe(0);
   f.texts.length=0;(a as unknown as {modePicker():void}).modePicker();a.frame(48);expect(f.texts.some(t=>t.startsWith('单机模式 · 进度只存本机'))).toBe(true);
-  // Turning the switch on asks WeChat again; this time the player agrees.
-  (f.wx as {requirePrivacyAuthorize?:Privacy}).requirePrivacyAuthorize=o=>o.success();
-  p.settings();const sw=a.panel.actions.find(x=>x.label==='联网与云存档')!;expect(sw.toggle).toBe(false);sw.run();
-  await vi.waitFor(()=>expect(logins(f)).toBe(1));expect(f.storage.get(NET)).toBe('on');expect(a.panel.title).toBe('设置');
+  // 2.42: there is no switch any more. The refusal only lasts this session: the next launch asks WeChat again.
+  p.settings();expect(a.panel.actions.some(x=>x.label==='联网与云存档')).toBe(false);
  }finally{a.dispose();}
+ (f.wx as {requirePrivacyAuthorize?:Privacy}).requirePrivacyAuthorize=o=>o.success();const b=app(f),q=b as unknown as Private;
+ try{expect((b as unknown as {offlinePreference:boolean}).offlinePreference).toBe(false);q.chooseMode('endless');b.frame(32);await q.activate();
+  await vi.waitFor(()=>expect(logins(f)).toBe(1));expect(f.storage.get(NET)).toBe('on');expect(q.online).toBe(true);
+ }finally{b.dispose();}
 });
 it('老玩家（以前登录过）视为已同意；网络失败时本局单机并说明原因，设置里可重新登录',async()=>{
  const {f,modals}=phone('agree');f.storage.set('qiulegeqiu:wechat-session:v1',{token:'b'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+3600000});
@@ -85,14 +87,18 @@ it('2.30.1 联网默认打开：新玩家设置里开关是开的、主页显示
  const {f,modals,asks}=phone('agree');const a=app(f),p=a as unknown as Private;
  try{expect(f.requests).toHaveLength(0);expect(asks.n).toBe(0);expect(modals).toEqual([]);
   f.texts.length=0;a.frame(32);expect(f.texts.some(t=>t.startsWith('联网已开启 · 开局时自动登录'))).toBe(true);
-  p.settings();expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(true);expect(a.panel.lines[0]).toBe('联网：已开启（开局时自动登录）');expect(a.panel.actions.some(x=>x.label==='立即登录')).toBe(true);
-  // Turning it off is remembered.
-  a.panel.actions.find(x=>x.label==='联网与云存档')!.run();expect(f.storage.get(NET)).toBe('off');expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(false);
+  p.settings();expect(a.panel.lines[0]).toBe('联网：已开启（开局时自动登录）');expect(a.panel.actions.some(x=>x.label==='立即登录')).toBe(true);
+  // 2.42: no network switch, no history or web-account binding in settings.
+  for(const gone of ['联网与云存档','个人历史记录','绑定网页账号'])expect(a.panel.actions.some(x=>x.label===gone)).toBe(false);
  }finally{a.dispose();}
+});
+it('2.42 设置里关过联网（v2 的 off）的老玩家：开关已移除，恢复默认联网，不会被永久困在单机',()=>{
+ const one=phone('agree');one.f.storage.set(NET,'off');const a=app(one.f);
+ try{expect((a as unknown as {offlinePreference:boolean}).offlinePreference).toBe(false);expect(one.f.storage.get(NET)).toBe('');}finally{a.dispose();}
 });
 it('2.30.1 旧版本误记的单机（v1 的 off）作废，恢复默认联网；v1 的 on 保留',()=>{
  const one=phone('agree');one.f.storage.set('qiulegeqiu:wechat-online:v1','off');const a=app(one.f),p=a as unknown as Private;
- try{expect((a as unknown as {offlinePreference:boolean}).offlinePreference).toBe(false);p.settings();expect(a.panel.actions.find(x=>x.label==='联网与云存档')!.toggle).toBe(true);}finally{a.dispose();}
+ try{expect((a as unknown as {offlinePreference:boolean}).offlinePreference).toBe(false);p.settings();expect(a.panel.lines[0]).toContain('联网：已开启');}finally{a.dispose();}
  const two=phone('agree');two.f.storage.set('qiulegeqiu:wechat-online:v1','on');const b=app(two.f);
  try{expect(two.f.storage.get(NET)).toBe('on');}finally{b.dispose();}
 });
@@ -142,7 +148,7 @@ it('2.39 策略二：开局时没连上网，这局成绩存在本机；结算�
  }finally{a.dispose();}
 });
 it('2.39 玩家主动关闭联网（单机模式）时，不在本机保存待补传成绩，也不在后台联网',async()=>{
- const {f}=phone('agree');f.storage.set(NET,'off');const a=app(f),p=a as unknown as Private&{queuedRun:boolean};
+ const {f}=phone('agree');const a=app(f),p=a as unknown as Private&{queuedRun:boolean};(a as unknown as {setNetConsent(v:string):void}).setNetConsent('off');
  try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);expect(p.queuedRun).toBe(false);expect(f.storage.get('qiulegeqiu:offline-runs:v1')).toBeUndefined();expect(f.requests).toHaveLength(0);}finally{a.dispose();}
 });
 it('2.39.2 已授权微信头像昵称：登录后自动把微信头像同步到全球榜（之前没同步上的也补上）；默认名字换成微信昵称，自己改过的昵称不覆盖',async()=>{

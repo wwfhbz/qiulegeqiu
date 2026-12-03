@@ -138,7 +138,7 @@ export class MiniGameApp {
    reload:s=>this.cloudReload(s),choose:async(local,cloud)=>(await this.modal('选择要保留的进度',`本机：${this.saveLine(local)}\n云端：${this.saveLine(cloud)}\n另一台设备也玩过。选「用云端」会替换本机进度。`,'用云端','保留本机')).confirm?'cloud':'local'});
   // 2.29: remember the network choice; players who already logged in before count as having agreed.
   // 2.30.1: online is the default — nothing stored yet still means on (WeChat's privacy popup confirms it on the first run).
-  {const v=this.platform.read(NET_KEY),old=this.platform.read(NET_KEY_V1);this.netConsent=v==='on'||v==='off'?v:old==='on'||this.api.authenticated?'on':undefined;if(this.netConsent&&v!==this.netConsent)this.platform.write(NET_KEY,this.netConsent);this.offlinePreference=this.netConsent==='off';}
+  {const v=this.platform.read(NET_KEY),old=this.platform.read(NET_KEY_V1);this.netConsent=v==='on'?v:old==='on'||this.api.authenticated?'on':undefined;if(v==='off')this.platform.write(NET_KEY,'');if(this.netConsent&&v!==this.netConsent)this.platform.write(NET_KEY,this.netConsent);this.offlinePreference=false;}
   if(this.api.authenticated)void this.cloudSave.sync();
   else if(this.netConsent==='on')void this.loginWithPrivacy().catch(e=>{this.loginError=(e as Error).message||'未知原因';/* the next run or launch tries again */});
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
@@ -354,17 +354,11 @@ export class MiniGameApp {
    {label:'音乐',icon:'music',toggle:a.musicOn,run:flip(SETTING.music,!a.musicOn,on=>{a.unlock();a.setMusic(on);})},
    {label:'音效',icon:a.sfxOn?'soundOn':'soundOff',toggle:a.sfxOn,run:flip(SETTING.sfx,!a.sfxOn,on=>a.setSfx(on))},
    {label:'震动',icon:'vibrate',toggle:this.vibrationOn,run:flip(SETTING.vibrate,!this.vibrationOn,on=>{this.vibrationOn=on;})},
-   {label:'分享小游戏',run:()=>this.wx.shareAppMessage(this.shareData()),half:true},{label:'个人历史记录',run:()=>void this.history(),half:true},
-   {label:'绑定网页账号',run:()=>void this.bind(),half:true},{label:'隐私与账号',run:()=>this.privacyPage(),half:true},
+   {label:'分享小游戏',run:()=>this.wx.shareAppMessage(this.shareData()),half:true},{label:'隐私与账号',run:()=>this.privacyPage(),half:true},
   ];
-  // 2.29: one switch for online play + cloud save (applies from the next run).
-  const netOn=this.netConsent!=='off';// default on (undefined = not confirmed yet, still on)
-  // The switch never waits on other work: it flips at once, and logging in happens in the background.
-  actions.splice(3,0,{label:'联网与云存档',icon:'trophy',toggle:netOn,run:()=>{if(netOn){this.setNetConsent('off');this.toast('已切换为单机模式，进度只存本机');this.settings();return;}
-   void this.officialConsent().then(c=>{this.settings();if(c!=='on'){if(c===undefined)this.toast('没有完成隐私授权，请稍后再试');return;}
-    if(this.api.authenticated){this.toast('已联网，进度会自动云端备份');void this.cloudSave.sync();return;}
-    this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.toast('登录未成功：'+this.loginError);if(this.panel.title==='设置')this.settings();});});}});
-  if(netOn&&!this.api.authenticated)actions.splice(4,0,{label:this.loginError?'重新登录':'立即登录',icon:'restart',run:()=>{this.toast('正在登录…');this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.wx.showModal({title:'登录没有成功',content:this.loginError,showCancel:false});if(this.panel.title==='设置')this.settings();});}});
+  // 2.42: always online (the 联网与云存档 switch is gone); WeChat's own privacy popup still asks first, and a refusal only means single player.
+  const netOn=this.netConsent!=='off';
+  if(netOn&&!this.api.authenticated)actions.splice(3,0,{label:this.loginError?'重新登录':'立即登录',icon:'restart',run:()=>{this.toast('正在登录…');this.loginWithPrivacy().then(()=>{this.toast('已联网，进度会自动云端备份');if(this.panel.title==='设置')this.settings();},e=>{this.loginError=(e as Error).message||'未知原因';this.wx.showModal({title:'登录没有成功',content:this.loginError,showCancel:false});if(this.panel.title==='设置')this.settings();});}});
   actions.push({label:'重看新手引导',run:()=>{this.tutorial.reset();this.toast('下一局开始时重新显示新手引导');done();}});
   actions.push({label:'完成',primary:true,run:done});
   const net=netOn?(this.api.authenticated?'联网：已登录':this.netConsent===undefined&&!this.loginError?'联网：已开启（开局时自动登录）':`联网：未登录${this.loginError?`（${this.loginError}）`:''}`):'联网：已关闭（单机模式）';
@@ -642,10 +636,6 @@ export class MiniGameApp {
    cleared?{label:'关卡地图',icon:'flag',run:()=>{g.reset();this.levelMap();}}:{label:'回到主界面',icon:'menu',run:()=>{g.reset();this.modePicker();}});
   const reward=this.rewardAction();if(reward)actions.push({...reward,primary:false});
   this.panel.show(cleared?`第${n}关 · ${g.levels.current.name}  ${'★'.repeat(g.lastStars)}`:`第${n}关 · 生命耗尽`,[cleared?(g.lastStars===3?'完美！3 星，没有丢命':g.lastStars===2?'2 星：丢了 1 条命，不丢命可得 3 星':'1 星：少丢命可以拿更多星'):'从本关重新开始，进度不会丢',`${cleared&&g.levels.isFinal?'全部 24 关突破！':n===CHAPTER_SIZE&&cleared?'第一章通关！第二章「深空」已开启':'进度已自动保存'} · 总星数 ${this.progress.total}/${MAX_STARS}`],actions);}
- private async history(){return this.task(async()=>{
-  this.me=await this.api.me();const lines=scoreHistoryLines(this.me.historicalBests,this.me.historicalBest);
-  this.panel.show('个人历史记录',lines.length?[...lines,'历史有效成绩已参与所属模式永久统一排行榜。']:['暂无旧版有效记录'],[{label:'返回设置',run:()=>this.settings()}]);
- });}
  /** Every finished run (endless game over, or a campaign level lost) counts toward the guide and interstitial pacing. */
  private countRun(){const runs=(Number(this.platform.read(SETTING.runs))||0)+1;this.platform.write(SETTING.runs,runs);if(runs>=2&&this.platform.read(SETTING.guide)!==true){this.platform.write(SETTING.guide,true);this.guide=true;}}
  /** 2.26 anonymous play funnel: how far each finished run got, how long it lasted and whether it was revived. */
@@ -802,10 +792,6 @@ export class MiniGameApp {
   actions.push({label:'上一页',half:true,run:()=>this.regionPage(items,Math.max(0,page-1),parent,done,query,offset,nextOffset)},{label:'下一页',half:true,run:()=>{if((page+1)*count<items.length)this.regionPage(items,page+1,parent,done,query,offset,nextOffset);else if(nextOffset!==null)void this.regions(parent,done,query,nextOffset);}});
   actions.push({label:'取消选择',run:()=>this.panel.close()});this.panel.show('选择地区',[parent?parent.path+' / '+parent.name:'国家/地区 → 省级 → 地级 → 县级','可在任意一级确认，榜单只显示末级地区'],actions);
  }
- private async bind(){return this.task(async()=>{const consent=await this.modal('绑定说明','仅使用你本人网页账号生成的五分钟一次性绑定码。已在微信登记的玩家不能自动合并历史。','继续','取消');if(!consent.confirm)return;
-  const agree=await this.modal('隐私保护说明',privacy,'同意登录','取消');if(!agree.confirm)return;await this.loginWithPrivacy();
-  const ticket=await this.modal('输入网页绑定码','请在已登录的网页排行榜生成；不要使用他人的绑定码。','绑定','取消',true);if(!ticket.confirm)return;
-  await this.api.request('/wechat/bind',{ticket:ticket.content?.trim()});this.me=await this.api.me();this.toast('已绑定原网页玩家');this.settings();});}
  private async appeal(){return this.task(async()=>{if(!this.api.authenticated)throw Error('请先在开始挑战时选择联网登录');const r=await this.modal('账号与隐私申诉','请说明更正、注销或删除请求，不要填写密码。','提交','取消',true);if(r.confirm){await this.api.request('/appeals',{message:r.content||''});this.toast('申诉已提交');}});}
  private async shareScore(){if(this.sharing||(this.game.state!=='gameOver'&&this.game.state!=='victory'))return;this.sharing=true;try{const data=await scoreShare(this.wx,{mode:this.game.mode,score:this.game.score.total,detail:this.shareDetail()},this.shareScene());this.wx.shareAppMessage(data);}catch{this.toast('分享暂不可用，可继续游戏');}finally{this.sharing=false;}}
  private friendMode:SocialMode='endless';

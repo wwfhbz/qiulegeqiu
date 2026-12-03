@@ -44,7 +44,7 @@ it('丢一条命后才出现"看视频：下一球+3"，开局不出现；看完
 it('设置（⚙）：音乐/音效/震动为开关行并记住；皮肤页：星星开放、碎片兑换、看视频得碎片/试用24小时',async()=>{
  const f=wxFixture();withAds(f);const a=app(f),p=a as unknown as Private;
  try{p.settings();const label=(t:string)=>a.panel.actions.find(x=>x.label.startsWith(t))!;
-  expect(a.panel.actions.filter(x=>x.toggle!==undefined).map(x=>x.label)).toEqual(['音乐','音效','震动','联网与云存档']);
+  expect(a.panel.actions.filter(x=>x.toggle!==undefined).map(x=>x.label)).toEqual(['音乐','音效','震动']);
   label('音乐').run();expect(a.game.audio.musicOn).toBe(false);expect(a.panel.actions.find(x=>x.label==='音乐')!.toggle).toBe(false);expect(f.storage.get('qiulegeqiu:wechat-music:v1')).toBe(false);
   label('音效').run();expect(a.game.audio.sfxOn).toBe(false);label('震动').run();expect(f.storage.get('qiulegeqiu:wechat-vibrate:v1')).toBe(false);
   // Settings does not repeat the pause menu.

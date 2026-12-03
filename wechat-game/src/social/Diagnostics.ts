@@ -16,8 +16,10 @@ export function socialLog(api:string,error:unknown,mode?:string){
  console.warn('[好友榜]',{api,...detail,...(mode?{mode}:{})});return detail;
 }
 export function socialErrorText(api:string,error:unknown){
- const d=diagnostic(error),reason=d.kind==='undeclared'?'好友榜暂未开放：小游戏《用户隐私保护指引》还没声明「微信朋友关系」，需在微信公众平台补充后生效':d.kind==='permission'?'朋友信息未授权，请点击授权设置':d.kind==='privacy'?'还没同意本游戏的隐私保护指引，点「刷新」会再次弹出':d.kind==='network'?'网络请求失败，请稍后刷新':d.kind==='timeout'?'接口响应超时，请刷新重试':d.kind==='unsupported'?'当前微信环境不支持，请更新微信并用真机检查':'微信接口失败，请刷新并查看调试日志';
- return reason+'（'+api+'，错误码：'+d.errCode+'）';
+ const d=diagnostic(error),reason=d.kind==='undeclared'?'好友榜暂未开放：小游戏《用户隐私保护指引》还没声明「微信朋友关系」，需在微信公众平台补充后生效':d.kind==='permission'?'朋友信息未授权：可点右上角「···」→「设置」开启后点「刷新」':d.kind==='privacy'?'还没同意本游戏的隐私保护指引，点「刷新」会再次弹出':d.kind==='network'?'网络请求失败，请稍后刷新':d.kind==='timeout'?'接口响应超时，请刷新重试':d.kind==='unsupported'?'当前微信环境不支持，请更新微信并用真机检查':'微信接口失败，请点「刷新」重试';
+ // 2.42: an unrecognised failure shows WeChat's own message (already stripped of ids and links) so a screenshot says why.
+ const detail=d.kind==='unknown'&&d.errMsg&&d.errMsg!=='微信接口未提供errMsg'?'，'+d.errMsg.replace(/^[A-Za-z]+:fail\s*/,'').slice(0,60):'';
+ return reason+'（'+api+'，错误码：'+d.errCode+detail+'）';
 }
 /** Callback form: open-data read APIs do not support native Promisify. Handles throws/no callbacks as well. */
 export function socialCall<T>(api:string,invoke:(success:(value:T)=>void,fail:(error?:unknown)=>void)=>void,success:(value:T)=>void,fail:(error:unknown)=>void,mode?:string,timeout=15000){
