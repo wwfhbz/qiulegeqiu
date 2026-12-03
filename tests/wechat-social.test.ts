@@ -1,6 +1,6 @@
 import {it,expect,vi} from 'vitest';
 import {createOpenDataRuntime,type OpenWx} from '../wechat-game/open-data/Runtime';
-import {cloudKey,rulesFor,friendRows} from '../wechat-game/src/social/Protocol';
+import {cloudKey,cloudReadKeys,rulesFor,friendRows} from '../wechat-game/src/social/Protocol';
 import {CloudSync} from '../wechat-game/src/social/CloudSync';
 import {Profile,PROFILE_KEY} from '../wechat-game/src/social/Profile';
 import {scoreShare} from '../wechat-game/src/social/Share';
@@ -28,7 +28,7 @@ it('App全球/好友切换与后台恢复，资料与分享入口不修改身份
 it.each(['verified','quarantined'])('仅%s提交结果按验证状态进入同步，不把本局本地分数当有效成绩',async verificationStatus=>{const f=wxFixture(),app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});const p=app as unknown as {online:boolean;sync:{submit():Promise<unknown>};cloud:{retry():Promise<void>};board():Promise<void>;submit():Promise<void>};try{p.online=true;vi.spyOn(app.api,'me').mockResolvedValue({rankingAvailable:true,csrfToken:'fixture',player:{id:'stable',nickname:'本地测试',region_code:'ISO:CN',prefix:'中国',status:'active',display_name:'中国·本地测试'},best:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'});vi.spyOn(p.sync,'submit').mockResolvedValue({verificationStatus});vi.spyOn(p,'board').mockResolvedValue();const retry=vi.spyOn(p.cloud,'retry').mockResolvedValue();await p.submit();expect(retry).toHaveBeenCalledTimes(verificationStatus==='verified'?1:0);}finally{app.dispose();}});
 it('开放数据域消息失败只降级好友面板，不中断游戏或清除挑战',()=>{const f=wxFixture();f.wx.getOpenDataContext=()=>({canvas:f.wx.createCanvas(),postMessage:()=>{throw Error('unavailable');}});const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});try{app.chooseMode('campaign');(app as unknown as {friends():void}).friends();expect(()=>app.frame(16)).not.toThrow();expect(f.texts).toContain('当前微信环境暂不支持好友榜');app.panel.close();app.game.start();expect(app.game.state).toBe('running');expect(app.game.journal.events.filter(e=>e.type==='launch')).toHaveLength(1);}finally{app.dispose();}});
 it('无尽好友榜固定复用旧键；新旧多个存储记录取一个最高分，闯关成绩不混入',()=>{
- const key=cloudKey('endless'),old='endless-1.3.0-3l-sink-v4',now=ENDLESS_RULES_VERSION;expect(key).toBe('qqcj_endless_'+old);
+ const key='qqcj_endless_endless-1.3.0-3l-sink-v4',old='endless-1.3.0-3l-sink-v4',now=ENDLESS_RULES_VERSION;expect(cloudKey('endless')).toBe('qqcj_endless_best_v1');expect(cloudReadKeys('endless').slice(0,2)).toEqual(['qqcj_endless_best_v1',key]);
  const value=(score:number,version:string)=>JSON.stringify({schema:1,score,rulesVersion:version,marker:'a'.repeat(24)}),rows:FriendRecord[]=[{openid:'a',nickname:'玩家甲',avatarUrl:'',KVDataList:[{key,value:value(200,old)},{key:'qqcj_endless_'+now,value:value(100,now)}]},{openid:'b',nickname:'玩家乙',avatarUrl:'',KVDataList:[{key:'qqcj_endless_'+now,value:value(300,now)}]}];
  expect(friendRows(rows,'endless').map(r=>[r.friend.openid,r.record.score])).toEqual([['b',300],['a',200]]);expect(friendRows(rows,'campaign')).toEqual([]);
 });

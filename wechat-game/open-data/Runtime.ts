@@ -3,7 +3,7 @@ import {context} from '../src/CanvasAdapter';
 import {OCEAN} from '../../shared/VisualTheme';
 import {paintRow,label} from '../../src/online/ranking/RowPaint';
 import {referenceRowHeight} from '../../src/online/ranking/ReferenceLayout';
-import {cloudKey,cloudScore,cloudReadKeys,cloudBest,cloudEnvelope,friendRows,stageOf,PROGRESS_KEY,cloudProgress,progressRows,progressText,progressAhead,FRIEND_COLUMNS,PROGRESS_LEVELS,type SocialMode,type KV,type FriendRecord,type CloudScore,type CloudProgress} from '../src/social/Protocol';
+import {cloudKey,cloudScore,cloudReadKeys,friendReadKeys,cloudBest,cloudEnvelope,friendRows,stageOf,PROGRESS_KEY,cloudProgress,progressRows,progressText,progressAhead,FRIEND_COLUMNS,PROGRESS_LEVELS,type SocialMode,type KV,type FriendRecord,type CloudScore,type CloudProgress} from '../src/social/Protocol';
 interface Image {src:string;onload?:()=>void;onerror?:()=>void}
 export interface OpenWx {
  onMessage(fn:(message:Record<string,unknown>)=>void):void;
@@ -39,10 +39,18 @@ export function createOpenDataRuntime(wx:OpenWx){
   rows.forEach((row,i)=>{const h=rowHeight(i+1);if(y+h>=0&&y<=height/scale)paintRow(c,{x:0,y,width:W,height:h},{rank:i+1,name:row.name,avatar:avatar(row.friend.avatarUrl),cells:row.cells,mine:!!ownMarker&&row.marker===ownMarker},FRIEND_COLUMNS,u());y+=h+gap();});
   statusLine();
  }
+ /**
+  * Read with a fallback: when WeChat rejects the full key list, ask again for the first two keys (the 2.42 plain key
+  * and the last versioned one), then for the plain key alone,
+  * so one bad or unknown key can never hide the whole board.
+  */
+ function readKV<T>(api:string,keys:string[],call:(keyList:string[],success:(v:T)=>void,fail:(e?:unknown)=>void)=>void,ok:(v:T)=>void,fail:(e:unknown)=>void,m:SocialMode){
+  const tries=[keys,...[keys.slice(0,2),keys.slice(0,1)].filter(k=>k.length<keys.length)].filter((k,i,all)=>all.findIndex(x=>x.length===k.length)===i);
+  const attempt=(i:number)=>socialCall<T>(api,(success,f)=>call(tries[i],success,f),ok,e=>{if(i+1<tries.length)attempt(i+1);else fail(e);},m);attempt(0);}
  function load(){const rev=++revision,currentMode=mode;state='loading';readError='';ownError='';rows=[];ownMarker='';scroll=0;draw();
-  const keys=currentMode==='campaign'?[PROGRESS_KEY]:cloudReadKeys('endless');
-  socialCall<{KVDataList:KV[]}>('getUserCloudStorage',(success,fail)=>wx.getUserCloudStorage({keyList:keys,success,fail}),r=>{if(rev===revision&&Array.isArray(r.KVDataList)){ownMarker=(currentMode==='campaign'?cloudProgress(r.KVDataList.find(k=>k.key===PROGRESS_KEY)?.value)?.marker:cloudBest(r.KVDataList,'endless')?.marker)??'';draw();}},e=>{if(rev===revision){ownError=socialErrorText('读取本人云记录',e);draw();}},currentMode);
-  socialCall<{data:FriendRecord[]}>('getFriendCloudStorage',(success,fail)=>wx.getFriendCloudStorage({keyList:keys,success,fail}),r=>{
+  const keys=currentMode==='campaign'?[PROGRESS_KEY]:friendReadKeys('endless');
+  readKV<{KVDataList:KV[]}>('getUserCloudStorage',keys,(keyList,success,fail)=>wx.getUserCloudStorage({keyList,success,fail}),r=>{if(rev===revision&&Array.isArray(r.KVDataList)){ownMarker=(currentMode==='campaign'?cloudProgress(r.KVDataList.find(k=>k.key===PROGRESS_KEY)?.value)?.marker:cloudBest(r.KVDataList,'endless')?.marker)??'';draw();}},e=>{if(rev===revision){ownError=socialErrorText('读取本人云记录',e);draw();}},currentMode);
+  readKV<{data:FriendRecord[]}>('getFriendCloudStorage',keys,(keyList,success,fail)=>wx.getFriendCloudStorage({keyList,success,fail}),r=>{
    if(rev!==revision)return;if(!Array.isArray(r.data)){state='error';readError='微信好友数据格式异常，请刷新';draw();return;}
    const name=(f:FriendRecord)=>f.nickname||'微信玩家';
    rows=currentMode==='campaign'?progressRows(r.data).map(({friend,record})=>({friend,name:name(friend),marker:record.marker,cells:[{text:progressText(record),main:true},{text:`★ ${record.stars}`}]}))
@@ -54,7 +62,7 @@ export function createOpenDataRuntime(wx:OpenWx){
  function sync(m:SocialMode){if(working.has(m)||!pending.has(m))return;working.add(m);const candidate=pending.get(m)!;
   syncStatus.set(m,'正在确认微信历史最佳成绩…');draw();
   const done=(success:boolean,message:string)=>{syncStatus.set(m,message);working.delete(m);if(success&&pending.get(m)===candidate)pending.delete(m);draw();if(success&&visible&&mode===m)load();if(success&&pending.has(m))sync(m);};
-  socialCall<{KVDataList:KV[]}>('getUserCloudStorage',(success,fail)=>wx.getUserCloudStorage({keyList:cloudReadKeys(m),success,fail}),r=>{
+  readKV<{KVDataList:KV[]}>('getUserCloudStorage',cloudReadKeys(m),(keyList,success,fail)=>wx.getUserCloudStorage({keyList,success,fail}),r=>{
    if(!Array.isArray(r.KVDataList)){done(false,'云记录格式异常，未写入；请刷新重试');return;}
    const old=cloudBest(r.KVDataList,m),canonical=cloudScore(r.KVDataList.find(k=>k.key===cloudKey(m))?.value,m),best=old&&old.score>candidate.score?old:old&&old.score===candidate.score?{...old,stage:candidate.stage??old.stage}:candidate;
    if(canonical&&canonical.score>=best.score&&(stageOf(canonical)!==undefined||best.stage===undefined)){done(true,'微信已保存历史最佳成绩');return;}

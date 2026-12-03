@@ -9,7 +9,7 @@ import {seededRandom} from '../src/Random';
 import {ENDLESS_V6_RULES_VERSION as ENDLESS_RULES_VERSION,ENDLESS_V5_RULES_VERSION,ENDLESS_V4_RULES_VERSION,RULES_VERSION} from '../shared/Challenge';
 import {MiniGameApp} from '../wechat-game/src/App';
 import {wxFixture} from './helpers/WxFixture';
-import {cloudKey} from '../wechat-game/src/social/Protocol';
+import {cloudKey,cloudReadKeys} from '../wechat-game/src/social/Protocol';
 const hash=(x:unknown)=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
 function game(seed=7,v:EndlessVariant=ENDLESS_CURRENT){const g=new Game();g.setMode('endless');g.physics.endless!.variant=v;g.journal.seed=seed;g.physics.setSeed(seed);g.physics.reset();g.start();return g;}
 const live=(f:EndlessField)=>Array.from(f.alive.keys()).filter(i=>f.alive[i]);
@@ -58,6 +58,6 @@ it('+3最多100、÷2向上取整至少1不扣命、生命最多3；普通丢命
 });
 it('Web和微信共用V1.5规则/初始20行/确定轨迹与得分；后台计时冻结，好友榜固定键不轮换',()=>{
  const fixture=wxFixture(),app=new MiniGameApp(fixture.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});try{const a=game(31),b=app.game;b.setMode('endless');b.physics.endless!.variant=ENDLESS_CURRENT;b.journal.seed=31;b.physics.setSeed(31);b.physics.reset();b.start();expect(b.rulesVersion).toBe(ENDLESS_RULES_VERSION);for(let n=0;n<1200;n++){a.update(C.step);b.update(C.step);}expect(b.journal.events).toEqual(a.journal.events);expect(b.score.total).toBe(a.score.total);expect(b.physics.balls).toEqual(a.physics.balls);expect(b.physics.endless!.descents).toBe(a.physics.endless!.descents);
- if(b.state==='ready')b.start();b.physics.collect('wide');const time=b.physics.wideRemaining,since=b.physics.endless!.sinceDescent;fixture.events.hide();b.update(100);fixture.events.show();expect(b.physics.wideRemaining).toBe(time);expect(b.physics.endless!.sinceDescent).toBe(since);expect(cloudKey('endless')).toBe('qqcj_endless_'+ENDLESS_V4_RULES_VERSION);
+ if(b.state==='ready')b.start();b.physics.collect('wide');const time=b.physics.wideRemaining,since=b.physics.endless!.sinceDescent;fixture.events.hide();b.update(100);fixture.events.show();expect(b.physics.wideRemaining).toBe(time);expect(b.physics.endless!.sinceDescent).toBe(since);expect(cloudKey('endless')).toBe('qqcj_endless_best_v1');expect(cloudReadKeys('endless')).toContain('qqcj_endless_'+ENDLESS_V4_RULES_VERSION);
  }finally{app.dispose();}
 });

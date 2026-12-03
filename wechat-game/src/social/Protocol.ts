@@ -2,9 +2,17 @@ import {RULES_VERSION,ENDLESS_RULES_VERSION,ENDLESS_V4_RULES_VERSION,ENDLESS_BOA
 export type SocialMode='campaign'|'endless';
 export const SOCIAL_VERSION='2.1.0-social';
 export const rulesFor=(mode:SocialMode)=>mode==='campaign'?RULES_VERSION:ENDLESS_RULES_VERSION;
-/** Reuse the deployed V1.3 key permanently; never rotate it when gameplay rules change. */
-export const cloudKey=(mode:SocialMode)=>'qqcj_'+mode+'_'+(mode==='endless'?ENDLESS_V4_RULES_VERSION:rulesFor(mode));
-export const cloudReadKeys=(mode:SocialMode)=>mode==='endless'?[...new Set([cloudKey(mode),...ENDLESS_BOARD_RULES_VERSIONS.map(v=>'qqcj_endless_'+v)])]:[cloudKey(mode)];
+/**
+ * 2.42: one permanent endless key with a plain name (letters, digits, underscores). The friend board asks WeChat for
+ * this key first; the older versioned keys (with dots, eleven of them) made getFriendCloudStorage fail on devices.
+ */
+export const ENDLESS_FRIEND_KEY='qqcj_endless_best_v1';
+/** The pre-2.42 endless key (kept for reading old records) and the campaign key. */
+export const legacyKey=(mode:SocialMode)=>'qqcj_'+mode+'_'+(mode==='endless'?ENDLESS_V4_RULES_VERSION:rulesFor(mode));
+export const cloudKey=(mode:SocialMode)=>mode==='endless'?ENDLESS_FRIEND_KEY:legacyKey(mode);
+export const cloudReadKeys=(mode:SocialMode)=>mode==='endless'?[...new Set([ENDLESS_FRIEND_KEY,legacyKey(mode),...ENDLESS_BOARD_RULES_VERSIONS.map(v=>'qqcj_endless_'+v)])]:[cloudKey(mode)];
+/** What the friend board asks WeChat for: the new key plus the last versioned one (friends on an older client). */
+export const friendReadKeys=(mode:SocialMode)=>mode==='endless'?[ENDLESS_FRIEND_KEY,legacyKey('endless')]:[cloudKey(mode)];
 export interface CloudScore {schema:1;score:number;rulesVersion:string;marker:string;sourceRulesVersion?:string;stage?:number}
 export function cloudScore(value:string|undefined,mode:SocialMode):CloudScore|undefined{try{const r=JSON.parse(value||'');if(r.schema===1&&Number.isSafeInteger(r.score)&&r.score>=0&&typeof r.rulesVersion==='string'&&r.rulesVersion.length<=100&&(mode==='endless'?isEndlessRules(r.rulesVersion):r.rulesVersion===rulesFor(mode))&&typeof r.marker==='string'&&/^[a-zA-Z0-9_-]{16,80}$/.test(r.marker))return r;}catch{/* Invalid or old records never become invented scores. */}}
 export interface KV {key:string;value:string}

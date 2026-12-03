@@ -9,7 +9,7 @@ import {seededRandom} from '../src/Random';
 import {ENDLESS_V5_RULES_VERSION as ENDLESS_RULES_VERSION,ENDLESS_V4_RULES_VERSION,RULES_VERSION} from '../shared/Challenge';
 import {MiniGameApp} from '../wechat-game/src/App';
 import {wxFixture} from './helpers/WxFixture';
-import {cloudKey} from '../wechat-game/src/social/Protocol';
+import {cloudKey,cloudReadKeys} from '../wechat-game/src/social/Protocol';
 const descentInterval=(n:number,v=ENDLESS_V5)=>interval(n,v),dropEvery=(n:number,v=ENDLESS_V5)=>drops(n,v),endlessPower=(r:()=>number,v=ENDLESS_V5)=>power(r,v);
 function game(seed=7,v:EndlessVariant=ENDLESS_CURRENT){const g=new Game();g.setMode('endless');g.physics.endless!.variant=v;g.journal.seed=seed;g.physics.setSeed(seed);g.physics.reset();g.start();return g;}
 const park=(g:Game)=>{for(const b of g.physics.balls)Object.assign(b,{x:400,y:920,vx:440,vy:0,outsideArena:true});};
@@ -82,7 +82,7 @@ it('Web与微信共享V1.4；固定输入产生相同轨迹、分数、日志；
  const f=wxFixture(),app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});try{const web=game(31),wx=app.game;wx.setMode('endless');wx.physics.endless!.variant=ENDLESS_V5;wx.journal.seed=31;wx.physics.setSeed(31);wx.physics.reset();wx.start();
   expect(wx.rulesVersion).toBe(web.rulesVersion);for(let n=0;n<900;n++){web.update(C.step);wx.update(C.step);}expect(wx.physics.balls).toEqual(web.physics.balls);expect(wx.score.total).toBe(web.score.total);expect(wx.journal.events).toEqual(web.journal.events);expect(wx.physics.endless!.descents).toBe(web.physics.endless!.descents);
   wx.physics.collect('wide');const time=wx.physics.wideRemaining,since=wx.physics.endless!.sinceDescent;f.events.hide();wx.update(1000);f.events.show();expect(wx.physics.wideRemaining).toBe(time);expect(wx.physics.endless!.sinceDescent).toBe(since);
-  expect(cloudKey('endless')).toBe('qqcj_endless_'+ENDLESS_V4_RULES_VERSION);
+  expect(cloudKey('endless')).toBe('qqcj_endless_best_v1');expect(cloudReadKeys('endless')).toContain('qqcj_endless_'+ENDLESS_V4_RULES_VERSION);
  }finally{app.dispose();}
 });
 it('穿透4秒、火焰6秒按固定tick到期；暂停和重复拾取不消耗/叠加技能时长',()=>{

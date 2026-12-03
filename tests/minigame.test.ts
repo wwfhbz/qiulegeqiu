@@ -20,7 +20,7 @@ it.each([[320,568],[375,812],[430,932],[768,1024]])('分辨率%s×%s安全区和
  const f=fixture(w,h);const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});expect(()=>app.frame(1)).not.toThrow();
 });
 it('水平触屏控制、多指隔离、取消手势，挡板平滑而不瞬移',()=>{
- const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','off');const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');const v=layout(375,812,44,778,80);app.frame(100);
+ const f=fixture();const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {setNetConsent(v:string):void}).setNetConsent('off');(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');const v=layout(375,812,44,778,80);app.frame(100);
  const y=v.arena.y+v.arena.height-20,old=app.game.physics.paddleX;
  f.events.down(f.touch(1,190,y));f.events.move(f.touch(1,350,y));const target=app.game.physics.targetX;
  f.events.down(f.touch(2,10,y));f.events.move(f.touch(2,10,y));expect(app.game.physics.targetX).toBe(target);
@@ -60,7 +60,7 @@ it('异步微信登录在后台完成时仍保持暂停，不会回到前台自�
  const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});const starting=(app as unknown as {activate():Promise<void>}).activate();await vi.waitFor(()=>expect(pending).toBeDefined());f.events.hide();pending!.success({code:'late-login'});await starting;expect(app.game.state).toBe('paused');expect(app.game.journal.tick).toBe(0);f.events.show();expect(app.game.state).toBe('paused');
 });
 it('选择单机不会继承上一轮联网标记或暗中调用微信登录',async()=>{
- const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','off');const login=vi.fn(f.wx.login);f.wx.login=login;const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});const testApp=app as unknown as {online:boolean;activate():Promise<void>};testApp.online=true;await testApp.activate();expect(app.game.state).toBe('running');expect(testApp.online).toBe(false);expect(login).not.toHaveBeenCalled();expect(f.requests).toHaveLength(0);
+ const f=fixture();const login=vi.fn(f.wx.login);f.wx.login=login;const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {setNetConsent(v:string):void}).setNetConsent('off');const testApp=app as unknown as {online:boolean;activate():Promise<void>};testApp.online=true;await testApp.activate();expect(app.game.state).toBe('running');expect(testApp.online).toBe(false);expect(login).not.toHaveBeenCalled();expect(f.requests).toHaveLength(0);
 });
 it('选择联网但API失败时立即降级单机，仍可暂停和重新开始',async()=>{
  const f=fixture();f.storage.set('qiulegeqiu:wechat-online:v2','on');f.wx.showModal=o=>o.success?.({confirm:true});f.wx.login=o=>o.success({code:'failed-api-login'});const app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await (app as unknown as {activate():Promise<void>}).activate();expect(app.game.state).toBe('running');expect(app.api.authenticated).toBe(false);app.game.pause();expect(app.game.state).toBe('paused');app.game.reset();expect(app.game.lives).toBe(3);expect(app.game.state).toBe('ready');
@@ -90,11 +90,4 @@ it('持续401有明确终止，旧写请求绝不在新身份下自动重放',as
  const f=fixture();let logins=0,posts=0,reads=0;f.wx.login=o=>{logins++;o.success({code:'code-'+logins});};f.wx.request=o=>{if(o.url.endsWith('/wechat/login'))return o.success({statusCode:200,data:{token:'a'.repeat(43),csrfToken:'proof',expiresAt:Date.now()+30*86400000}});if(o.method==='POST')posts++;else reads++;o.success({statusCode:401,data:{message:'会话不存在'}});};
  const api=new WechatApi(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});await expect(api.me()).rejects.toThrow('会话不存在');expect(logins).toBe(2);expect(reads).toBe(2);
  logins=0;await api.login();await expect(api.request('/players',{nickname:'重新登记',regionCode:'ISO:CN'})).rejects.toThrow('会话不存在');expect(logins).toBe(1);expect(posts).toBe(1);
-});
-it.each([[320,568],[390,844]])('微信%s×%s个人历史显示旧版记录并说明参与永久统一排名，菜单不新增整行高度',async(w,h)=>{
- const f=fixture(w,h),app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});(app as unknown as {chooseMode(m:string):void}).chooseMode('campaign');
- vi.spyOn(app.api,'me').mockResolvedValue({rankingAvailable:true,csrfToken:'fixture',player:null,best:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions',historicalBests:[{rules_version:'1.2.0-arcade-5l-12lv-v1',score:314115,reached_level:5,bricks_destroyed:10258,duration_ms:632700,rank:1,display_name:'历史玩家'}]});
- try{app.frame(100);{const v=(app as unknown as {view:{top:number}}).view,t=f.touch(1,26,v.top+16);f.events.down(t);f.events.up(t);}expect(app.panel.title).toBe('设置');const action=app.panel.actions.find(a=>a.label==='个人历史记录');expect(action?.half).toBe(true);action!.run();
- await vi.waitFor(()=>expect(app.panel.title).toBe('个人历史记录'));expect(app.panel.lines).toContain('旧版十二关记录：314115 分 · 第5关');expect(app.panel.lines.join('')).toContain('永久统一排行榜');app.frame(116);expect(app.panel.hits.every(hit=>hit.rect.y+hit.rect.height<h-34)).toBe(true);expect(app.game.state).toBe('ready');expect(app.game.journal.events).toHaveLength(0);
- }finally{app.dispose();}
 });

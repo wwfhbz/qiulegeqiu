@@ -34,3 +34,26 @@ it('好友榜：全球榜同款外框，三个标签切换无尽/闯关，没有
    return new Promise(r=>setTimeout(r,0));}).then(()=>{expect(post).toHaveBeenCalledWith(expect.objectContaining({type:'sync-progress',level:2,cleared:1,stars:3}));});
  }finally{setTimeout(()=>app.dispose(),5);}
 });
+it('2.42 好友·无尽：微信拒绝旧的带点版本键时自动改用新键重读，好友照常显示；同步把历史最佳写进新键',()=>{
+ const f=wxFixture(),canvas=f.wx.createCanvas(),store=new Map<string,string>(),calls:string[][]=[];let message:(r:Record<string,unknown>)=>void=()=>{};
+ const bad=(keys:string[])=>keys.some(k=>k.includes('.'));// friend reads: a device that rejects the dotted keys; own reads: long key lists
+ const fail={errCode:0,errMsg:'getFriendCloudStorage:fail invalid keyList'};
+ store.set('qqcj_endless_endless-1.3.0-3l-sink-v4',JSON.stringify({schema:1,score:572775,stage:47,rulesVersion:'endless-1.3.0-3l-sink-v4',marker:'m'.repeat(24)}));
+ const friends=[{openid:'x',nickname:'好友甲',avatarUrl:'',KVDataList:[{key:'qqcj_endless_best_v1',value:JSON.stringify({schema:1,score:9000,stage:12,rulesVersion:'endless-1.3.0-3l-sink-v4',marker:'f'.repeat(24)})}]}];
+ const wx:OpenWx={getSharedCanvas:()=>canvas,onMessage:h=>{message=h;},
+  getUserCloudStorage:o=>{calls.push(['user',...o.keyList]);if(o.keyList.length>2)return o.fail(fail);o.success({KVDataList:o.keyList.flatMap(key=>store.has(key)?[{key,value:store.get(key)!}]:[])});},
+  setUserCloudStorage:o=>{for(const k of o.KVDataList)store.set(k.key,k.value);o.success();},
+  getFriendCloudStorage:o=>{calls.push(['friend',...o.keyList]);if(bad(o.keyList))return o.fail(fail);o.success({data:friends});}};
+ createOpenDataRuntime(wx);
+ message({type:'show',mode:'endless',width:340,height:400,ratio:2,scale:.28});
+ expect(calls.filter(c=>c[0]==='friend').map(c=>c.length-1)).toEqual([2,1]);// 2 keys, then the plain key alone
+ expect(f.texts).toContain('好友甲');expect(f.texts).toContain('9,000');expect(f.texts.some(t=>t.includes('微信接口失败'))).toBe(false);
+ // The sync keeps the higher legacy best and writes it to the plain key (never lower).
+ message({type:'sync-best',mode:'endless',score:1000,stage:3,rulesVersion:'endless-1.3.0-3l-sink-v4'});
+ const saved=JSON.parse(store.get('qqcj_endless_best_v1')!);expect(saved.score).toBe(572775);expect(saved.stage).toBe(47);
+});
+it('2.42 无法识别的微信错误：提示里带上微信原始错误信息（已去掉标识和链接），方便定位',async()=>{
+ const {socialErrorText}=await import('../wechat-game/src/social/Diagnostics');
+ const t=socialErrorText('getFriendCloudStorage',{errCode:0,errMsg:'getFriendCloudStorage:fail some reason openid=abc https://x.test/y'});
+ expect(t).toContain('错误码：0，some reason');expect(t).not.toContain('abc');expect(t).not.toContain('https://');
+});
