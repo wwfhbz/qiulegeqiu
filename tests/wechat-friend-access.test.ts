@@ -72,3 +72,13 @@ it('真实App触摸入口：授权完成前不发show；授权后才发；日志
  await vi.waitFor(()=>expect(grant).toBeTypeOf('function'));grant!();await new Promise(r=>setTimeout(r,0));app.frame(32);expect(post.mock.calls.some(([m])=>m.type==='show')).toBe(true);expect(JSON.stringify(app.game.journal)).toBe(before);
  }finally{app.dispose();}
 });
+it('2.39.1 真机：微信把错误码放在errno；112=隐私指引未声明朋友关系，104=未同意隐私指引；提示里写清失败步骤和真实错误码',async()=>{
+ expect(socialErrorText('朋友信息授权',{errno:112,errMsg:'authorize:fail api scope is not declared in the privacy agreement'})).toBe('好友榜暂未开放：小游戏《用户隐私保护指引》还没声明「微信朋友关系」，需在微信公众平台补充后生效（朋友信息授权，错误码：112）');
+ expect(socialErrorText('隐私同意',{errno:104,errMsg:'requirePrivacyAuthorize:fail privacy permission is not authorized'})).toContain('点「刷新」会再次弹出');
+ expect(socialErrorText('x',{errno:104})).toContain('错误码：104');
+ const f=wxFixture();f.wx.getSetting=o=>o.success({authSetting:{}});f.wx.requirePrivacyAuthorize=o=>o.success();
+ f.wx.authorize=o=>o.fail({errno:112,errMsg:'authorize:fail api scope is not declared in the privacy agreement'});
+ const a=new FriendAccess(f.wx);expect(await a.ensure()).toBe(false);expect(a.message).toContain('「微信朋友关系」');expect(a.message).toContain('朋友信息授权，错误码：112');
+ f.wx.requirePrivacyAuthorize=o=>o.fail({errno:104,errMsg:'requirePrivacyAuthorize:fail privacy permission is not authorized'});
+ const b=new FriendAccess(f.wx);expect(await b.ensure()).toBe(false);expect(b.message).toContain('隐私同意，错误码：104');
+});
