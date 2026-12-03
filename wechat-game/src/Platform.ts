@@ -9,6 +9,7 @@ export interface Wx {
  authorize?(options:{scope:'scope.WxFriendInteraction';success:()=>void;fail:(error?:unknown)=>void}):void;
  getSetting?(options:{success:(result:AuthResult)=>void;fail:(error?:unknown)=>void}):void;
  getAppBaseInfo?():{SDKVersion?:string};
+ getAccountInfoSync?():{miniProgram:{appId:string;envVersion?:string}};
  openSetting?(options:{success:(result:AuthResult)=>void;fail:(error?:unknown)=>void}):void;
  getOpenDataContext?():OpenContext;
  canIUse?(name:string):boolean;
@@ -22,8 +23,8 @@ export interface Wx {
  getMenuButtonBoundingClientRect?():{bottom:number;left:number;top?:number};
  onTouchStart(fn:(e:TouchEvent)=>void):void;onTouchMove(fn:(e:TouchEvent)=>void):void;onTouchEnd(fn:(e:TouchEvent)=>void):void;onTouchCancel(fn:(e:TouchEvent)=>void):void;
  onHide(fn:()=>void):void;onShow(fn:()=>void):void;onWindowResize?(fn:()=>void):void;
- login(options:{success:(r:{code:string})=>void;fail:()=>void}):void;
- request(options:{url:string;method:'GET'|'POST';header:Record<string,string>;data?:unknown;timeout:number;success:(r:{statusCode:number;data:unknown})=>void;fail:()=>void}):void;
+ login(options:{timeout?:number;success:(r:{code:string})=>void;fail:(error?:unknown)=>void}):void;
+ request(options:{url:string;method:'GET'|'POST';header:Record<string,string>;data?:unknown;timeout:number;success:(r:{statusCode:number;data:unknown})=>void;fail:(error?:unknown)=>void}):{abort?():void}|void;
  getStorageSync(key:string):unknown;setStorageSync(key:string,value:unknown):void;removeStorageSync(key:string):void;
  /** Base library 1.9.90+: WeChat downloads a new version in the background on a cold start. */
  getUpdateManager?():{onCheckForUpdate?(cb:(r:{hasUpdate:boolean})=>void):void;onUpdateReady(cb:()=>void):void;onUpdateFailed?(cb:()=>void):void;applyUpdate():void};

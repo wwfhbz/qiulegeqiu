@@ -6,13 +6,13 @@ import type {Wx} from '../wechat-game/src/Platform';
 
 type Private={chooseMode(m:'campaign'|'endless'):void;activate():Promise<void>;online:boolean;offlinePreference:boolean;settings():void;submitState:string;sync:{submit():Promise<{verificationStatus:string}>}};
 const NET='qiulegeqiu:wechat-online:v2';
-type Privacy=(o:{success:()=>void;fail:()=>void})=>void;
+type Privacy=(o:{success:()=>void;fail:(error?:unknown)=>void})=>void;
 /** A phone whose WeChat login and server work. `privacy` is WeChat's own privacy popup (agree / refuse / never answers). */
 function phone(privacy:'agree'|'refuse'|'hang'|'none'='agree',f=wxFixture()){const modals:string[]=[],toasts:string[]=[],asks={n:0},players:{nickname:string;regionCode:string}[]=[];let registered=false;
- if(privacy!=='none')(f.wx as {requirePrivacyAuthorize?:Privacy}).requirePrivacyAuthorize=o=>{asks.n++;if(privacy==='agree')o.success();else if(privacy==='refuse')o.fail();};
+ if(privacy!=='none')(f.wx as {requirePrivacyAuthorize?:Privacy}).requirePrivacyAuthorize=o=>{asks.n++;if(privacy==='agree')o.success();else if(privacy==='refuse')o.fail({errMsg:'requirePrivacyAuthorize:fail user deny'});};
  f.wx.login=o=>o.success({code:'code-1'});f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{modals.push(o.title);o.success?.({confirm:true});};f.wx.showToast=(o:{title:string})=>{toasts.push(o.title);};
  f.wx.request=o=>{f.requests.push(o);const ok=(data:unknown)=>o.success({statusCode:200,data});
-  if(o.url.endsWith('/wechat/login'))return ok({token:'a'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+3600000});
+  if(o.url.endsWith('/wechat/login'))return ok({token:'a'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+30*86400000});
   if(o.url.includes('/me?'))return ok({csrfToken:'csrf',player:registered?{id:'p1',nickname:'玩家1234'}:null,best:registered?{score:10,rank:7}:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'});
   if(o.url.includes('/players/availability'))return ok({available:true,message:'可用'});
   if(o.url.endsWith('/players')){players.push(o.data as {nickname:string;regionCode:string});registered=true;return ok({id:'p1'});}

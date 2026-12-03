@@ -1,11 +1,12 @@
 import { RULES_VERSION,REWARD_FEATURE,SKIP_FEATURE,SUPPLY_FEATURE,assertTrajectorySupport,assertChallengeSupport,assertChallengeProtocol,assertTripleRuleSupport,assertBrickPowerSupport, type ChallengeEvent } from '../../shared/Challenge';
 import type { Game } from '../Game';
 import type { ApiTransport } from '../../shared/ApiTransport';
-interface Run { rewards?:boolean; skip?:boolean; generation:number; id:Promise<string>; sequence:number; acknowledged:number; pending?:ChallengeEvent[]; key:string; pumping?:Promise<void>; error?:string;fatal?:boolean;retryAt?:number;blocked?:string }
+interface Run { rewards?:boolean; skip?:boolean; generation:number; id:Promise<string>; sequence:number; acknowledged:number; pending?:ChallengeEvent[]; key:string; pumping?:Promise<void>; error?:string;fatal?:boolean;retryAt?:number;blocked?:string; submitting?:Promise<{verificationStatus:string}> }
 /** Sequential idempotent batches; networking is never awaited by game physics or controls. */
 export class ChallengeSync {
   private run?:Run; private lastPump=0;
   get canRetry(){return !!this.run&&!this.run.fatal;}
+  get failureReason(){return this.run?.error;}
   /** The server for this run verifies rewarded revives/boosts, so offering them cannot cost the player their ranking. */
   /** The server for this run verifies rewarded level skips. */
   get skipSupported(){return !!this.run&&this.run.generation===this.game.journal.generation&&!this.run.fatal&&this.run.skip===true;}
@@ -23,8 +24,8 @@ export class ChallengeSync {
   onProgress?: (uploaded:number,total:number)=>void;
   /** A stalled transport must release the UI; retries reuse the same batch/key. */
   private async request<T>(path:string,body?:unknown):Promise<T>{
-    let timer:ReturnType<typeof setTimeout>|undefined;
-    try{return await Promise.race([this.api.request<T>(path,body),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('请求超时，挑战记录已保留，请重试提交')),10000);})]);}
+    let timer:ReturnType<typeof setTimeout>|undefined;const configured=this.api.requestTimeoutMs?.(path),timeout=typeof configured==='number'&&Number.isFinite(configured)&&configured>0?configured:10000;
+    try{return await Promise.race([this.api.request<T>(path,body),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('请求超时，挑战记录已保留，请重试提交')),timeout);})]);}
     finally{if(timer!==undefined)clearTimeout(timer);}
   }
   constructor(private api:ApiTransport,private game:Game,private clock:()=>number=()=>performance.now(),private clientId:()=>string=()=>crypto.randomUUID()){}
@@ -52,12 +53,15 @@ export class ChallengeSync {
       else{run.error=error.message;run.retryAt=this.clock()+1500;}throw new Error(run.error);
     }).finally(()=>{run.pumping=undefined;});return run.pumping;
   }
-  async submit(){
+  async submit():Promise<{verificationStatus:string}>{
     const run=this.run,generation=this.game.journal.generation;
     if(!run||run.generation!==generation)throw new Error('本次未建立联网挑战，仍可直接重新挑战');
     if(this.game.state!=='gameOver'&&this.game.state!=='victory')throw new Error('本次挑战尚未结束');
     if(this.game.journal.truncated)throw new Error('记录数量超限，本次仅保留本机成绩');
-    await this.flush(true);if(this.run!==run||run.generation!==this.game.journal.generation)throw new Error('挑战已重新开始');const id=await run.id;
-    return this.request<{verificationStatus:string}>(`/challenges/${id}/submit`,{idempotencyKey:run.key,summary:this.game.journal.summary(this.game.score.total,this.game.reachedLevel,this.game.state==='victory')});
+    if(run.submitting)return run.submitting;
+    const submission=(async()=>{await this.flush(true);if(this.run!==run||run.generation!==this.game.journal.generation)throw new Error('挑战已重新开始');const id=await run.id;
+      const result=await this.request<{verificationStatus:string}>(`/challenges/${id}/submit`,{idempotencyKey:run.key,summary:this.game.journal.summary(this.game.score.total,this.game.reachedLevel,this.game.state==='victory')});
+      if(!['verified','quarantined'].includes(result.verificationStatus))throw new Error('成绩验证接口响应无效，挑战记录已保留，请重试');return result;
+    })().finally(()=>{run.submitting=undefined;});run.submitting=submission;return submission;
   }
 }
