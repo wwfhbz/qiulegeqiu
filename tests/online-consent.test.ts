@@ -125,3 +125,23 @@ it('2.31 头像缓存：只加载 https 图片，同一地址只下载一次，�
  expect(cache.get('https://thirdwx.qlogo.cn/a')).toBeUndefined();cache.get('https://thirdwx.qlogo.cn/a');expect(made).toHaveLength(1);
  const v=cache.version;made[0].onload!();expect(cache.version).toBe(v+1);expect(cache.get('https://thirdwx.qlogo.cn/a')).toBe(made[0]);
 });
+it('2.39 策略二：开局时没连上网，这局成绩存在本机；结算页显示「已保存 · 联网后自动上榜」；联网后自动补传并上榜',async()=>{
+ const ph=phone('agree'),{f,toasts}=ph;let net=false;const base=f.wx.request,paths:string[]=[];
+ f.wx.login=o=>{if(net)o.success({code:'code-2'});else o.fail?.({errMsg:'login:fail 网络暂不可用'});};
+ f.wx.request=o=>{if(!net){o.fail?.({errMsg:'request:fail 网络暂不可用'});return;}const path=o.url.replace(/^.*\/api/,'');paths.push(path);
+  if(path==='/offline-challenges')return o.success({statusCode:201,data:{id:'off-1'}});if(/\/challenges\/off-1\/events$/.test(path))return o.success({statusCode:200,data:{nextSequence:1}});
+  if(/\/challenges\/off-1\/submit$/.test(path))return o.success({statusCode:200,data:{verificationStatus:'verified'}});return base(o);};
+ f.storage.set(NET,'on');const a=app(f),p=a as unknown as Private&{flushOffline(manual?:boolean):Promise<void>;queuedRun:boolean};
+ try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(false);
+  const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}
+  finishRun(a);expect(g.score.total).toBeGreaterThan(0);expect(p.queuedRun).toBe(true);expect(a.panel.resultView?.submitLabel).toBe('已保存 · 联网后自动上榜');
+  expect((f.storage.get('qiulegeqiu:offline-runs:v1') as unknown[]).length).toBe(1);
+  net=true;await p.flushOffline(true);
+  expect(paths).toContain('/offline-challenges');expect(paths.some(x=>x.endsWith('/submit'))).toBe(true);expect(toasts.some(t=>t.startsWith('离线成绩已补传 1 局'))).toBe(true);
+  expect(f.storage.get('qiulegeqiu:offline-runs:v1')).toEqual([]);expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜');
+ }finally{a.dispose();}
+});
+it('2.39 玩家主动关闭联网（单机模式）时，不在本机保存待补传成绩，也不在后台联网',async()=>{
+ const {f}=phone('agree');f.storage.set(NET,'off');const a=app(f),p=a as unknown as Private&{queuedRun:boolean};
+ try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);expect(p.queuedRun).toBe(false);expect(f.storage.get('qiulegeqiu:offline-runs:v1')).toBeUndefined();expect(f.requests).toHaveLength(0);}finally{a.dispose();}
+});

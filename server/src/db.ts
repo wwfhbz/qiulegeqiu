@@ -15,6 +15,7 @@ export function openDb(path: string) {
   if(!db.prepare('SELECT 1 FROM schema_migrations WHERE version=6').get())transaction(db,()=>{db.exec(readFileSync(resource('migrations/006-nickname-changes.sql'),'utf8'));db.prepare('INSERT INTO schema_migrations VALUES(6,?)').run(Date.now());});
   if(!db.prepare('SELECT 1 FROM schema_migrations WHERE version=7').get())transaction(db,()=>{db.exec(readFileSync(resource('migrations/007-cloud-saves.sql'),'utf8'));db.prepare('INSERT INTO schema_migrations VALUES(7,?)').run(Date.now());});
   if(!db.prepare('SELECT 1 FROM schema_migrations WHERE version=8').get())transaction(db,()=>{db.exec(readFileSync(resource('migrations/008-player-avatars.sql'),'utf8'));db.prepare('INSERT INTO schema_migrations VALUES(8,?)').run(Date.now());});
+  if(!db.prepare('SELECT 1 FROM schema_migrations WHERE version=9').get())transaction(db,()=>{db.exec(readFileSync(resource('migrations/009-offline-runs.sql'),'utf8'));db.prepare('INSERT INTO schema_migrations VALUES(9,?)').run(Date.now());});
   return db;
 }
 export type Db = DatabaseSync;

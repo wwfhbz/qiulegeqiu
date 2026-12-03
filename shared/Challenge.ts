@@ -94,7 +94,9 @@ export const MAX_SKIPS=2;
  */
 export const SUPPLY_FEATURE='ad-supply-rescue-v1';
 export const SUPPLY_BALLS=3,SUPPLY_SHIELD_TICKS=3600,RESCUE_ROWS=5,RESCUE_MIN_PRESSURE=600;
-export const CHALLENGE_FEATURES=[TRIPLE_RULE_FEATURE,BRICK_POWER_FEATURE,TRAJECTORY_FEATURE,REWARD_FEATURE,SKIP_FEATURE,SUPPLY_FEATURE] as const;
+/** 2.39: a finished run played without a connection can be uploaded later (POST /offline-challenges) and replay-verified. */
+export const OFFLINE_FEATURE='offline-upload-v1';
+export const CHALLENGE_FEATURES=[TRIPLE_RULE_FEATURE,BRICK_POWER_FEATURE,TRAJECTORY_FEATURE,REWARD_FEATURE,SKIP_FEATURE,SUPPLY_FEATURE,OFFLINE_FEATURE] as const;
 export function assertTripleRuleSupport(data:{challengeFeatures?:unknown}){if(!Array.isArray(data.challengeFeatures)||!data.challengeFeatures.includes(TRIPLE_RULE_FEATURE))throw Error('排行榜后端尚不支持新版X3规则，请先更新后端；本轮仍可单机游玩');}
 
 export function assertBrickPowerSupport(data:{challengeFeatures?:unknown}){if(!Array.isArray(data.challengeFeatures)||!data.challengeFeatures.includes(BRICK_POWER_FEATURE))throw Error('排行榜后端尚不支持新手关预分配道具，请先更新后端；本轮仍可单机游玩');}
