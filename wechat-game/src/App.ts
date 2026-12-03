@@ -18,7 +18,7 @@ export const RANKING_PAGE_SIZE=8;
 const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=15000;
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
 const CONSENT_TIMEOUT_MS=30000;
-const STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
+const BOARD_ASK_KEY='qiulegeqiu:wechat-board-ask:v1',STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
 const SETTING={music:'qiulegeqiu:wechat-music:v1',sfx:'qiulegeqiu:wechat-sfx:v1',vibrate:'qiulegeqiu:wechat-vibrate:v1',trail:'qiulegeqiu:wechat-trail:v1',trails:'qiulegeqiu:wechat-trails:v1',paddle:'qiulegeqiu:wechat-paddle:v1',paddles:'qiulegeqiu:wechat-paddles:v1',runs:'qiulegeqiu:wechat-runs:v1',guide:'qiulegeqiu:wechat-mp-guide:v1'};
 const REVIVE_TITLE='生命耗尽';
 import {OCEAN,brickColor} from '../../shared/VisualTheme';
@@ -218,7 +218,7 @@ export class MiniGameApp {
    c.restore();}
   // Top bar like the web: ⚙ settings at the top-left (capsule row, beside the title); mode switch, then pause · skins · trophy.
   iconButton({x:6,y:v.top-2,width:40,height:36},'gear',()=>this.settings(),'gear');
-  iconButton({x:v.width-50,y:v.titleY,width:40,height:36},'trophy',()=>void this.board(),'gold');
+  iconButton({x:v.width-50,y:v.titleY,width:40,height:36},'trophy',()=>this.openBoard(),'gold');
   iconButton({x:v.width-98,y:v.titleY,width:40,height:36},'hanger',()=>this.skins(),'pink');
   c.font=`900 23px ${OCEAN.fonts.body}`;c.textAlign='left';c.textBaseline='middle';const titleGold=c.createLinearGradient(0,v.top,0,v.top+32);titleGold?.addColorStop(0,'#FFFFFF');titleGold?.addColorStop(.6,'#FFE27A');titleGold?.addColorStop(1,'#FFB31F');c.fillStyle=titleGold||'#FFE27A';c.fillText(GAME_NAME,54,v.top+v.barHeight/2,Math.max(60,v.barRight-62));
   neonButton(c,{x:4,y:v.titleY+4,width:118,height:40},'dim',20);
@@ -611,7 +611,7 @@ export class MiniGameApp {
  private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection||!!this.panel.welfare;}
  private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：两章 24 关逐关突破 · 死了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
   {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
-  {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>void this.board()},{label:'福利',run:()=>this.welfareCenter()}]);
+  {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>this.openBoard()},{label:'福利',run:()=>this.welfareCenter()}]);
   // 2.25.1: no automatic sign-in popup; the game always opens on the mode picker (the 福利 red dot shows what is waiting).
 }
  /** Level map: any open level can be replayed (campaign is unranked since 2.16; progress and stars are saved). */
@@ -642,7 +642,7 @@ export class MiniGameApp {
    stats:[[endless?'到达阶段':'到达关卡',endless?`第${g.reachedLevel}阶段`:`第${g.levels.current.number}关`],['消除砖块',g.journal.bricksDestroyed.toLocaleString('zh-CN')],endless?['砖墙下沉',`${field?.descents??0} 行`]:['挑战用时',`${Math.round(s.durationMs/1000)} 秒`]] as [string,string][],
    goal:this.skinGoal(),submitLabel:!this.online?'单机局 · 不上传':this.submitState==='done'?'已上榜 · 点此改昵称':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
   this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'全部关卡突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
-  {label:'提交本次成绩',run:()=>{if(!this.online)void this.scoreEntry();else if(this.submitState==='done')void this.changeNickname();else if(this.submitState==='failed')void this.autoSubmit();else this.toast('成绩提交中，请稍候');}}, {label:'查看全球排行榜',half:true,run:()=>void this.board()}, {label:'分享成绩',half:true,run:()=>void this.shareScore()},
+  {label:'提交本次成绩',run:()=>{if(!this.online)void this.scoreEntry();else if(this.submitState==='done')void this.changeNickname();else if(this.submitState==='failed')void this.autoSubmit();else this.toast('成绩提交中，请稍候');}}, {label:'查看全球排行榜',half:true,run:()=>this.openBoard()}, {label:'分享成绩',half:true,run:()=>void this.shareScore()},
   {label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},{label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},
   ...(reward?[reward]:[])
  ],{...view,reward:reward?.label.replace('▶ ','')});}
@@ -669,6 +669,22 @@ export class MiniGameApp {
     this.profile.authorize(target,(message,info)=>{if(info?.nickname)finish(info);else{this.toast(message);finish();}},'使用微信头像昵称','gold');},60);
    setTimeout(()=>finish(),90000);// never hold the score back: no choice in 90 s means the default name
   });}
+ /**
+  * 2.36: the first tap on 排行榜 (top bar, picker or result page) offers WeChat's avatar + nickname before the board
+  * opens — once only, and it can be refused (WeChat forbids forcing it). Afterwards 我的资料 still has the button.
+  */
+ private openBoard(){const known=this.profile.data.wechat?.nickname;let asked=false;try{asked=this.platform.read(BOARD_ASK_KEY)===true;}catch{/* treat as not asked */}
+  if(known||asked||!this.wx.createUserInfoButton){void this.board();return;}
+  try{this.platform.write(BOARD_ASK_KEY,true);}catch{/* the offer may then repeat; harmless */}
+  this.game.pause();let settled=false;const title='用微信头像昵称上榜';
+  const go=()=>{if(settled)return;settled=true;this.profile.clearButton();void this.board();};
+  this.panel.show(title,['授权后，全球排行榜显示你的微信头像和昵称','好友榜始终显示你的微信资料','不授权也可以照常查看排行榜','以后可在「我的资料」里随时授权或修改'],[{label:'使用微信头像昵称',primary:true,run:()=>{/* WeChat's native button sits on top */}},{label:'暂不授权，先看排行榜',run:go}]);
+  setTimeout(()=>{if(settled||this.panel.title!==title)return;const target=this.panel.hits[0]?.rect;if(!target){go();return;}
+   this.profile.authorize(target,(message,info)=>{if(!info?.nickname){this.toast(message);go();return;}
+    this.toast('已使用微信头像昵称');
+    const sync=async()=>{if(!this.api.authenticated)return;try{this.me=await this.api.me();}catch{return;}if(this.me?.player)await this.syncWechatToBoard(info);};
+    void sync().catch(()=>{}).finally(go);},'使用微信头像昵称','gold');},60);
+ }
  /** WeChat nicknames may hold emoji or symbols the board does not allow: keep letters, digits, Chinese and safe marks. */
  private boardName(raw:string|undefined){const name=(raw??'').normalize('NFKC').replace(/[^\p{Script=Han}A-Za-z0-9 _·.\-]/gu,'').replace(/\s+/g,' ').trim();const cut=[...name].slice(0,12).join('').trim();return [...cut].length>=2?cut:undefined;}
  private async autoRegister(who?:WechatInfo){const base=this.boardName(who?.nickname),avatarUrl=who?.avatar&&/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//.test(who.avatar)?who.avatar:undefined;
