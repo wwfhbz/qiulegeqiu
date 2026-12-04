@@ -18,7 +18,7 @@ import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
 /** 2.30.1: v2 key. A stored v1 'off' is ignored: 2.29.x could store it when WeChat's dialog failed (not a real choice). */
 /** 2.30.2: the global leaderboard shows 8 rows per page. */
-export const RANKING_PAGE_SIZE=8;
+export const RANKING_PAGE_SIZE=10;
 const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=WX_LOGIN_BUDGET_MS;
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
 const CONSENT_TIMEOUT_MS=30000;
@@ -779,7 +779,7 @@ export class MiniGameApp {
     {label:'刷新',run:()=>void this.board(offset)},
     {label:'下一页',disabled:nextOffset===null||state==='loading',run:()=>{if(nextOffset!==null)void this.board(nextOffset);}},
     {label:'关闭',run:()=>{this.boardRevision++;this.boardLoading=false;this.panel.close();}}
-   ],row=>{const card=rankingCard(row,endless);this.wx.showModal({title:card.name,content:`${card.rankLabel}\n最高分 ${card.score}\n累计时长 ${playTime(row.total_duration_ms)}`,showCancel:false});});
+   ],row=>{const card=rankingCard(row,endless);this.wx.showModal({title:card.name,content:`${card.rankLabel}\n最高分 ${card.score}\n最佳时间 ${playTime(row.duration_ms)}`,showCancel:false});});
   };
   show('loading',[],null,undefined,'正在连接星际榜单',false);
   try{const result=await this.api.request<{items:BestScore[];nextOffset:number|null}&LeaderboardMetadata>(`/leaderboard?offset=${offset}&limit=${pageSize}&board=${board}`);if(endless){assertEndlessBoard(result);}else assertGlobalBoard(result);

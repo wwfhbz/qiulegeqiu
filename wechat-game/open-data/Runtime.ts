@@ -2,7 +2,7 @@ import {socialCall,socialErrorText} from '../src/social/Diagnostics';
 import {context} from '../src/CanvasAdapter';
 import {OCEAN} from '../../shared/VisualTheme';
 import {paintRow,label,face} from '../../src/online/ranking/RowPaint';
-import {referenceRowHeight} from '../../src/online/ranking/ReferenceLayout';
+import {referenceRowHeight,playTime} from '../../src/online/ranking/ReferenceLayout';
 import {cloudKey,cloudScore,cloudReadKeys,friendReadKeys,cloudBest,cloudEnvelope,friendRows,stageOf,PROGRESS_KEY,cloudProgress,progressRows,progressText,progressAhead,FRIEND_COLUMNS,PROGRESS_LEVELS,type SocialMode,type KV,type FriendRecord,type CloudScore,type CloudProgress} from '../src/social/Protocol';
 interface Image {src:string;onload?:()=>void;onerror?:()=>void}
 export interface OpenWx {
@@ -26,7 +26,7 @@ export function createOpenDataRuntime(wx:OpenWx){
  const canvas=wx.getSharedCanvas(),c=context(canvas);let mode:SocialMode='endless',width=320,height=400,ratio=1,scale=.3,scroll=0,visible=false,revision=0,state='loading',rows:Row[]=[],ownMarker='';
  let readError='',ownError='',stripWidth=0,stripHeight=0,selfName='',selfAsked=false;let self:{name:string;avatar:string}|undefined;const syncStatus=new Map<string,string>();
  const avatars=new Map<string,Image|null>(),pending=new Map<SocialMode,CloudScore>(),working=new Set<string>();let pendingProgress:CloudProgress|undefined;
- const u=()=>1/scale,rowHeight=(rank:number)=>Math.max(referenceRowHeight(rank),40/scale),gap=()=>6/scale;
+ const u=()=>1/scale,rowHeight=(rank:number)=>Math.max(referenceRowHeight(rank),Math.max(30,Math.min(40,(height-6*9)/10))/scale),gap=()=>6/scale;
  const contentHeight=()=>rows.reduce((n,_,i)=>n+(rowHeight(i+1)+gap())*scale,0);
  function avatar(url:string){const image=avatars.get(url);if(image)return image as unknown as CanvasImageSource;
   if(url.startsWith('https://')&&!avatars.has(url)&&wx.createImage){if(avatars.size>=64)avatars.delete(avatars.keys().next().value!);const img=wx.createImage();avatars.set(url,null);img.onload=()=>{if(avatars.has(url)){avatars.set(url,img);draw();}};img.onerror=()=>{};img.src=url;}
@@ -45,7 +45,7 @@ export function createOpenDataRuntime(wx:OpenWx){
    label(c,title,12*u(),30*u(),W-24*u(),14*u(),'#fff0ac','left');label(c,mode==='campaign'?'好友玩过闯关并打开过好友榜后，会显示他闯到第几关':'好友在无尽模式上过全球榜后才会出现在这里',12*u(),58*u(),W-24*u(),11*u(),'#c6c5ed','left');
    label(c,'邀请好友一起玩，看看谁更厉害',12*u(),82*u(),W-24*u(),11*u(),'#c6c5ed','left');statusLine();return;}
   let y=-scroll/scale;
-  rows.forEach((row,i)=>{const h=rowHeight(i+1);if(y+h>=0&&y<=height/scale)paintRow(c,{x:0,y,width:W,height:h},{rank:i+1,name:row.name,avatar:avatar(row.friend.avatarUrl),cells:row.cells,mine:!!ownMarker&&row.marker===ownMarker},FRIEND_COLUMNS,u());y+=h+gap();});
+  rows.forEach((row,i)=>{const h=rowHeight(i+1);if(y+h>=0&&y<=height/scale)paintRow(c,{x:0,y,width:W,height:h},{rank:i+1,name:row.name,avatar:avatar(row.friend.avatarUrl),cells:row.cells,mine:!!ownMarker&&row.marker===ownMarker},FRIEND_COLUMNS[mode],u());y+=h+gap();});
   statusLine();
  }
  /** 2.45: WeChat answers "meet frequency limit" when the friend data is read too often; never retry that at once. */
@@ -72,7 +72,7 @@ export function createOpenDataRuntime(wx:OpenWx){
  function render(){const data=friendCache?.data;if(!data)return;const name=(f:FriendRecord)=>f.nickname||'微信玩家';
   ownMarker=(mode==='campaign'?cloudProgress(ownCache?.find(k=>k.key===PROGRESS_KEY)?.value)?.marker:ownCache?cloudBest(ownCache,'endless')?.marker:undefined)??'';
   rows=mode==='campaign'?progressRows(data).map(({friend,record})=>({friend,name:name(friend),marker:record.marker,cells:[{text:progressText(record),main:true},{text:`★ ${record.stars}`}]}))
-   :friendRows(data,'endless').map(({friend,record})=>({friend,name:name(friend),marker:record.marker,cells:[{text:record.score.toLocaleString('en-US'),main:true},{text:stageOf(record)?`第 ${stageOf(record)} 阶段`:'—'}]}));
+   :friendRows(data,'endless').map(({friend,record})=>({friend,name:name(friend),marker:record.marker,cells:[{text:record.score.toLocaleString('en-US'),main:true},{text:stageOf(record)?`第${stageOf(record)}阶段`:'—'},{text:playTime(record.durationMs)}]}));
   state='ready';draw();}
  function load(force=false){revision++;scroll=0;readError='';
   if(friendCache){render();if(!force&&!stale&&Date.now()-friendCache.at<FRIEND_FRESH_MS)return;}else{state='loading';rows=[];ownMarker='';draw();}
@@ -97,8 +97,8 @@ export function createOpenDataRuntime(wx:OpenWx){
   const done=(success:boolean,message:string,wrote=false)=>{syncStatus.set(m,message);working.delete(m);if(success&&pending.get(m)===candidate)pending.delete(m);draw();if(wrote)changed();if(success&&pending.has(m))sync(m);};
   readKV<{KVDataList:KV[]}>('getUserCloudStorage',cloudReadKeys(m),(keyList,success,fail)=>wx.getUserCloudStorage({keyList,success,fail}),r=>{
    if(!Array.isArray(r.KVDataList)){done(false,'云记录格式异常，未写入；请刷新重试');return;}
-   const old=cloudBest(r.KVDataList,m),canonical=cloudScore(r.KVDataList.find(k=>k.key===cloudKey(m))?.value,m),best=old&&old.score>candidate.score?old:old&&old.score===candidate.score?{...old,stage:candidate.stage??old.stage}:candidate;
-   if(canonical&&canonical.score>=best.score&&(stageOf(canonical)!==undefined||best.stage===undefined)){done(true,'微信已保存历史最佳成绩');return;}
+   const old=cloudBest(r.KVDataList,m),canonical=cloudScore(r.KVDataList.find(k=>k.key===cloudKey(m))?.value,m),best=old&&old.score>candidate.score?old:old&&old.score===candidate.score?{...old,stage:candidate.stage??old.stage,durationMs:candidate.durationMs??old.durationMs}:candidate;
+   if(canonical&&canonical.score>=best.score&&(stageOf(canonical)!==undefined||best.stage===undefined)&&(canonical.durationMs!==undefined||best.durationMs===undefined)){done(true,'微信已保存历史最佳成绩');return;}
    syncStatus.set(m,'正在写入微信最佳成绩…');draw();
    socialCall<void>('setUserCloudStorage',(success,fail)=>wx.setUserCloudStorage({KVDataList:[{key:cloudKey(m),value:JSON.stringify(cloudEnvelope(best,m))}],success,fail}),()=>done(true,'微信已确认保存最佳成绩',true),e=>done(false,socialErrorText('setUserCloudStorage',e)+'；刷新可重试'),m);
   },e=>done(false,socialErrorText('读取云记录',e)+'；未覆盖历史成绩'),m);
@@ -117,7 +117,8 @@ export function createOpenDataRuntime(wx:OpenWx){
   if((msg.type==='sync-best'||msg.type==='show')&&msg.mode!=='campaign'&&msg.mode!=='endless')return;
   if(msg.type==='sync-best'){if(!cloudScore(JSON.stringify({schema:1,score:msg.score,rulesVersion:msg.rulesVersion,marker:'a'.repeat(24)}),m)||!Number.isSafeInteger(msg.score)||(msg.score as number)<0)return;
    const stage=Number.isSafeInteger(msg.stage)&&(msg.stage as number)>0&&(msg.stage as number)<10000?msg.stage as number:undefined;
-   const next:CloudScore={schema:1,score:msg.score as number,rulesVersion:msg.rulesVersion as string,marker:randomMarker(),...(stage?{stage}:{})};if(!pending.has(m)||pending.get(m)!.score<next.score)pending.set(m,next);sync(m);return;}
+   const durationMs=Number.isSafeInteger(msg.durationMs)&&(msg.durationMs as number)>0&&(msg.durationMs as number)<864e5?msg.durationMs as number:undefined;
+   const next:CloudScore={schema:1,score:msg.score as number,rulesVersion:msg.rulesVersion as string,marker:randomMarker(),...(stage?{stage}:{}),...(durationMs?{durationMs}:{})};if(!pending.has(m)||pending.get(m)!.score<next.score)pending.set(m,next);sync(m);return;}
   if(msg.type==='sync-progress'){const p=cloudProgress(JSON.stringify({schema:1,level:msg.level,cleared:msg.cleared,stars:msg.stars,marker:'a'.repeat(24)}));if(!p)return;
    const next={...p,level:Math.min(PROGRESS_LEVELS,p.level),marker:randomMarker()};if(!pendingProgress||progressAhead(next,pendingProgress)>0||next.level>pendingProgress.level)pendingProgress=next;syncProgress();return;}
   if(msg.type==='hide'){visible=false;revision++;return;}

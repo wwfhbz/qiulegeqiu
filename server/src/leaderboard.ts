@@ -1,8 +1,6 @@
 import type { Db } from './db.js';
 import {LEGACY_RULES_VERSION,PREVIOUS_RULES_VERSION,V13_RULES_VERSION,V15_RULES_VERSION,V16_RULES_VERSION,V17_RULES_VERSION,SUPPORTED_RULES_VERSIONS,RULES_VERSION,isEndlessRules} from '../../shared/Challenge.js';
 const fields='s.id,s.score,s.reached_level,s.bricks_destroyed,s.duration_ms,s.completed_all_levels,s.achieved_at,p.id AS player_id,p.nickname,r.prefix AS region_label,r.code AS region_code,(SELECT a.avatar_url FROM player_avatars a WHERE a.player_id=p.id) AS avatar_url';
-/** 2.48 累计时长: every verified run of the player added up; only computed for the rows a page returns. */
-const total="SELECT *,(SELECT SUM(x.duration_ms) FROM scores x WHERE x.player_id=ranked.player_id AND x.verification_status='verified') AS total_duration_ms FROM ranked ";
 const ordering='s.score DESC,s.reached_level DESC,s.duration_ms ASC,s.achieved_at ASC,s.id ASC';
 /** Frozen per-rule pointers remain for audit/old tooling only, never for ranking. */
 function auditRule(rules:string){if(!SUPPORTED_RULES_VERSIONS.some(version=>version===rules))throw Error('不支持的验证规则');}
@@ -31,13 +29,13 @@ const ranking=(mode:'campaign'|'endless')=>`WITH candidates AS (
 function globalRow(row:Record<string,unknown>){const {choice,...value}=row;return {...value,display_name:`${row.region_label}·${row.nickname}`};}
 /** Permanent campaign board: every historical/future verified campaign, including the old ten-level rules. */
 const globalRanking=ranking('campaign');
-export function globalLeaderboard(db:Db,offset:number,limit:number){return db.prepare(globalRanking+total+'ORDER BY rank LIMIT ? OFFSET ?').all(limit,offset).map(globalRow);}
-export function globalPersonalBest(db:Db,playerId:string){const row=db.prepare(globalRanking+total+'WHERE player_id=?').get(playerId);return row?globalRow(row):null;}
+export function globalLeaderboard(db:Db,offset:number,limit:number){return db.prepare(globalRanking+'SELECT * FROM ranked ORDER BY rank LIMIT ? OFFSET ?').all(limit,offset).map(globalRow);}
+export function globalPersonalBest(db:Db,playerId:string){const row=db.prepare(globalRanking+'SELECT * FROM ranked WHERE player_id=?').get(playerId);return row?globalRow(row):null;}
 
 /** Permanent mode-wide board. Version only verifies/audits; future versions need no ranking changes. */
 const endlessRanking=ranking('endless');
-export function endlessLeaderboard(db:Db,offset:number,limit:number){return db.prepare(endlessRanking+total+'ORDER BY rank LIMIT ? OFFSET ?').all(limit,offset).map(globalRow);}
-export function endlessPersonalBest(db:Db,playerId:string){const row=db.prepare(endlessRanking+total+'WHERE player_id=?').get(playerId);return row?globalRow(row):null;}
+export function endlessLeaderboard(db:Db,offset:number,limit:number){return db.prepare(endlessRanking+'SELECT * FROM ranked ORDER BY rank LIMIT ? OFFSET ?').all(limit,offset).map(globalRow);}
+export function endlessPersonalBest(db:Db,playerId:string){const row=db.prepare(endlessRanking+'SELECT * FROM ranked WHERE player_id=?').get(playerId);return row?globalRow(row):null;}
 
 /** Per-rule personal audit records, never separate ranked boards. Rank, when present, is the player's real campaign rank. */
 export function historicalBests(db:Db,playerId:string){

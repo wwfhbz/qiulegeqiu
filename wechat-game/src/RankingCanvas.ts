@@ -1,9 +1,9 @@
 import {star} from '../../src/online/ranking/Artwork';
 import {rounded,gradient,label,face,paintRow,TYPE,avatarRadius,nameOffset} from '../../src/online/ranking/RowPaint';
 import {RankingMotion,rankingCard,personalRanking,motionQuality,type RankingScore,type BoardState} from '../../src/online/ranking/Presentation';
-import {rankingFlowGeometry,playTime,referenceSeconds} from '../../src/online/ranking/ReferenceLayout';
+import {rankingFlowGeometry,playTime} from '../../src/online/ranking/ReferenceLayout';
 /** 2.47 global board: rank, player, score, play time only (stage / bricks dropped), and a plain title instead of the art. */
-export const GLOBAL_COLUMNS=[.12,.44,.22,.22] as const,GLOBAL_LABELS=['排名','玩家','最高分','累计时长'] as const,TITLE_PIXELS=58;
+export const GLOBAL_COLUMNS=[.12,.44,.22,.22] as const,GLOBAL_LABELS=['排名','玩家','最高分','最佳时间'] as const,TITLE_PIXELS=58;
 import type {CanvasSurface} from '../../src/platform/Contracts';
 import {inside,type Rect} from './Layout';
 import type {AvatarCache} from './social/AvatarCache';
@@ -71,7 +71,7 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
    p.cells.forEach(([k,v],i)=>{const w=my.width/Math.max(1,p.cells.length),x=my.x+w*i+6*u;label(c,k,x,my.y+55*u,w-10*u,TYPE.cardKey*u,'#b9add2','left');label(c,v,x,my.y+75*u,w-10*u,TYPE.cardValue*u,'#fff0bd','left');});}
   else{this.face(c,this.view.best?.avatar_url,my.x+18*u,my.y+24*u,12*u);
   label(c,me.title,my.x+40*u,my.y+17*u,my.width-50*u,TYPE.cardTitle*u,'#ffe6ac','left');
-  if(this.view.best){const d=rankingCard(this.view.best,this.view.board==='endless');label(c,d.name,my.x+40*u,my.y+35*u,my.width-50*u,TYPE.cardName*u,'#d8c5ef','left',true);const endless=this.view.board==='endless',values=[d.score,d.level,d.bricks,referenceSeconds(this.view.best.duration_ms)],keys=['最高总分',endless?'最高阶段':'最高关卡','消除砖块','最佳时间'];values.forEach((value,i)=>{const w=my.width/4,x=my.x+w*i+6*u;label(c,keys[i],x,my.y+55*u,w-10*u,TYPE.cardKey*u,'#b9add2','left');label(c,value,x,my.y+75*u,w-10*u,TYPE.cardValue*u,'#fff0bd','left');});}
+  if(this.view.best){const d=rankingCard(this.view.best,this.view.board==='endless');label(c,d.name,my.x+40*u,my.y+35*u,my.width-50*u,TYPE.cardName*u,'#d8c5ef','left',true);const endless=this.view.board==='endless',values=[d.score,d.level,d.bricks,playTime(this.view.best.duration_ms)],keys=['最高总分',endless?'最高阶段':'最高关卡','消除砖块','最佳时间'];values.forEach((value,i)=>{const w=my.width/4,x=my.x+w*i+6*u;label(c,keys[i],x,my.y+55*u,w-10*u,TYPE.cardKey*u,'#b9add2','left');label(c,value,x,my.y+75*u,w-10*u,TYPE.cardValue*u,'#fff0bd','left');});}
   else label(c,me.message,my.x+8*u,my.y+65*u,my.width-16*u,TYPE.cardName*u,'#d1c1e5','left');}
   const navWidth=R.width-24*u,navX=12*u,nav=this.actions.filter(a=>a.label!=='关闭'&&!a.tab),slots=Math.max(3,nav.length);nav.forEach((a,i)=>{const rect={x:navX+i*navWidth/slots,y:R.navY,width:navWidth/slots-8*u,height:44*u};rounded(c,rect,12,a.disabled?'#192253':'#263c85','#7792e5');label(c,a.label,rect.x+rect.width/2,rect.y+22*u,rect.width-12*u,TYPE.nav*u,a.disabled?'#6f75a0':'#e7f0ff');if(!a.disabled){const hit=screen(rect);hit.y-=Math.max(0,(44-hit.height)/2);hit.height=Math.max(44,hit.height);this.hits.push({rect:hit,run:a.run});}});
   const exit=this.actions.find(a=>a.label==='关闭');if(exit){const cx=R.width-23*u,cy=23*u;c.beginPath();c.arc(cx,cy,18*u,0,Math.PI*2);c.fillStyle='#344b8b';c.fill();c.lineWidth=1.5*u;c.strokeStyle='#c6d9ff';c.stroke();label(c,'×',cx,cy,34*u,28*u,'#e8fcff');this.hits.push({rect:screen({x:cx-22*u,y:cy-22*u,width:44*u,height:44*u}),run:exit.run});}
@@ -79,6 +79,6 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
   c.restore();
  }
  private row(c:CanvasRenderingContext2D,row:RankingScore,r:Rect,phase:number,quality:string){const d=rankingCard(row,this.view.board==='endless'),u=1/this.scale;
-  paintRow(c,r,{rank:d.rank,name:d.name,avatar:this.avatars?.get(row.avatar_url),cells:[{text:d.score,main:true},{text:playTime(row.total_duration_ms)}]},GLOBAL_COLUMNS,u,phase,quality);
+  paintRow(c,r,{rank:d.rank,name:d.name,avatar:this.avatars?.get(row.avatar_url),cells:[{text:d.score,main:true},{text:playTime(row.duration_ms)}]},GLOBAL_COLUMNS,u,phase,quality);
  }
 }

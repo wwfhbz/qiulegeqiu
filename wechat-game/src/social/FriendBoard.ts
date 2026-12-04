@@ -8,7 +8,7 @@ import type {AvatarCache} from './AvatarCache';
 import {FRIEND_COLUMNS,FRIEND_LABELS,type SocialMode} from './Protocol';
 export interface FriendActions {global:()=>void;tab:(mode:SocialMode)=>void;close:()=>void;invite:()=>void;retry:()=>void;status:()=>string;personal:(mode:SocialMode)=>FriendFrame['personal']}
 /** Rows only shape the frame (the open-data canvas paints the real friends into the body). */
-const FRAME_ROWS=Array.from({length:8},(_,i)=>({rank:i+1}));
+const FRAME_ROWS=Array.from({length:10},(_,i)=>({rank:i+1}));
 /**
  * 2.40: the friend board uses the global board's frame and art (title, tabs, column header, personal card, buttons).
  * Its body is the open-data canvas, which paints the friend rows with the same row art. Two tabs: 好友·无尽 (scores)
@@ -19,7 +19,7 @@ export class FriendBoard {
  /** 2.45: the next show is from 刷新, so the open-data side reads again instead of using its cache (still throttled there). */
  private force=false;
  constructor(private wx:Wx,readonly mode:SocialMode,private actions:FriendActions,avatars?:AvatarCache,cacheFactory?:()=>CanvasSurface){socialEnvironment(wx);try{this.open=wx.getOpenDataContext?.();}catch(e){socialLog('getOpenDataContext',e,mode);}
-  const view:RankingView={state:'ready',items:FRAME_ROWS as RankingView['items'],offset:0,nextOffset:null,friends:{title:'好友排行榜',labels:FRIEND_LABELS[mode],columns:FRIEND_COLUMNS,personal:actions.personal(mode)}};
+  const view:RankingView={state:'ready',items:FRAME_ROWS as RankingView['items'],offset:0,nextOffset:null,friends:{title:'好友排行榜',labels:FRIEND_LABELS[mode],columns:FRIEND_COLUMNS[mode],personal:actions.personal(mode)}};
   this.frame=new RankingCanvas(view,[
    {label:'全球榜',tab:true,run:actions.global},
    {label:'好友·无尽',tab:true,disabled:mode==='endless',run:()=>actions.tab('endless')},

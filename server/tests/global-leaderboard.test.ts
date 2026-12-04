@@ -74,12 +74,3 @@ it('2.31 全球榜每行带头像地址（没有头像为 null），每页可取
  const page=(await s.app.inject({url:'/api/leaderboard?board=global&limit=8'})).json();expect(page.items).toHaveLength(8);
  expect(page.items[0].avatar_url).toBe('https://thirdwx.qlogo.cn/a/132');expect(page.items[1].avatar_url).toBeNull();
 });
-it('2.48 累计时长：每行和个人记录带该玩家所有有效成绩的总时长，可疑/拒绝的不算',async()=>{
- const s=await setup(),a=player(s,1),b=player(s,2);
- for(const id of [a,b])refreshBest(s.db,id,RULES_VERSION);
- record(s,a,50,1,60_000);record(s,a,40,1,30_000);record(s,a,90,1,5_000,1,RULES_VERSION,'quarantined');record(s,b,10,1,7_000);
- for(const id of [a,b])refreshBest(s.db,id,RULES_VERSION);
- const rows=globalLeaderboard(s.db,0,10) as {player_id:string;total_duration_ms:number}[];
- expect(rows.find(r=>r.player_id===a)?.total_duration_ms).toBe(90_000);expect(rows.find(r=>r.player_id===b)?.total_duration_ms).toBe(7_000);
- expect((globalPersonalBest(s.db,a) as {total_duration_ms:number}).total_duration_ms).toBe(90_000);
-});

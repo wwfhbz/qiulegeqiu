@@ -10,8 +10,8 @@ export function referenceSeconds(ms:number|undefined){return ms===undefined||!Nu
 export function rankingFlowGeometry(width:number,top:number,bottom:number,items:readonly {rank:number}[],tabsPixels=0,titlePixels?:number){
  const scale=Math.max(.01,(width-16)/REFERENCE.width),headerPixels=titlePixels??Math.max(68,Math.min(150,(width-16)*.18)),head=32,footer=92,nav=44,gap=8,pad=12;
  const available=Math.max(60,bottom-top-tabsPixels-headerPixels-head-footer-nav-gap*3-pad);
- // Rows are at least 44px to tap, but shrink (down to 34px) so a short page (e.g. 8 rows) fits without scrolling.
- const minRow=items.length?Math.max(34,Math.min(44,(available-6*(items.length-1))/items.length)):44;
+ // Rows are 44px when there is room, but shrink (down to 30px) so a 10-row page fits without scrolling (2.49).
+ const minRow=items.length?Math.max(30,Math.min(44,(available-6*(items.length-1))/items.length)):44;
  const rowHeight=(rank:number)=>Math.max(referenceRowHeight(rank),minRow/scale);
  const natural=items.length?items.reduce((n,row)=>n+rowHeight(row.rank)*scale+6,0)-6:140;
  const bodyPixels=Math.min(natural,available),bodyY=tabsPixels+headerPixels+head+gap,navY=bodyY+bodyPixels+gap,myY=navY+nav+gap,height=myY+footer+pad;
