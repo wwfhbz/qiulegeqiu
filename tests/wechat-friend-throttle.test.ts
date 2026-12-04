@@ -37,3 +37,9 @@ it('2.45 已有结果后再遇到频率限制：保留上次的榜单，只在�
  const t=fixture();t.send(show('endless'));t.limit(true);vi.advanceTimersByTime(15000);t.send({type:'refresh'});expect(t.reads).toHaveLength(2);
  const n=t.f.texts.length;t.send({type:'scroll',dy:0});expect(t.f.texts.slice(n)).toContain('好友甲');expect(t.f.texts.some(x=>x.includes('限制了读取频率'))).toBe(true);
 });
+it('2.46.1 微信一直不返回好友数据：15 秒后直接提示（不再用更少的键各等 15 秒，共 45 秒）',()=>{
+ const f=wxFixture(),canvas=f.wx.createCanvas();let message:(m:Record<string,unknown>)=>void=()=>{};const reads:number[]=[];
+ const wx:OpenWx={getSharedCanvas:()=>canvas,onMessage:h=>{message=h;},getUserCloudStorage:o=>o.success({KVDataList:[]}),setUserCloudStorage:o=>o.success(),getFriendCloudStorage:o=>{reads.push(o.keyList.length);}};
+ createOpenDataRuntime(wx);message(show('endless'));expect(f.texts).toContain('正在读取同玩好友…');
+ vi.advanceTimersByTime(15000);expect(reads).toEqual([3]);expect(f.texts.some(x=>x.includes('15 秒内没有返回好友数据'))).toBe(true);
+});
