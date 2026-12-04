@@ -102,6 +102,8 @@ export class MiniGameApp {
   this.club=new GameClub(wx);this.panel.club=this.club.supported&&!this.timelinePreview;this.panel.avatars=new AvatarCache(()=>wx.createImage?.());
   // 2.32 新手引导: players who already finished a run skip the hands-on first-run steps.
   this.cloud=new CloudSync(wx,this.api);
+  // 2.49.1: load the open-data context at launch, so its message listener is ready before the friend board's first 'show'.
+  try{wx.getOpenDataContext?.();}catch{/* no open-data context: the friend board explains this itself */}
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
   // Level map stars (this phone only; never part of scoring).
   this.progress=new CampaignProgress({read:()=>{const v=this.platform.read(STARS_KEY);return typeof v==='string'?v:null;},write:v=>this.platform.write(STARS_KEY,v)});

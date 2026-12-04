@@ -125,7 +125,7 @@ export function createOpenDataRuntime(wx:OpenWx){
   if(msg.type==='show'){if(!Number.isFinite(msg.width)||!Number.isFinite(msg.height))return;mode=m;width=Math.max(1,Math.min(2048,Number(msg.width)));height=Math.max(1,Math.min(2048,Number(msg.height)));ratio=Math.max(1,Math.min(2,Number(msg.ratio)||1));
    scale=Number.isFinite(msg.scale)&&(msg.scale as number)>.05&&(msg.scale as number)<4?msg.scale as number:Math.max(.1,width/1150);
    stripWidth=Number.isFinite(msg.stripWidth)?Math.max(0,Math.min(2048,Number(msg.stripWidth))):0;stripHeight=Number.isFinite(msg.stripHeight)?Math.max(0,Math.min(512,Number(msg.stripHeight))):0;selfName=typeof msg.selfName==='string'?msg.selfName.slice(0,24):'';
-   canvas.width=Math.ceil(Math.max(width,stripWidth)*ratio);canvas.height=Math.ceil((height+stripHeight)*ratio);visible=true;askSelf();load(msg.force===true);for(const key of pending.keys())sync(key);syncProgress();}
+   canvas.width=Math.ceil(Math.max(width,stripWidth)*ratio);canvas.height=Math.ceil((height+stripHeight)*ratio);const again=msg.repeat===true&&visible;visible=true;askSelf();if(again){draw();return;}load(msg.force===true);for(const key of pending.keys())sync(key);syncProgress();}
   if(msg.type==='scroll'&&visible){scroll=Math.max(0,Math.min(Math.max(0,contentHeight()-height),scroll-Number(msg.dy||0)));draw();}
   if(msg.type==='refresh'&&visible){load(true);for(const key of pending.keys())sync(key);syncProgress();}
  });
