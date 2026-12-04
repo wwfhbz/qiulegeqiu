@@ -779,7 +779,7 @@ export class MiniGameApp {
     {label:'刷新',run:()=>void this.board(offset)},
     {label:'下一页',disabled:nextOffset===null||state==='loading',run:()=>{if(nextOffset!==null)void this.board(nextOffset);}},
     {label:'关闭',run:()=>{this.boardRevision++;this.boardLoading=false;this.panel.close();}}
-   ],row=>{const card=rankingCard(row,endless);this.wx.showModal({title:card.name,content:`${card.rankLabel}\n最高分 ${card.score}\n游玩时长 ${playTime(row.duration_ms)}`,showCancel:false});});
+   ],row=>{const card=rankingCard(row,endless);this.wx.showModal({title:card.name,content:`${card.rankLabel}\n最高分 ${card.score}\n累计时长 ${playTime(row.total_duration_ms)}`,showCancel:false});});
   };
   show('loading',[],null,undefined,'正在连接星际榜单',false);
   try{const result=await this.api.request<{items:BestScore[];nextOffset:number|null}&LeaderboardMetadata>(`/leaderboard?offset=${offset}&limit=${pageSize}&board=${board}`);if(endless){assertEndlessBoard(result);}else assertGlobalBoard(result);

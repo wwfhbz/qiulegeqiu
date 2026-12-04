@@ -1,9 +1,9 @@
 import {star} from '../../src/online/ranking/Artwork';
-import {rounded,gradient,label,face,paintRow,TYPE} from '../../src/online/ranking/RowPaint';
+import {rounded,gradient,label,face,paintRow,TYPE,avatarRadius,nameOffset} from '../../src/online/ranking/RowPaint';
 import {RankingMotion,rankingCard,personalRanking,motionQuality,type RankingScore,type BoardState} from '../../src/online/ranking/Presentation';
 import {rankingFlowGeometry,playTime} from '../../src/online/ranking/ReferenceLayout';
 /** 2.47 global board: rank, player, score, play time only (stage / bricks dropped), and a plain title instead of the art. */
-export const GLOBAL_COLUMNS=[.12,.44,.22,.22] as const,GLOBAL_LABELS=['排名','玩家','最高分','游玩时长'] as const,TITLE_PIXELS=58;
+export const GLOBAL_COLUMNS=[.12,.44,.22,.22] as const,GLOBAL_LABELS=['排名','玩家','最高分','累计时长'] as const,TITLE_PIXELS=58;
 import type {CanvasSurface} from '../../src/platform/Contracts';
 import {inside,type Rect} from './Layout';
 import type {AvatarCache} from './social/AvatarCache';
@@ -52,7 +52,7 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
   {const hy=ty+s.headerPixels/s.scale/2,title=this.view.friends?.title??(this.view.board==='endless'?'无尽排行榜':'全球排行榜'),size=TYPE.title*u;c.font=`900 ${size}px "Microsoft YaHei",sans-serif`;const tw=Math.min(R.width*.6,c.measureText(title).width||title.length*size);
    label(c,title,R.width/2,hy,R.width*.6,size,'#FFE27A');c.strokeStyle='rgba(255,226,122,.55)';c.lineWidth=2*u;[-1,1].forEach(k=>{const a=R.width/2+k*(tw/2+14*u),b=R.width/2+k*(tw/2+14*u+70*u);c.beginPath();c.moveTo(a,hy);c.lineTo(b,hy);c.stroke();c.fillStyle='#FFE27A';c.beginPath();c.arc(a,hy,3*u,0,Math.PI*2);c.fill();});}
   rounded(c,R.header,28,gradient(c,R.header.y,R.header.height,['#302665','#141b4f']),'#5f53b1');let column=R.header.x;
-  const fr=this.view.friends,heads=fr?.labels??GLOBAL_LABELS,cols=fr?.columns??GLOBAL_COLUMNS;heads.forEach((text,i)=>{const w=cols[i]*R.header.width;label(c,text,column+w/2,R.header.y+R.header.height/2,w-8,TYPE.head*u,'#c8d6ff');column+=w;});
+  const fr=this.view.friends,heads=fr?.labels??GLOBAL_LABELS,cols=fr?.columns??GLOBAL_COLUMNS;heads.forEach((text,i)=>{const w=cols[i]*R.header.width;const nx=i===1?column+nameOffset(avatarRadius(s.rowHeight(6),false)):column+w/2;label(c,text,nx,R.header.y+R.header.height/2,w-8,TYPE.head*u,'#c8d6ff',i===1?'left':'center');column+=w;});
   c.save();c.beginPath();c.rect(R.body.x-5,R.body.y-5,R.body.width+10,R.body.height+10);c.clip();let y=R.body.y-this.scrollY;
   this.contentHeight=this.view.items.reduce((sum,row)=>sum+s.rowHeight(row.rank)+6/s.scale,0);
   if(fr){this.contentHeight=0;}
@@ -71,7 +71,7 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
    p.cells.forEach(([k,v],i)=>{const w=my.width/Math.max(1,p.cells.length),x=my.x+w*i+6*u;label(c,k,x,my.y+55*u,w-10*u,TYPE.cardKey*u,'#b9add2','left');label(c,v,x,my.y+75*u,w-10*u,TYPE.cardValue*u,'#fff0bd','left');});}
   else{this.face(c,this.view.best?.avatar_url,my.x+18*u,my.y+24*u,12*u);
   label(c,me.title,my.x+40*u,my.y+17*u,my.width-50*u,TYPE.cardTitle*u,'#ffe6ac','left');
-  if(this.view.best){const d=rankingCard(this.view.best,this.view.board==='endless');label(c,d.name,my.x+40*u,my.y+35*u,my.width-50*u,TYPE.cardName*u,'#d8c5ef','left',true);const values=[d.score,playTime(this.view.best.duration_ms)];values.forEach((value,i)=>{const w=my.width/2,x=my.x+w*i+6*u;label(c,GLOBAL_LABELS[i+2],x,my.y+55*u,w-10*u,TYPE.cardKey*u,'#b9add2','left');label(c,value,x,my.y+75*u,w-10*u,TYPE.cardValue*u,'#fff0bd','left');});}
+  if(this.view.best){const d=rankingCard(this.view.best,this.view.board==='endless');label(c,d.name,my.x+40*u,my.y+35*u,my.width-50*u,TYPE.cardName*u,'#d8c5ef','left',true);const values=[d.score,playTime(this.view.best.total_duration_ms)];values.forEach((value,i)=>{const w=my.width/2,x=my.x+w*i+6*u;label(c,GLOBAL_LABELS[i+2],x,my.y+55*u,w-10*u,TYPE.cardKey*u,'#b9add2','left');label(c,value,x,my.y+75*u,w-10*u,TYPE.cardValue*u,'#fff0bd','left');});}
   else label(c,me.message,my.x+8*u,my.y+65*u,my.width-16*u,TYPE.cardName*u,'#d1c1e5','left');}
   const navWidth=R.width-24*u,navX=12*u,nav=this.actions.filter(a=>a.label!=='关闭'&&!a.tab),slots=Math.max(3,nav.length);nav.forEach((a,i)=>{const rect={x:navX+i*navWidth/slots,y:R.navY,width:navWidth/slots-8*u,height:44*u};rounded(c,rect,12,a.disabled?'#192253':'#263c85','#7792e5');label(c,a.label,rect.x+rect.width/2,rect.y+22*u,rect.width-12*u,TYPE.nav*u,a.disabled?'#6f75a0':'#e7f0ff');if(!a.disabled){const hit=screen(rect);hit.y-=Math.max(0,(44-hit.height)/2);hit.height=Math.max(44,hit.height);this.hits.push({rect:hit,run:a.run});}});
   const exit=this.actions.find(a=>a.label==='关闭');if(exit){const cx=R.width-23*u,cy=23*u;c.beginPath();c.arc(cx,cy,18*u,0,Math.PI*2);c.fillStyle='#344b8b';c.fill();c.lineWidth=1.5*u;c.strokeStyle='#c6d9ff';c.stroke();label(c,'×',cx,cy,34*u,28*u,'#e8fcff');this.hits.push({rect:screen({x:cx-22*u,y:cy-22*u,width:44*u,height:44*u}),run:exit.run});}
@@ -79,6 +79,6 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
   c.restore();
  }
  private row(c:CanvasRenderingContext2D,row:RankingScore,r:Rect,phase:number,quality:string){const d=rankingCard(row,this.view.board==='endless'),u=1/this.scale;
-  paintRow(c,r,{rank:d.rank,name:d.name,avatar:this.avatars?.get(row.avatar_url),cells:[{text:d.score,main:true},{text:playTime(row.duration_ms)}]},GLOBAL_COLUMNS,u,phase,quality);
+  paintRow(c,r,{rank:d.rank,name:d.name,avatar:this.avatars?.get(row.avatar_url),cells:[{text:d.score,main:true},{text:playTime(row.total_duration_ms)}]},GLOBAL_COLUMNS,u,phase,quality);
  }
 }
