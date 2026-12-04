@@ -14,8 +14,6 @@ export interface Wx {
  getOpenDataContext?():OpenContext;
  canIUse?(name:string):boolean;
  createUserInfoButton?(options:{type:'text';text:string;withCredentials:false;style:{left:number;top:number;width:number;height:number;lineHeight:number;backgroundColor:string;color:string;textAlign:'center';fontSize:number;borderRadius:number}}):NativeUserButton;
- chooseMedia?(options:{count:1;mediaType:['image'];sourceType:['album'];success:(r:{tempFiles:{tempFilePath:string}[]})=>void;fail:()=>void}):void;
- getFileSystemManager?():{saveFile(options:{tempFilePath:string;success:(r:{savedFilePath:string})=>void;fail:()=>void}):void};
  createCanvas():Canvas;
  createImage?():{src:string;width?:number;height?:number;onload?:(()=>void)|null;onerror?:(()=>void)|null};
  getDeviceInfo?():{benchmarkLevel?:number;platform?:string};
@@ -43,7 +41,11 @@ export interface Wx {
  createRewardedVideoAd?(options:{adUnitId:string}):RewardedVideoAd;
  createInterstitialAd?(options:{adUnitId:string}):InterstitialAd;
  createBannerAd?(options:{adUnitId:string;adIntervals?:number;style:{left:number;top:number;width:number}}):BannerAd;
- getLaunchOptionsSync?():{query?:Record<string,string>};
+ getLaunchOptionsSync?():{query?:Record<string,string>;scene?:number};
+ /** 2.46: 分享到朋友圈 card (title / imageUrl / query string). */
+ onShareTimeline?(fn:()=>{title:string;imageUrl?:string;query?:string}):void;
+ /** 2.46: 游戏圈 entry (native button over the canvas). */
+ createGameClubButton?(options:{type:'image';icon:'green'|'white'|'dark'|'light';style:{left:number;top:number;width:number;height:number}}):{show?():void;hide?():void;destroy():void};
 }
 export interface RewardedVideoAd {load():Promise<unknown>;show():Promise<unknown>;onClose(fn:(r?:{isEnded?:boolean})=>void):void;onError(fn:(e:{errCode?:number;errMsg?:string})=>void):void;onLoad?(fn:()=>void):void}
 export interface InterstitialAd {load?():Promise<unknown>;show():Promise<unknown>;onClose?(fn:()=>void):void;onError?(fn:(e:{errCode?:number})=>void):void}

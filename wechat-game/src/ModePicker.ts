@@ -29,7 +29,9 @@ export function modePickerLayout(width:number,height:number,top:number,bottom:nu
  // The version footer only shows when it fits below the advisory (small phones drop it).
  // 福利 gift key at the top right (clear of the hero, which is centred).
  const welfare={x:width-side-52,y:top+4,width:52,height:56};
- return {hero:heroRect,logoY,tagY:tagH?tagY:undefined,rows,map,tools,healthY,welfare,footY:y+12<=bottom?Math.min(bottom-8,y+6):undefined,tight,compact:false};
+ // 2.46 游戏圈 at the top left, mirroring the gift: WeChat's native icon button sits on `club`, the label is drawn below.
+ const club={x:side+6,y:top+10,width:40,height:40};
+ return {hero:heroRect,logoY,tagY:tagH?tagY:undefined,rows,map,tools,healthY,welfare,club,footY:y+12<=bottom?Math.min(bottom-8,y+6):undefined,tight,compact:false};
 }
 
 /**
@@ -152,7 +154,7 @@ export function drawResultPage(c:CanvasRenderingContext2D,width:number,height:nu
  c.restore();
 }
 
-export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:number,v:ReturnType<typeof modePickerLayout>,selected:number,muted:boolean,now=0,stars='0/36',shards=0,welfareDot=false,netStatus=''){
+export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:number,v:ReturnType<typeof modePickerLayout>,selected:number,muted:boolean,now=0,stars='0/36',shards=0,welfareDot=false,netStatus='',club=false){
  c.save();backdrop(c,width,height,now);
  // Hero: a little arena with a brick dome, a bouncing ball, a sliding paddle and an orbiting spark.
  const h=v.hero,cx=h.x+h.width/2,cy=h.y+h.height/2,r=h.width/2;
@@ -184,6 +186,7 @@ export function drawModePicker(c:CanvasRenderingContext2D,width:number,height:nu
  // Shard count on the 皮肤 key, always in sight.
  const skin=v.tools[1];if(skin)shardChip(c,skin.x+skin.width-10,skin.y-4,shards,18);
  drawGift(c,v.welfare,welfareDot,now);
+ if(club)canvasText(c,'游戏圈',v.club.x+v.club.width/2,v.club.y+v.club.height+14,64,13,'#BFEFD9','center');
  HEALTH_ADVICE.forEach((line,i)=>canvasText(c,line,width/2,v.healthY+7+i*14,width-32,10,'rgba(200,210,235,.62)','center'));
  // 2.29: the footer says whether progress is backed up (online) or kept on this phone only.
  if(v.footY!==undefined)canvasText(c,`${netStatus||'每局结束后可重新选择模式'} · V${MINIGAME_VERSION}`,width/2,v.footY,width-40,11,netStatus.startsWith('已联网')?'#7FF5D6':OCEAN.colors.muted,'center');

@@ -74,6 +74,7 @@ import type {WelfareView,WelfareTab} from './WelfareView';
 import type {CollectionView} from './Collection';
 import {LEVELS,CHAPTER_SIZE,CHAPTERS} from '../../src/Levels';
 import type {Wx,Canvas,Config,TouchEvent} from './Platform';
+import {GameClub} from './GameClub';
 interface Region {code:string;prefix:string;name:string;hasChildren:boolean;path:string}
 // This ID is only an idempotency key, never an authentication credential.
 function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return (c==='x'?n:(n&3)|8).toString(16);});}
@@ -96,7 +97,10 @@ export class MiniGameApp {
   // 2.25 artwork skins (painted fallback until each image has loaded).
   loadSkinArt('assets/skins/',()=>wx.createImage?.());
   this.ctx=context(this.canvas);context(this.arena);context(cache);
-  this.api=new WechatApi(wx,config);this.profile=new Profile(wx);this.panel.avatars=new AvatarCache(()=>wx.createImage?.());
+  this.api=new WechatApi(wx,config);this.profile=new Profile(wx);
+  // 2.46: opened from a 朋友圈 share (scene 1155) the game runs in WeChat's single-page preview: no login, ranking or 游戏圈.
+  try{this.timelinePreview=wx.getLaunchOptionsSync?.().scene===1155;}catch{/* optional API */}
+  this.club=new GameClub(wx);this.panel.club=this.club.supported&&!this.timelinePreview;this.panel.avatars=new AvatarCache(()=>wx.createImage?.());
   // 2.32 新手引导: players who already finished a run skip the hands-on first-run steps.
   this.cloud=new CloudSync(wx,this.api);
   this.game=new Game(undefined,()=>{},undefined,this.platform.createAudio());
@@ -140,24 +144,25 @@ export class MiniGameApp {
   // 2.30.1: online is the default — nothing stored yet still means on (WeChat's privacy popup confirms it on the first run).
   {const v=this.platform.read(NET_KEY),old=this.platform.read(NET_KEY_V1);this.netConsent=v==='on'?v:old==='on'||this.api.authenticated?'on':undefined;if(v==='off')this.platform.write(NET_KEY,'');if(this.netConsent&&v!==this.netConsent)this.platform.write(NET_KEY,this.netConsent);this.offlinePreference=false;}
   if(this.api.authenticated)void this.cloudSave.sync();
-  else if(this.netConsent==='on')void this.loginWithPrivacy().catch(e=>{this.loginError=(e as Error).message||'未知原因';/* the next run or launch tries again */});
+  else if(this.netConsent==='on'&&!this.timelinePreview)void this.loginWithPrivacy().catch(e=>{this.loginError=(e as Error).message||'未知原因';/* the next run or launch tries again */});
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
   wx.onHide(()=>this.hide());wx.onShow(()=>{this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();void this.flushOffline();});wx.onWindowResize?.(()=>this.resize());
   this.watchUpdates();
-  wx.showShareMenu({menus:['shareAppMessage']});wx.onShareAppMessage(()=>this.shareData());if(typeof setTimeout==='function')setTimeout(()=>this.makeShareImage(),1500);else this.makeShareImage();// after the arena has been drawn once
+  wx.showShareMenu({menus:['shareAppMessage','shareTimeline']});wx.onShareAppMessage(()=>this.shareData());
+  wx.onShareTimeline?.(()=>{const d=this.shareData();return {title:d.title,imageUrl:d.imageUrl,query:d.query};});if(typeof setTimeout==='function')setTimeout(()=>this.makeShareImage(),1500);else this.makeShareImage();// after the arena has been drawn once
  }
  resize(){this.profile?.clearButton();const w=this.wx.getWindowInfo();const menu=this.wx.getMenuButtonBoundingClientRect?.();this.view=layout(w.windowWidth,w.windowHeight,w.safeArea?.top,w.safeArea?.bottom,menu?.bottom,menu?.top,menu?.left);this.dpr=Math.min(w.pixelRatio||1,2);
   this.canvas.width=Math.round(w.windowWidth*this.dpr);this.canvas.height=Math.round(w.windowHeight*this.dpr);this.backgroundFill=undefined;this.renderer.resize();}
  run(){this.platform.start(now=>this.frame(now));}
- dispose(){this.profile.clearButton();this.panel.close();this.platform.dispose();this.renderer.dispose();this.game.dispose();}
- hide(){void this.cloudSave?.push(true);this.profile.clearButton();this.panel.friend?.hide();this.platform.suspend();this.game.audio.suspend();this.active=false;this.previous=0;this.touch=undefined;this.steer.end();this.game.pause();if(this.online)void this.sync.flush().catch(()=>{});}
+ dispose(){this.club?.dispose();this.profile.clearButton();this.panel.close();this.platform.dispose();this.renderer.dispose();this.game.dispose();}
+ hide(){this.club?.place();void this.cloudSave?.push(true);this.profile.clearButton();this.panel.friend?.hide();this.platform.suspend();this.game.audio.suspend();this.active=false;this.previous=0;this.touch=undefined;this.steer.end();this.game.pause();if(this.online)void this.sync.flush().catch(()=>{});}
  frame(now:number){if(!this.active)return;void this.cloudSave.push();if(this.updateReady&&!this.updatePrompted)this.promptUpdate();if(this.panel.title!=='我的资料'&&this.panel.title!==BOARD_OFFER_TITLE)this.profile.clearButton();if(Date.now()-this.offlineTried>OFFLINE_RETRY_MS)void this.flushOffline();const t0=this.touch;setPressPoint(t0&&!t0.moved&&!t0.drag&&!this.tipTouch?{x:t0.x,y:t0.y}:undefined);const dt=this.previous?Math.min(.1,Math.max(0,(now-this.previous)/1000)):0;this.previous=now;
   // Before the first choice the picker stays up; if another panel closes over it, show it again.
   if(this.picking&&!this.panel.open)this.modePicker();
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
   else if(this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='levelComplete'||this.game.state==='gameOver')){if(this.game.state==='gameOver'&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);}if(!this.guide)this.practicePanel();}
   else if(!this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='gameOver'||this.game.state==='victory')&&this.lastEnd===this.game.journal.generation)this.resultPage();
-  this.game.update(dt);this.tutorialTick();this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.panel.netStatus=this.netStatus;this.draw(now);this.drawShardPop();
+  this.game.update(dt);this.tutorialTick();this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.panel.netStatus=this.netStatus;this.draw(now);this.placeClub();this.drawShardPop();
   if(!this.game.practice&&(this.game.state==='gameOver'||this.game.state==='victory')&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.result();}
   // The banner lives only at the bottom of the result page, never during play.
   if(this.panel.resultView&&!this.guide)this.ads.showBanner(this.view.width,this.view.height,this.view.bottom);else this.ads.hideBanner();
@@ -540,7 +545,7 @@ export class MiniGameApp {
   catch(error){const e=error as WechatTransportError;this.loginError=e.message;if(e instanceof WechatTransportError)logTransport(e,'ball.gmgnclaw.com');if(explicitPrivacyDenial({errMsg:e.errMsg})){this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');return 'off';}this.wx.showModal({title:'隐私授权未完成',content:this.loginError+'；未保存为永久单机设置，可在设置中重试。',showCancel:false});return undefined;}}
  /** Online status for the mode picker footer. */
  private get netStatus(){const waiting=this.offlineRuns?.count??0;return (waiting&&this.netConsent!=='off'?`待补传 ${waiting} 局 · `:'')+this.netStatusBase;}
- private get netStatusBase(){return this.netConsent!=='off'?(this.api.authenticated?'已联网 · 进度云端备份':this.loginError?'联网未成功 · 可在设置中重新登录':this.netConsent===undefined?'联网已开启 · 开局时自动登录':'联网已开启 · 连接后自动备份'):'单机模式 · 进度只存本机';}
+ private get netStatusBase(){if(this.timelinePreview)return '朋友圈预览 · 点底部「前往小游戏」解锁排行榜与存档';return this.netConsent!=='off'?(this.api.authenticated?'已联网 · 进度云端备份':this.loginError?'联网未成功 · 可在设置中重新登录':this.netConsent===undefined?'联网已开启 · 开局时自动登录':'联网已开启 · 连接后自动备份'):'单机模式 · 进度只存本机';}
  /** A WeChat callback that never answers (seen in the dev tools and while a privacy guide is under review) must not lock the game. */
  private within<T>(work:Promise<T>,ms:number,message:string){return new Promise<T>((resolve,reject)=>{const t=setTimeout(()=>reject(Error(message)),ms);work.then(v=>{clearTimeout(t);resolve(v);},e=>{clearTimeout(t);reject(e);});});}
  /** 2.29.4: why the last login failed (shown in settings with a retry), cleared on success. */
@@ -618,6 +623,9 @@ export class MiniGameApp {
  }
  /** The mode picker panel; it has no close button, so a mode must be chosen to play. */
  /** Full-screen pages (mode picker and result page) cover the game, HUD and top bar. */
+ /** 2.46 游戏圈: WeChat's native button only while the main screen is on top (no guide, dialog or other page over it). */
+ private club!:GameClub;private timelinePreview=false;
+ private placeClub(){this.club.place(this.panel.club&&this.active&&this.panel.title==='选择游戏模式'&&!this.guide&&!this.busy?this.panel.pickerClub:undefined);}
  private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection||!!this.panel.welfare;}
  private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：两章 24 关逐关突破 · 失败了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
   {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
@@ -668,7 +676,7 @@ export class MiniGameApp {
   * 2.36: the first tap on 排行榜 (top bar, picker or result page) offers WeChat's avatar + nickname before the board
   * opens — at most once a day (2.44; it used to be once ever) until the player accepts, and it can always be refused.
   */
- private openBoard(){const known=this.profile.data.wechat?.nickname;let asked=false;try{asked=this.platform.read(BOARD_ASK_KEY)===dayKey();}catch{/* treat as not asked */}
+ private openBoard(){if(this.timelinePreview){this.toast('朋友圈预览中不能看排行榜，请点底部「前往小游戏」');return;}const known=this.profile.data.wechat?.nickname;let asked=false;try{asked=this.platform.read(BOARD_ASK_KEY)===dayKey();}catch{/* treat as not asked */}
   if(known||asked||!this.wx.createUserInfoButton){void this.board();return;}
   try{this.platform.write(BOARD_ASK_KEY,dayKey());}catch{/* the offer may then repeat; harmless */}
   this.game.pause();let settled=false;const title=BOARD_OFFER_TITLE;
@@ -795,7 +803,7 @@ export class MiniGameApp {
  private async shareScore(){if(this.sharing||(this.game.state!=='gameOver'&&this.game.state!=='victory'))return;this.sharing=true;try{const data=await scoreShare(this.wx,{mode:this.game.mode,score:this.game.score.total,detail:this.shareDetail()},this.shareScene());this.wx.shareAppMessage(data);}catch{this.toast('分享暂不可用，可继续游戏');}finally{this.sharing=false;}}
  private friendMode:SocialMode='endless';
  /** 2.40 friend board: the global board's look, tabs 好友·无尽 / 好友·闯关; no settings button (WeChat's own ··· → 设置 still works). */
- private friends(mode:SocialMode=this.friendMode){this.friendMode=mode;
+ private friends(mode:SocialMode=this.friendMode){if(this.timelinePreview){this.toast('朋友圈预览中不能看好友榜，请点底部「前往小游戏」');return;}this.friendMode=mode;
   this.game.pause();this.boardRevision++;this.boardLoading=false;
   const access=new FriendAccess(this.wx);let accessRevision=0;
   const apply=(ok:boolean)=>{if(this.panel.friend!==friend||!this.active)return;if(ok){friend.allow();void this.cloud.retry();this.postFriendProgress(true);}else friend.block(access.message);};
