@@ -46,7 +46,7 @@ it('2.42 好友·无尽：微信拒绝旧的带点版本键时自动改用新键
   getFriendCloudStorage:o=>{calls.push(['friend',...o.keyList]);if(bad(o.keyList))return o.fail(fail);o.success({data:friends});}};
  createOpenDataRuntime(wx);
  message({type:'show',mode:'endless',width:340,height:400,ratio:2,scale:.28});
- expect(calls.filter(c=>c[0]==='friend').map(c=>c.length-1)).toEqual([2,1]);// 2 keys, then the plain key alone
+ expect(calls.filter(c=>c[0]==='friend').map(c=>c.length-1)).toEqual([3,2]);// 2.45: one read for both tabs (3 keys), then the plain key + progress
  expect(f.texts).toContain('好友甲');expect(f.texts).toContain('9,000');expect(f.texts.some(t=>t.includes('微信接口失败'))).toBe(false);
  // The sync keeps the higher legacy best and writes it to the plain key (never lower).
  message({type:'sync-best',mode:'endless',score:1000,stage:3,rulesVersion:'endless-1.3.0-3l-sink-v4'});
