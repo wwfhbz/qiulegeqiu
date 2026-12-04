@@ -36,10 +36,6 @@ export interface Wx {
  createWebAudioContext?():AudioContext;
  vibrateShort?(options:{type?:'heavy'|'medium'|'light';fail?:()=>void}):void;
  requirePrivacyAuthorize?(options:{success:()=>void;fail:(error?:unknown)=>void}):void;
- /** 2.47 custom privacy popup. */
- onNeedPrivacyAuthorization?(fn:(resolve:(r:{event:'exposureAuthorization'|'agree'|'disagree';buttonId?:string})=>void,info?:{referrer?:string})=>void):void;
- openPrivacyContract?(options:{success?:()=>void;fail?:(error?:unknown)=>void}):void;
- getPrivacySetting?(options:{success:(r:{needAuthorization:boolean;privacyContractName?:string})=>void;fail?:(error?:unknown)=>void}):void;
  /** We分析 custom events (anonymous operation stats; each event id must be declared in the mini-game admin). */
  reportEvent?(eventId:string,data:Record<string,string|number>):void;
  createRewardedVideoAd?(options:{adUnitId:string}):RewardedVideoAd;
