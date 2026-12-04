@@ -23,7 +23,7 @@ export class FriendBoard {
   * lost (the board stayed on 正在读取 until another tab was tapped). The same 'show' is sent again a few times shortly
   * after; the open-data side treats a repeat as a redraw from its cache.
   */
- private shownAt=0;private resent=0;private lastShow?:Record<string,unknown>;static readonly RESEND_MS=[300,1000,2500] as const;
+ private shownAt=0;private resent=0;private lastShow?:Record<string,unknown>;static readonly RESEND_MS=[300,1000,2500,5000] as const;
  constructor(private wx:Wx,readonly mode:SocialMode,private actions:FriendActions,avatars?:AvatarCache,cacheFactory?:()=>CanvasSurface){socialEnvironment(wx);try{this.open=wx.getOpenDataContext?.();}catch(e){socialLog('getOpenDataContext',e,mode);}
   const view:RankingView={state:'ready',items:FRAME_ROWS as RankingView['items'],offset:0,nextOffset:null,friends:{title:'好友排行榜',labels:FRIEND_LABELS[mode],columns:FRIEND_COLUMNS[mode],personal:actions.personal(mode)}};
   this.frame=new RankingCanvas(view,[

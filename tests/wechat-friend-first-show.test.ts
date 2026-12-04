@@ -19,7 +19,18 @@ it('2.49.1 手机上开放数据域还没就绪时第一次 show 丢失：主域
  createOpenDataRuntime(owx);ready=true;expect(reads).toEqual([]);
  vi.advanceTimersByTime(300);f.texts.length=0;board.draw(c,390,80,800,2);
  expect(sent.filter(m=>m.type==='show')).toHaveLength(2);expect(reads).toEqual(['friend']);expect(f.texts).toContain('阿星');
- // Later repeats only redraw: no extra WeChat reads, and they stop after three.
+ // Later repeats only redraw: no extra WeChat reads, and they stop after four.
  for(let i=0;i<5;i++){vi.advanceTimersByTime(1000);board.draw(c,390,80,800,2);}
- expect(sent.filter(m=>m.type==='show')).toHaveLength(4);expect(reads).toEqual(['friend']);
+ expect(sent.filter(m=>m.type==='show')).toHaveLength(5);expect(reads).toEqual(['friend']);
+});
+it('2.49.2 好友读取与最佳成绩同步不再同时调用微信：好友读取排在最前，写入等它结束',()=>{
+ const f=wxFixture(390,844),shared=f.wx.createCanvas();let listener:(m:Record<string,unknown>)=>void=()=>{};const log:string[]=[];let open=0,maxOpen=0;const later:(()=>void)[]=[];
+ const call=(name:string,done:()=>void)=>{log.push(name);open++;maxOpen=Math.max(maxOpen,open);later.push(()=>{open--;done();});};
+ const owx:OpenWx={getSharedCanvas:()=>shared,onMessage:fn=>{listener=fn;},getUserCloudStorage:o=>call('getUser',()=>o.success({KVDataList:[]})),setUserCloudStorage:o=>call('setUser',()=>o.success()),
+  getFriendCloudStorage:o=>call('getFriend',()=>o.success({data:[{openid:'a',nickname:'阿星',avatarUrl:'',KVDataList:[{key:o.keyList[0],value:rec(1)}]}]})),createImage:()=>({src:''})};
+ createOpenDataRuntime(owx);
+ listener({type:'sync-best',mode:'endless',score:500,rulesVersion:'endless-1.3.0-3l-sink-v4',stage:2,durationMs:30000});
+ listener({type:'show',mode:'endless',width:300,height:400,ratio:1,scale:.3});
+ while(later.length)later.shift()!();
+ expect(maxOpen).toBe(1);expect(log[0]).toBe('getUser');expect(log[1]).toBe('getFriend');expect(log).toContain('setUser');expect(f.texts).toContain('阿星');
 });
