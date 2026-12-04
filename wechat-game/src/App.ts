@@ -18,7 +18,7 @@ import {VIEW,viewX,viewFraction} from '../../src/Viewport';
 const MODE_KEY='qiulegeqiu:wechat-mode:v1';
 /** 2.30.1: v2 key. A stored v1 'off' is ignored: 2.29.x could store it when WeChat's dialog failed (not a real choice). */
 /** 2.30.2: the global leaderboard shows 8 rows per page. */
-export const RANKING_PAGE_SIZE=8;
+export const RANKING_PAGE_SIZE=10;
 const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=WX_LOGIN_BUDGET_MS;
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
 const CONSENT_TIMEOUT_MS=30000;
@@ -75,6 +75,7 @@ import type {CollectionView} from './Collection';
 import {LEVELS,CHAPTER_SIZE,CHAPTERS} from '../../src/Levels';
 import type {Wx,Canvas,Config,TouchEvent} from './Platform';
 import {GameClub} from './GameClub';
+import {playTime} from '../../src/online/ranking/ReferenceLayout';
 interface Region {code:string;prefix:string;name:string;hasChildren:boolean;path:string}
 // This ID is only an idempotency key, never an authentication credential.
 function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return (c==='x'?n:(n&3)|8).toString(16);});}
@@ -82,7 +83,6 @@ function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/
 export class MiniGameApp {
  readonly game:Game;readonly progress:CampaignProgress;readonly shards!:ShardWallet;readonly wardrobe!:Wardrobe;readonly cloudSave!:CloudSave;readonly tutorial!:Tutorial;readonly inventory!:Inventory;readonly daily!:DailyBonus;readonly analytics:Analytics;private readonly rewardGate=new RewardGate();readonly api:WechatApi;readonly panel=new Panel();readonly canvas:Canvas;
  readonly platform:WechatPlatform;readonly profile:Profile;private cloud:CloudSync;private scoreShareImage?:string;private sharing=false;
- private rankingArt?:CanvasImageSource;
  private backgroundFill?:CanvasGradient|string;
  private arena:Canvas;private renderer:Renderer;private ctx:CanvasRenderingContext2D;private sync:ChallengeSync;
  private view=layout(375,667);private dpr=1;private previous=0;private active=true;private online=false;private offlinePreference=false;private busy=false;private lastEnd=-1;
@@ -93,7 +93,6 @@ export class MiniGameApp {
   this.platform=new WechatPlatform(wx);this.canvas=this.platform.createCanvas();this.arena=this.platform.createCanvas();const cache=this.platform.createCanvas();
   this.panel.configureRankingCache(()=>this.platform.createCanvas());
 
-  const rankingImage=wx.createImage?.();if(rankingImage){rankingImage.onload=()=>{this.rankingArt=rankingImage as unknown as CanvasImageSource;};rankingImage.src="assets/ranking-scene.jpg";}
   // 2.25 artwork skins (painted fallback until each image has loaded).
   loadSkinArt('assets/skins/',()=>wx.createImage?.());
   this.ctx=context(this.canvas);context(this.arena);context(cache);
@@ -243,7 +242,7 @@ export class MiniGameApp {
   iconButton(this.pauseKey,g.state==='paused'||this.menuOpen?'play':'pause',()=>this.menu());
   this.panel.screen={height:v.height,top:v.titleY,resultTop:v.top+8,muted:this.game.audio.muted};
   // Boards start below the WeChat capsule (its row stays clear), so their close keys never sit under it.
-  this.panel.draw(c,v.width,(this.panel.ranking||this.panel.friend)?v.titleY:v.hudY,v.bottom,now,g.state!=='paused',this.lowDevice||v.width<360,this.rankingArt,this.dpr);
+  this.panel.draw(c,v.width,(this.panel.ranking||this.panel.friend)?v.titleY:v.hudY,v.bottom,now,g.state!=='paused',this.lowDevice||v.width<360,undefined,this.dpr);
   // The guide also shows after a lost campaign level (no full-screen result page there).
   if(this.tutorial.active&&!this.panel.open&&!this.titleOpen)this.drawTutorial(c,now);
   if(this.guide)this.drawGuide(c,now);
@@ -780,7 +779,7 @@ export class MiniGameApp {
     {label:'刷新',run:()=>void this.board(offset)},
     {label:'下一页',disabled:nextOffset===null||state==='loading',run:()=>{if(nextOffset!==null)void this.board(nextOffset);}},
     {label:'关闭',run:()=>{this.boardRevision++;this.boardLoading=false;this.panel.close();}}
-   ],row=>{const card=rankingCard(row,endless);this.wx.showModal({title:card.name,content:`${card.rankLabel}\n最高总分 ${card.score}\n${endless?'最高阶段':'最高关卡'} ${card.level}\n消除砖块 ${card.bricks}\n最佳时间 ${card.time}`,showCancel:false});});
+   ],row=>{const card=rankingCard(row,endless);this.wx.showModal({title:card.name,content:`${card.rankLabel}\n最高分 ${card.score}\n最佳时间 ${playTime(row.duration_ms)}`,showCancel:false});});
   };
   show('loading',[],null,undefined,'正在连接星际榜单',false);
   try{const result=await this.api.request<{items:BestScore[];nextOffset:number|null}&LeaderboardMetadata>(`/leaderboard?offset=${offset}&limit=${pageSize}&board=${board}`);if(endless){assertEndlessBoard(result);}else assertGlobalBoard(result);

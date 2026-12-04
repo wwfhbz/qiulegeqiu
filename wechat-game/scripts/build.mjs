@@ -39,7 +39,7 @@ export async function buildWechatGame({configRoot=CLIENT_ROOT,development=false,
   if(Object.keys(open.metafile.inputs).some(p=>p.includes('server/')||p.includes('src/Game.ts')||p.includes('src/Api.ts')))throw Error('开放数据域不应包含主域游戏或身份模块');
   fs.mkdirSync(join(stage,'assets'),{recursive:true});
   // The ranking art ships as a JPEG (~140KB, the web PNG is 1.4MB); the image has no transparency.
-  fs.copyFileSync(join(CLIENT_ROOT,'assets/ranking-scene.jpg'),join(stage,'assets/ranking-scene.jpg'));
+  // 2.47: the ranking header picture is no longer shipped (plain title instead).
   // 2.25 artwork skins (transparent PNG sprites, ~60KB together), shared with the web build's public/skin-art.
   fs.mkdirSync(join(stage,'assets/skins'),{recursive:true});for(const f of fs.readdirSync(join(REPO_ROOT,'public/skin-art')).filter(f=>f.endsWith('.png')))fs.copyFileSync(join(REPO_ROOT,'public/skin-art',f),join(stage,'assets/skins',f));
   fs.writeFileSync(join(stage,'game.json'),JSON.stringify(gameConfig,null,2)+'\n');
