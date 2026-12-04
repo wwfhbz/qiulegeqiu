@@ -34,6 +34,8 @@ export class Panel {
  showWelfare(view:WelfareView,onHit:(id:string)=>void){this.show('福利中心',[],[]);this.welfare={view,onHit};}
  /** Red dot on the picker's 福利 key (something waits to be claimed). */
  welfareDot=false;
+ /** 2.46: the 游戏圈 label is drawn (the native button is placed by the App); `pickerClub` is where the button goes. */
+ club=false;pickerClub?:{x:number;y:number;width:number;height:number};
  /** 2.29 online status shown in the mode picker footer. */
  netStatus='';
  showCollection(view:CollectionView,onHit:(id:string)=>void){const scroll=this.collection?.view.tab===view.tab?this.collection.scroll:0;this.show('皮肤收藏馆',[],[]);this.collection={view,onHit,scroll,maxScroll:0};}
@@ -44,8 +46,8 @@ export class Panel {
  /** Star total shown on the mode picker's level-map button. */
  mapStars='0/36';
  showMap(actions:Action[],view:MapView){this.show('关卡地图',[],actions);this.mapView=view;}
- show(title:string,lines:string[],actions:Action[]){this.friend?.hide();this.friend=undefined;this.collection=undefined;this.welfare=undefined;this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;this.title=title;this.lines=lines;this.actions=actions;}
- close(){this.friend?.hide();this.friend=undefined;this.collection=undefined;this.welfare=undefined;this.title='';this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;}
+ show(title:string,lines:string[],actions:Action[]){this.pickerClub=undefined;this.friend?.hide();this.friend=undefined;this.collection=undefined;this.welfare=undefined;this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;this.title=title;this.lines=lines;this.actions=actions;}
+ close(){this.pickerClub=undefined;this.friend?.hide();this.friend=undefined;this.collection=undefined;this.welfare=undefined;this.title='';this.hits=[];this.ranking=undefined;this.resultView=undefined;this.reviveView=undefined;this.mapView=undefined;}
  showRanking(view:RankingView,actions:RankingAction[],inspect?:(row:import('../../src/online/ranking/Presentation').RankingScore)=>void){this.show('全球历史排行榜',[view.note||'',...view.items.map(row=>`${row.rank}. ${row.display_name} ${row.score}`)],actions);this.ranking=new RankingCanvas(view,actions,inspect,this.canvasFactory?()=>this.rankSurface??=this.canvasFactory!():undefined,this.avatars);}
  /** 2.31: shared avatar images for the global board (set by the app). */
  avatars?:import('./social/AvatarCache').AvatarCache;
@@ -71,7 +73,7 @@ export class Panel {
    const reward=this.resultView.reward&&by(this.resultView.reward);if(v.reward&&reward)this.hits.push({rect:v.reward,run:reward.run});
    ([[v.submit,'提交本次成绩'],[v.rows[0],'闯关模式'],[v.rows[1],'无尽模式'],[v.tools[0],'回到主界面'],[v.tools[1],'分享给好友']] as const).forEach(([rect,label])=>{const a=by(label);if(a)this.hits.push({rect,run:a.run});});return;}
   if(this.title==='选择游戏模式'){const sc=this.screen??{height:bottom,top,muted:false},v=modePickerLayout(width,sc.height,sc.top,bottom);
-   drawModePicker(c,width,sc.height,v,this.actions[1]?.label.startsWith('▶')?1:0,sc.muted,now,this.mapStars,this.shards,this.welfareDot,this.netStatus);
+   drawModePicker(c,width,sc.height,v,this.actions[1]?.label.startsWith('▶')?1:0,sc.muted,now,this.mapStars,this.shards,this.welfareDot,this.netStatus,this.club);this.pickerClub=v.club;
    [...v.rows,v.map,...v.tools,v.welfare].forEach((rect,i)=>{const a=this.actions[i];if(a)this.hits.push({rect,run:a.run});});return;}
   // Candy card (same family as the revive and result pages): dimmed game, rounded card, gold primary buttons.
   const screenH=this.screen?.height??bottom;c.fillStyle='rgba(3,5,12,.8)';c.fillRect(0,0,width,screenH);
