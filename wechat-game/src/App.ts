@@ -21,7 +21,7 @@ const MODE_KEY='qiulegeqiu:wechat-mode:v1';
 export const RANKING_PAGE_SIZE=8;
 const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=WX_LOGIN_BUDGET_MS;
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
-const CONSENT_TIMEOUT_MS=30000;
+const CONSENT_TIMEOUT_MS=30000,CUSTOM_CONSENT_TIMEOUT_MS=180000;
 const BOARD_OFFER_TITLE='用微信头像昵称上榜';
 const QLOGO=/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//,BOARD_NAME_SYNC_KEY='qiulegeqiu:wechat-board-name-sync:v1';
 /** 2.39: background retry of stored offline runs (hourly while open), at most one attempt per minute. */
@@ -75,6 +75,7 @@ import type {CollectionView} from './Collection';
 import {LEVELS,CHAPTER_SIZE,CHAPTERS} from '../../src/Levels';
 import type {Wx,Canvas,Config,TouchEvent} from './Platform';
 import {GameClub} from './GameClub';
+import {PrivacyPrompt} from './PrivacyPrompt';
 interface Region {code:string;prefix:string;name:string;hasChildren:boolean;path:string}
 // This ID is only an idempotency key, never an authentication credential.
 function clientId(){return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const n=Math.floor(Math.random()*16);return (c==='x'?n:(n&3)|8).toString(16);});}
@@ -100,6 +101,7 @@ export class MiniGameApp {
   this.api=new WechatApi(wx,config);this.profile=new Profile(wx);
   // 2.46: opened from a 朋友圈 share (scene 1155) the game runs in WeChat's single-page preview: no login, ranking or 游戏圈.
   try{this.timelinePreview=wx.getLaunchOptionsSync?.().scene===1155;}catch{/* optional API */}
+  this.privacy=new PrivacyPrompt(wx);
   this.club=new GameClub(wx);this.panel.club=this.club.supported&&!this.timelinePreview;this.panel.avatars=new AvatarCache(()=>wx.createImage?.());
   // 2.32 新手引导: players who already finished a run skip the hands-on first-run steps.
   this.cloud=new CloudSync(wx,this.api);
@@ -162,7 +164,7 @@ export class MiniGameApp {
   else if(this.game.awaitingRevive&&this.panel.title!==REVIVE_TITLE&&!this.busy)this.revivePanel();
   else if(this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='levelComplete'||this.game.state==='gameOver')){if(this.game.state==='gameOver'&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);}if(!this.guide)this.practicePanel();}
   else if(!this.game.practice&&!this.panel.open&&!this.busy&&(this.game.state==='gameOver'||this.game.state==='victory')&&this.lastEnd===this.game.journal.generation)this.resultPage();
-  this.game.update(dt);this.tutorialTick();this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.panel.netStatus=this.netStatus;this.draw(now);this.placeClub();this.drawShardPop();
+  this.game.update(dt);this.tutorialTick();this.haptics();this.checkTrialExpiry(now);this.earnPlayShards();if(this.online)this.sync.observe();if(!this.panel.ranking&&!this.panel.friend&&!this.titleOpen)this.renderer.draw(this.game.physics,this.game.state==='ready',now);this.panel.shards=this.shards.balance;this.panel.welfareDot=this.daily.pending();this.panel.netStatus=this.netStatus;this.draw(now);if(this.privacy.visible){if(this.game.state==='running'){this.game.pause();this.privacyPaused=true;}this.drawPrivacy(this.ctx);}this.placeClub();this.drawShardPop();
   if(!this.game.practice&&(this.game.state==='gameOver'||this.game.state==='victory')&&!this.game.awaitingRevive&&this.lastEnd!==this.game.journal.generation){this.lastEnd=this.game.journal.generation;this.result();}
   // The banner lives only at the bottom of the result page, never during play.
   if(this.panel.resultView&&!this.guide)this.ads.showBanner(this.view.width,this.view.height,this.view.bottom);else this.ads.hideBanner();
@@ -250,6 +252,8 @@ export class MiniGameApp {
  }
  private down(e:TouchEvent){
   if(this.touch)return;const t=e.changedTouches[0],point=t&&touchPoint(t);if(!point)return;this.game.audio.unlock();const {x,y}=point;
+  // 2.47: the privacy popup takes every touch (no paddle drag or panel tap under it).
+  if(this.privacy.visible){this.touch={id:t.identifier,x,y,mode:undefined,moved:false,lastY:y,drag:false};return;}
   // 2.32: a tip takes the whole tap; the skip link ends the guide.
   if(this.tutorial.tip&&!this.panel.open){this.touch={id:t.identifier,x,y,mode:undefined,moved:false,lastY:y,drag:false};this.tipTouch=true;return;}
   if(this.tutorial.step&&this.tutorialSkip&&inside(this.tutorialSkip,x,y)&&!this.panel.open){this.tutorial.skip();this.toast('已跳过新手引导，可在设置中重看');return;}
@@ -257,7 +261,7 @@ export class MiniGameApp {
   // Relative steering: touching never moves the paddle; sliding moves it by the same distance.
   if(this.touch.drag){this.steer.start(this.worldX(x));if(!this.busy&&!this.boardLoading&&!this.tutorial.holdsLaunch)startFromPlayfield(this.game,()=>void this.activate());}
  }
- private move(e:TouchEvent){
+ private move(e:TouchEvent){if(this.privacy.visible)return;
   const active=this.touch;if(!active)return;const t=e.touches.find(t=>t.identifier===active.id),point=t&&touchPoint(t);if(!point)return;
   if(Math.hypot(point.x-active.x,point.y-active.y)>(this.panel.title==='选择游戏模式'?18:8))active.moved=true;
   if(this.panel.open)this.panel.scroll(point.y-active.lastY,active.x,active.y);else if(active.drag)this.steer.move(this.worldX(point.x));active.lastY=point.y;
@@ -266,6 +270,7 @@ export class MiniGameApp {
   const active=this.touch;if(!active)return;const t=e.changedTouches.find(t=>t.identifier===active.id);if(!t)return;this.touch=undefined;this.steer.end();
   if(this.tipTouch){this.tipTouch=false;this.closeTip();return;}
   const point=touchPoint(t);if(!point||active.moved||active.drag)return;
+  if(this.privacy.visible){const hit=this.privacyHits.find(h=>inside(h.rect,active.x,active.y)&&inside(h.rect,point.x,point.y));hit?.run();return;}
   if(this.guide){this.guide=false;return;}
   if(active.mode){const tab=this.view.modeTabs.find(tab=>tab.mode===active.mode);if(tab&&inside(tab,point.x,point.y))void this.requestMode(active.mode);return;}
   // The pause key stays live over the menu: tapping it again closes the menu and resumes, like the web key.
@@ -496,6 +501,26 @@ export class MiniGameApp {
   // Skip link just under the score panel (clear of the top-bar keys), while the hands-on steps run.
   if(t.step){const r={x:v.width-96,y:v.hudY+v.hudHeight+8,width:84,height:30};c.fillStyle='rgba(255,255,255,.14)';c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,15);c.fill();c.font=`700 12px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#EAF6FF';c.fillText('跳过引导',r.x+r.width/2,r.y+r.height/2);this.tutorialSkip=r;}
   c.restore();}
+ /** 2.47 custom privacy popup (see PrivacyPrompt). The player reads the guide, then agrees or refuses; refusing keeps offline play. */
+ private privacy!:PrivacyPrompt;private privacyHits:{rect:{x:number;y:number;width:number;height:number};run:()=>void}[]=[];
+ /** While our own popup answers WeChat the player may read the guide for a while, so the consent wait is longer. */
+ private get consentTimeout(){return this.privacy?.enabled?CUSTOM_CONSENT_TIMEOUT_MS:CONSENT_TIMEOUT_MS;}
+ private drawPrivacy(c:CanvasRenderingContext2D){const v=this.view,p=this.privacy;c.save();c.setTransform(this.dpr,0,0,this.dpr,0,0);
+  c.fillStyle='rgba(3,5,12,.78)';c.fillRect(0,0,v.width,v.height);
+  const w=Math.min(330,v.width-32),h=268,x=(v.width-w)/2,y=Math.max(v.top+40,(v.height-h)/2);
+  c.fillStyle='#3A2A8A';c.beginPath();c.roundRect(x,y+5,w,h,22);c.fill();const bg=c.createLinearGradient(0,y,0,y+h);bg?.addColorStop(0,'#1B2052');bg?.addColorStop(1,'#10143A');c.fillStyle=bg||'#141A44';c.beginPath();c.roundRect(x,y,w,h,22);c.fill();c.strokeStyle='rgba(169,193,222,.45)';c.lineWidth=1.2;c.stroke();
+  c.font=`900 19px ${OCEAN.fonts.body}`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#FFFFFF';c.fillText('用户隐私保护提示',v.width/2,y+32,w-32);
+  ['感谢使用球球出击！','排行榜、好友榜和云存档需要使用你的','微信登录信息、头像昵称和朋友关系。','请阅读并同意'].forEach((line,i)=>canvasText(c,line,v.width/2,y+66+i*21,w-32,13,'#D6E2F5','center'));
+  const link={x:x+24,y:y+142,width:w-48,height:30};c.font=`800 14px ${OCEAN.fonts.body}`;c.fillStyle='#4FD5FF';c.fillText(p.contract,v.width/2,link.y+link.height/2,w-48);
+  canvasText(c,'拒绝也可以单机游玩，之后可随时在设置中开启',v.width/2,y+188,w-28,11,'#8E9BC0','center');
+  const bw=(w-24*2-12)/2,by=y+h-60,no={x:x+24,y:by,width:bw,height:42},yes={x:x+24+bw+12,y:by,width:bw,height:42};
+  c.fillStyle='#263C85';c.beginPath();c.roundRect(no.x,no.y,no.width,no.height,14);c.fill();c.font=`800 15px ${OCEAN.fonts.body}`;c.fillStyle='#E7F0FF';c.fillText('拒绝',no.x+no.width/2,no.y+21);
+  c.fillStyle='#FFC93A';c.beginPath();c.roundRect(yes.x,yes.y,yes.width,yes.height,14);c.fill();c.fillStyle='#5A2C00';c.fillText('同意',yes.x+yes.width/2,yes.y+21);
+  c.restore();
+  this.privacyHits=[{rect:link,run:()=>p.openContract()},{rect:no,run:()=>{p.disagree();this.privacyResume();}},{rect:yes,run:()=>{p.agree();this.privacyResume();}}];p.shown();}
+ /** The popup can open as a run starts (auto login): play waits under it and continues after the answer. */
+ private privacyPaused=false;
+ private privacyResume(){if(this.privacyPaused&&this.game.state==='paused'&&!this.panel.open)this.game.start();this.privacyPaused=false;this.previous=0;}
  private drawGuide(c:CanvasRenderingContext2D,now:number){
   const v=this.view,menu=this.wx.getMenuButtonBoundingClientRect?.(),tx=(menu?.left??v.width-95)+22,ty=(menu?.bottom??v.top+32)+6;
   c.save();c.fillStyle='rgba(3,5,12,.72)';c.fillRect(0,0,v.width,v.height);
@@ -541,7 +566,7 @@ export class MiniGameApp {
   */
  private async officialConsent():Promise<'on'|'off'|undefined>{
   if(!this.wx.requirePrivacyAuthorize){this.setNetConsent('on');return 'on';}
-  try{await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:e=>j(new WechatTransportError('requirePrivacyAuthorize',e,'PRIVACY'))})),CONSENT_TIMEOUT_MS,'timeout');this.setNetConsent('on');return 'on';}
+  try{await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:e=>j(new WechatTransportError('requirePrivacyAuthorize',e,'PRIVACY'))})),this.consentTimeout,'timeout');this.setNetConsent('on');return 'on';}
   catch(error){const e=error as WechatTransportError;this.loginError=e.message;if(e instanceof WechatTransportError)logTransport(e,'ball.gmgnclaw.com');if(explicitPrivacyDenial({errMsg:e.errMsg})){this.setNetConsent('off');this.toast('已进入单机模式，可在设置中开启联网');return 'off';}this.wx.showModal({title:'隐私授权未完成',content:this.loginError+'；未保存为永久单机设置，可在设置中重试。',showCancel:false});return undefined;}}
  /** Online status for the mode picker footer. */
  private get netStatus(){const waiting=this.offlineRuns?.count??0;return (waiting&&this.netConsent!=='off'?`待补传 ${waiting} 局 · `:'')+this.netStatusBase;}
@@ -550,7 +575,7 @@ export class MiniGameApp {
  private within<T>(work:Promise<T>,ms:number,message:string){return new Promise<T>((resolve,reject)=>{const t=setTimeout(()=>reject(Error(message)),ms);work.then(v=>{clearTimeout(t);resolve(v);},e=>{clearTimeout(t);reject(e);});});}
  /** 2.29.4: why the last login failed (shown in settings with a retry), cleared on success. */
  private loginError='';
- private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:e=>{const error=new WechatTransportError('requirePrivacyAuthorize',e,'PRIVACY');logTransport(error,'ball.gmgnclaw.com');j(error);}})),CONSENT_TIMEOUT_MS,'隐私授权未完成，本局可继续单机');
+ private async loginWithPrivacy(){if(this.wx.requirePrivacyAuthorize)await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:e=>{const error=new WechatTransportError('requirePrivacyAuthorize',e,'PRIVACY');logTransport(error,'ball.gmgnclaw.com');j(error);}})),this.consentTimeout,'隐私授权未完成，本局可继续单机');
   await this.within(this.api.login(),LOGIN_TIMEOUT_MS,'登录超时，本局可继续单机');this.loginError='';void this.cloudSave.sync();this.cloud.resume();void this.flushOffline();void this.ensureBoardProfile();}
  private modal(title:string,content:string,confirmText='确定',cancelText='取消',editable=false,initialValue=''){// wx.showModal fails outright on button texts over 4 characters.
   const four=(s:string)=>[...s].slice(0,4).join('');return new Promise<{confirm:boolean;content?:string}>(resolve=>this.wx.showModal({title,content:editable?initialValue:content,placeholderText:editable?content:undefined,confirmText:four(confirmText),cancelText:four(cancelText),editable,success:resolve,fail:()=>resolve({confirm:false})}));}
@@ -625,7 +650,7 @@ export class MiniGameApp {
  /** Full-screen pages (mode picker and result page) cover the game, HUD and top bar. */
  /** 2.46 游戏圈: WeChat's native button only while the main screen is on top (no guide, dialog or other page over it). */
  private club!:GameClub;private timelinePreview=false;
- private placeClub(){this.club.place(this.panel.club&&this.active&&this.panel.title==='选择游戏模式'&&!this.guide&&!this.busy?this.panel.pickerClub:undefined);}
+ private placeClub(){this.club.place(this.panel.club&&this.active&&this.panel.title==='选择游戏模式'&&!this.guide&&!this.busy&&!this.privacy.visible?this.panel.pickerClub:undefined);}
  private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection||!!this.panel.welfare;}
  private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：两章 24 关逐关突破 · 失败了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
   {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
@@ -740,7 +765,7 @@ export class MiniGameApp {
   finally{this.offlineBusy=false;this.refreshResult();}}
  private offlineBusy=false;
  /** Login for the background upload: no dialogs, and never flushes again from inside. */
- private async loginWithPrivacyQuiet(){if(this.wx.requirePrivacyAuthorize)await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:e=>j(new WechatTransportError('requirePrivacyAuthorize',e,'PRIVACY'))})),CONSENT_TIMEOUT_MS,'隐私授权未完成');
+ private async loginWithPrivacyQuiet(){if(this.wx.requirePrivacyAuthorize)await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:e=>j(new WechatTransportError('requirePrivacyAuthorize',e,'PRIVACY'))})),this.consentTimeout,'隐私授权未完成');
   await this.within(this.api.login(),LOGIN_TIMEOUT_MS,'登录超时');this.loginError='';}
  private get offlineRunReason(){if(this.offlinePreference)return '本机联网开关已关闭，可在设置中开启；本局未建立联网挑战，不能补传';return this.loginError?'本局开局联网未成功：'+this.loginError+'；未建立联网挑战的单机局不能补传，记录和本机进度保留，下局可重试':'本局未建立联网挑战，不能补传；当前登录成功也只适用于下一局。可在设置中检查联网状态';}
  private refreshResult(){if(this.panel.resultView)this.resultPage();}
