@@ -31,8 +31,9 @@ export function paintRow(c:CanvasRenderingContext2D,r:Box,row:RowContent,columns
  if(gold&&quality==='full'){c.save();c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,26);c.clip();c.globalAlpha=.08;c.fillStyle='#fffcca';const sx=r.x+((phase%5)/5)*(r.width+180)-180;c.fillRect(sx,r.y,100,r.height);c.restore();}
  let x=r.x;const centers=columns.map(part=>{const w=r.width*part,center=x+w/2;x+=w;return center;}),cy=r.y+r.height/2;
  badge(c,row.rank,centers[0],cy,135,honor?88:68,style.badge);
- const identityX=r.x+r.width*columns[0];face(c,row.avatar,identityX+40,cy,honor?34:30);
- label(c,row.name,identityX+83,cy,r.width*columns[1]-90,Math.max(30,10*u),'#fff5e6','left',true);
+ // 2.47: bigger avatar and name (they were hard to read on phones).
+ const fr=Math.min(r.height*.4,honor?46:42),identityX=r.x+r.width*columns[0];face(c,row.avatar,identityX+fr+6,cy,fr);
+ label(c,row.name,identityX+fr*2+20,cy,r.width*columns[1]-fr*2-26,Math.max(40,14*u),'#fff5e6','left',true);
  row.cells.forEach((cell,i)=>{const col=i+2;if(col>=columns.length)return;const w=r.width*columns[col];
   label(c,cell.text,centers[col],cy,w-10,cell.main?(honor?Math.max(44,13*u):Math.max(36,12*u)):Math.max(34,10*u),cell.main?style.score:'#fff6e5');});
  if(gold){const amount=quality==='full'?3:1;for(let i=0;i<amount;i++)star(c,i===0?r.x+5:i===1?r.x+r.width-5:r.x+r.width*.55,r.y+(i===1?r.height:1),i===2?6:10,quality==='off'?'#fff3a9':Math.sin(phase*1.5+i)>0?'#fff9d2':'#ffe48b');}
