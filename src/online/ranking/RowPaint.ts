@@ -8,7 +8,9 @@ import {ball,badge,star} from './Artwork';
 export const TYPE={title:20,tab:14,head:12,name:15,scoreTop:16,score:15,cell:13,nav:14,cardTitle:14,cardName:12,cardKey:12,cardValue:15,message:14,messageLine:12} as const;
 /** Avatar radius and name x offset (from the player column's left edge), shared with the column header so 「玩家」 lines up with the names. */
 export function avatarRadius(height:number,honor:boolean){return Math.min(height*.4,honor?46:42);}
-export const nameOffset=(fr:number)=>fr*2+20;
+/** 2.48.1: the avatar starts a little into the player column so rank · player · score spread evenly. */
+export const identityLead=(width:number)=>width*.04;
+export const nameOffset=(fr:number,width:number)=>identityLead(width)+fr*2+16;
 export interface Box {x:number;y:number;width:number;height:number}
 export function rounded(c:CanvasRenderingContext2D,r:Box,radius:number,fill:string|CanvasGradient,stroke?:string){c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,radius);c.fillStyle=fill;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=2;c.stroke();}}
 export function gradient(c:CanvasRenderingContext2D,y:number,h:number,stops:readonly string[]){const g=c.createLinearGradient(0,y,0,y+h);stops.forEach((color,i)=>g?.addColorStop(i/(stops.length-1),color));return g||stops[1];}
@@ -35,10 +37,10 @@ export function paintRow(c:CanvasRenderingContext2D,r:Box,row:RowContent,columns
  if(row.mine){c.lineWidth=5;c.strokeStyle='#8ff7ff';c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,26);c.stroke();}
  if(gold&&quality==='full'){c.save();c.beginPath();c.roundRect(r.x,r.y,r.width,r.height,26);c.clip();c.globalAlpha=.08;c.fillStyle='#fffcca';const sx=r.x+((phase%5)/5)*(r.width+180)-180;c.fillRect(sx,r.y,100,r.height);c.restore();}
  let x=r.x;const centers=columns.map(part=>{const w=r.width*part,center=x+w/2;x+=w;return center;}),cy=r.y+r.height/2;
- badge(c,row.rank,centers[0],cy,135,honor?88:68,style.badge);
+ badge(c,row.rank,centers[0],cy,135,honor?88:68,style.badge,false);
  // 2.47: bigger avatar and name (they were hard to read on phones).
- const fr=avatarRadius(r.height,honor),identityX=r.x+r.width*columns[0];face(c,row.avatar,identityX+fr+6,cy,fr);
- label(c,row.name,identityX+nameOffset(fr),cy,r.width*columns[1]-fr*2-26,TYPE.name*u,'#fff5e6','left',true);
+ const fr=avatarRadius(r.height,honor),identityX=r.x+r.width*columns[0];face(c,row.avatar,identityX+identityLead(r.width)+fr,cy,fr);
+ label(c,row.name,identityX+nameOffset(fr,r.width),cy,r.width*columns[1]-nameOffset(fr,r.width)-6,TYPE.name*u,'#fff5e6','left',true);
  row.cells.forEach((cell,i)=>{const col=i+2;if(col>=columns.length)return;const w=r.width*columns[col];
   label(c,cell.text,centers[col],cy,w-10,(cell.main?(honor?TYPE.scoreTop:TYPE.score):TYPE.cell)*u,cell.main?style.score:'#fff6e5');});
  if(gold){const amount=quality==='full'?3:1;for(let i=0;i<amount;i++)star(c,i===0?r.x+5:i===1?r.x+r.width-5:r.x+r.width*.55,r.y+(i===1?r.height:1),i===2?6:10,quality==='off'?'#fff3a9':Math.sin(phase*1.5+i)>0?'#fff9d2':'#ffe48b');}

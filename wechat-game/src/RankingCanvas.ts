@@ -52,7 +52,7 @@ if(quality==='full'){c.save();c.beginPath();c.roundRect(R.body.x,y,R.body.width,
   {const hy=ty+s.headerPixels/s.scale/2,title=this.view.friends?.title??(this.view.board==='endless'?'无尽排行榜':'全球排行榜'),size=TYPE.title*u;c.font=`900 ${size}px "Microsoft YaHei",sans-serif`;const tw=Math.min(R.width*.6,c.measureText(title).width||title.length*size);
    label(c,title,R.width/2,hy,R.width*.6,size,'#FFE27A');c.strokeStyle='rgba(255,226,122,.55)';c.lineWidth=2*u;[-1,1].forEach(k=>{const a=R.width/2+k*(tw/2+14*u),b=R.width/2+k*(tw/2+14*u+70*u);c.beginPath();c.moveTo(a,hy);c.lineTo(b,hy);c.stroke();c.fillStyle='#FFE27A';c.beginPath();c.arc(a,hy,3*u,0,Math.PI*2);c.fill();});}
   rounded(c,R.header,28,gradient(c,R.header.y,R.header.height,['#302665','#141b4f']),'#5f53b1');let column=R.header.x;
-  const fr=this.view.friends,heads=fr?.labels??GLOBAL_LABELS,cols=fr?.columns??GLOBAL_COLUMNS;heads.forEach((text,i)=>{const w=cols[i]*R.header.width;const nx=i===1?column+nameOffset(avatarRadius(s.rowHeight(6),false)):column+w/2;label(c,text,nx,R.header.y+R.header.height/2,w-8,TYPE.head*u,'#c8d6ff',i===1?'left':'center');column+=w;});
+  const fr=this.view.friends,heads=fr?.labels??GLOBAL_LABELS,cols=fr?.columns??GLOBAL_COLUMNS;heads.forEach((text,i)=>{const w=cols[i]*R.header.width;const nx=i===1?column+nameOffset(avatarRadius(s.rowHeight(6),false),R.body.width):column+w/2;label(c,text,nx,R.header.y+R.header.height/2,w-8,TYPE.head*u,'#c8d6ff',i===1?'left':'center');column+=w;});
   c.save();c.beginPath();c.rect(R.body.x-5,R.body.y-5,R.body.width+10,R.body.height+10);c.clip();let y=R.body.y-this.scrollY;
   this.contentHeight=this.view.items.reduce((sum,row)=>sum+s.rowHeight(row.rank)+6/s.scale,0);
   if(fr){this.contentHeight=0;}
