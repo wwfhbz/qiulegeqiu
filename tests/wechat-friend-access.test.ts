@@ -52,12 +52,12 @@ function openFixture(){
  const wx:OpenWx={onMessage:cb=>{message=cb;},getSharedCanvas:()=>canvas,getFriendCloudStorage:o=>error?o.fail(error):o.success({data:[]}),getUserCloudStorage:o=>o.success({KVDataList:o.keyList.flatMap(key=>store.has(key)?[{key,value:store.get(key)!}]:[])}),setUserCloudStorage:o=>{if(writeError){o.fail(writeError);return;}o.KVDataList.forEach(k=>store.set(k.key,k.value));o.success();}};
  createOpenDataRuntime(wx);return {...f,store,send:(m:Record<string,unknown>)=>message(m),error:(e:unknown)=>{error=e;},writeError:(e:unknown)=>{writeError=e;}};
 }
-it('空榜、网络失败、授权失败分别显示；授权重试后恢复空榜',()=>{
+it('空榜、网络失败、授权失败分别显示；授权重试后恢复空榜',()=>{vi.useFakeTimers();try{
  const f=openFixture(),show={type:'show',mode:'endless',width:350,height:400,ratio:2};f.send(show);expect(f.texts).toContain('还没有同玩好友的有效记录');
- f.error({errCode:10,errMsg:'network failure'});f.send({type:'refresh'});expect(f.texts.some(t=>t.includes('网络请求失败'))).toBe(true);
- f.error({errCode:11,errMsg:'getFriendCloudStorage:fail auth deny'});f.send({type:'refresh'});expect(f.texts.some(t=>t.includes('朋友信息未授权'))).toBe(true);
- f.error(undefined);f.send({type:'refresh'});expect(f.texts.at(-2)).not.toBe('好友榜暂不可用，请刷新或检查授权');
-});
+ f.error({errCode:10,errMsg:'network failure'});(vi.advanceTimersByTime(15000),f.send({type:'refresh'}));expect(f.texts.some(t=>t.includes('网络请求失败'))).toBe(true);
+ f.error({errCode:11,errMsg:'getFriendCloudStorage:fail auth deny'});(vi.advanceTimersByTime(15000),f.send({type:'refresh'}));expect(f.texts.some(t=>t.includes('朋友信息未授权'))).toBe(true);
+ f.error(undefined);(vi.advanceTimersByTime(15000),f.send({type:'refresh'}));expect(f.texts.at(-2)).not.toBe('好友榜暂不可用，请刷新或检查授权');
+}finally{vi.useRealTimers();}});
 it.each(['campaign','endless'] as const)('%s云存储失败保留候选；真实成功回调后才确认，重试不降低历史分',mode=>{
  const f=openFixture();f.send({type:'show',mode,width:350,height:400});f.writeError({errCode:12,errMsg:'network fail'});
  f.send({type:'sync-best',mode,score:100,rulesVersion:rulesFor(mode)});expect(f.store.has(cloudKey(mode))).toBe(false);expect(f.texts.some(t=>t.includes('网络请求失败'))).toBe(true);expect(f.texts).not.toContain('微信已确认保存最佳成绩');
