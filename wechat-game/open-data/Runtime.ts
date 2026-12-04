@@ -50,6 +50,8 @@ export function createOpenDataRuntime(wx:OpenWx){
  }
  /** 2.45: WeChat answers "meet frequency limit" when the friend data is read too often; never retry that at once. */
  const limited=(e:unknown)=>/frequency|too\s*many|频率|频繁/i.test(String((e as {errMsg?:unknown})?.errMsg??e??''));
+ /** 2.46.1: WeChat never answered (seen when the friend chain is unavailable): fewer keys would only wait again. */
+ const timedOut=(e:unknown)=>(e as {errCode?:unknown})?.errCode==='CLIENT_TIMEOUT';
  /**
   * Read with a fallback: when WeChat rejects the full key list, ask again for the first two keys (the 2.42 plain key
   * and campaign progress), then for the plain key alone, so one bad or unknown key can never hide the whole board.
@@ -57,7 +59,7 @@ export function createOpenDataRuntime(wx:OpenWx){
   */
  function readKV<T>(api:string,keys:string[],call:(keyList:string[],success:(v:T)=>void,fail:(e?:unknown)=>void)=>void,ok:(v:T)=>void,fail:(e:unknown)=>void,m:SocialMode){
   const tries=[keys,...[keys.slice(0,2),keys.slice(0,1)].filter(k=>k.length<keys.length)].filter((k,i,all)=>all.findIndex(x=>x.length===k.length)===i);
-  const attempt=(i:number)=>socialCall<T>(api,(success,f)=>call(tries[i],success,f),ok,e=>{if(i+1<tries.length&&!limited(e))attempt(i+1);else fail(e);},m);attempt(0);}
+  const attempt=(i:number)=>socialCall<T>(api,(success,f)=>call(tries[i],success,f),ok,e=>{if(i+1<tries.length&&!limited(e)&&!timedOut(e))attempt(i+1);else fail(e);},m);attempt(0);}
  /**
   * 2.45 friend data throttle. One read fetches both tabs (endless + campaign keys) and is kept for FRIEND_FRESH_MS, so
   * switching tabs, reopening the board or a finished cloud write no longer reads again. Real reads are at least
@@ -85,7 +87,7 @@ export function createOpenDataRuntime(wx:OpenWx){
   },e=>{reading=false;
    if(limited(e)){blockedUntil=Date.now()+FRIEND_BACKOFF_MS;notice='微信限制了读取频率，约 30 秒后自动刷新';if(visible&&!wait)wait=setTimeout(()=>{wait=undefined;if(visible)fetchFriends();},FRIEND_BACKOFF_MS);
     if(!friendCache){state='error';readError='好友榜读取太频繁，微信暂时限制，约 30 秒后自动刷新';}draw();return;}
-   if(!friendCache){state='error';readError=socialErrorText('getFriendCloudStorage',e);}else notice=socialErrorText('getFriendCloudStorage',e)+'（显示上次结果）';draw();},mode);
+   if(!friendCache){state='error';readError=timedOut(e)?'微信 15 秒内没有返回好友数据，请点「刷新」重试（开发者工具里好友关系链可能不可用，请用真机测试）':socialErrorText('getFriendCloudStorage',e);}else notice=socialErrorText('getFriendCloudStorage',e)+'（显示上次结果）';draw();},mode);
  }
  /** A finished cloud write changed the player's own record: read again later (throttled), never straight away. */
  function changed(){stale=true;if(visible)fetchFriends();}
