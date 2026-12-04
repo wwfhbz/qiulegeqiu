@@ -18,6 +18,12 @@ export class FriendBoard {
  body:Rect={x:0,y:0,width:0,height:0};private open?:OpenContext;private key='';private active=true;private allowed=false;private message='正在检查朋友信息权限…';private frame:RankingCanvas;
  /** 2.45: the next show is from 刷新, so the open-data side reads again instead of using its cache (still throttled there). */
  private force=false;
+ /**
+  * 2.49.1: on a phone the open-data context can still be starting when the first 'show' is posted, and that message is
+  * lost (the board stayed on 正在读取 until another tab was tapped). The same 'show' is sent again a few times shortly
+  * after; the open-data side treats a repeat as a redraw from its cache.
+  */
+ private shownAt=0;private resent=0;private lastShow?:Record<string,unknown>;static readonly RESEND_MS=[300,1000,2500] as const;
  constructor(private wx:Wx,readonly mode:SocialMode,private actions:FriendActions,avatars?:AvatarCache,cacheFactory?:()=>CanvasSurface){socialEnvironment(wx);try{this.open=wx.getOpenDataContext?.();}catch(e){socialLog('getOpenDataContext',e,mode);}
   const view:RankingView={state:'ready',items:FRAME_ROWS as RankingView['items'],offset:0,nextOffset:null,friends:{title:'好友排行榜',labels:FRIEND_LABELS[mode],columns:FRIEND_COLUMNS[mode],personal:actions.personal(mode)}};
   this.frame=new RankingCanvas(view,[
@@ -46,7 +52,8 @@ export class FriendBoard {
   const personal=this.actions.personal(this.mode),native=this.allowed&&!!this.open;this.frame.view.friends!.personal=native?{...personal,native:true}:personal;
   this.frame.draw(c,width,top,bottom,now,false,false,art,ratio);this.body=this.frame.body;const s=this.frame.pixelScale,u=1/s,strip=this.frame.personalStrip;
   const key=[width,top,bottom,ratio,strip.width,strip.height].join(':');
-  if(this.allowed&&this.open&&key!==this.key){this.key=key;try{this.open.canvas.width=Math.ceil(Math.max(this.body.width,strip.width)*ratio);this.open.canvas.height=Math.ceil((this.body.height+strip.height)*ratio);this.send({type:'show',mode:this.mode,width:this.body.width,height:this.body.height,ratio,scale:s,stripWidth:strip.width,stripHeight:strip.height,selfName:personal.name,force:this.force});this.force=false;}catch(e){socialLog('sharedCanvas',e,this.mode);this.open=undefined;}}
+  if(this.allowed&&this.open&&key!==this.key){this.key=key;try{this.open.canvas.width=Math.ceil(Math.max(this.body.width,strip.width)*ratio);this.open.canvas.height=Math.ceil((this.body.height+strip.height)*ratio);this.lastShow={type:'show',mode:this.mode,width:this.body.width,height:this.body.height,ratio,scale:s,stripWidth:strip.width,stripHeight:strip.height,selfName:personal.name,force:this.force};this.send(this.lastShow);this.force=false;this.shownAt=Date.now();this.resent=0;}catch(e){socialLog('sharedCanvas',e,this.mode);this.open=undefined;}}
+  if(this.allowed&&this.open&&this.lastShow&&this.resent<FriendBoard.RESEND_MS.length&&Date.now()-this.shownAt>=FriendBoard.RESEND_MS[this.resent]){this.resent++;this.send({...this.lastShow,force:false,repeat:true});}
   if(this.allowed&&this.open){try{const img=this.open.canvas as unknown as CanvasSurface as CanvasImageSource;c.drawImage(img,0,0,Math.ceil(this.body.width*ratio),Math.ceil(this.body.height*ratio),this.body.x,this.body.y,this.body.width,this.body.height);
     if(strip.width>0&&strip.height>0)c.drawImage(img,0,Math.ceil(this.body.height*ratio),Math.ceil(strip.width*ratio),Math.ceil(strip.height*ratio),strip.x,strip.y,strip.width,strip.height);}catch(e){socialLog('drawSharedCanvas',e,this.mode);this.open=undefined;}return;}
   // Not shown yet: the reason in the body, in the board's own lettering.
