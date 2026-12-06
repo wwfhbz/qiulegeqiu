@@ -560,7 +560,7 @@ export class MiniGameApp {
   const four=(s:string)=>[...s].slice(0,4).join('');return new Promise<{confirm:boolean;content?:string}>(resolve=>this.wx.showModal({title,content:editable?initialValue:content,placeholderText:editable?content:undefined,confirmText:four(confirmText),cancelText:four(cancelText),editable,success:resolve,fail:()=>resolve({confirm:false})}));}
  /** 2.27 result-page goal: the closest skin the player does not own yet. */
  private skinGoal():string|undefined{const open=SKIN_CATALOG.map(s=>this.wardrobe.status(s)).filter(s=>!s.owned);if(!open.length)return undefined;
-  const ready=open.find(s=>s.canRedeem);if(ready)return `可以兑换「${ready.skin.name}」了，去收藏馆看看`;
+  const ready=open.find(s=>s.canRedeem);if(ready)return `可以兑换「${ready.skin.name}」了，去球球幻装看看`;
   const unlocked=open.filter(s=>s.starsNeeded===0).sort((a,b)=>a.missing-b.missing)[0];if(unlocked)return `再攒 ${unlocked.missing} 碎片就能兑换「${unlocked.skin.name}」`;
   const next=open.sort((a,b)=>a.skin.stars-b.skin.stars)[0];return `再拿 ${next.starsNeeded} 星或无尽到第 ${next.skin.stars} 阶段，开放「${next.skin.name}」`;}
  private saveLine(s:SaveSummary){return `碎片 ${s.shards} · 皮肤 ${s.skins} 款 · ★${s.stars} · 无尽第 ${s.best} 阶段`;}
@@ -636,7 +636,7 @@ export class MiniGameApp {
  private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection||!!this.panel.welfare;}
  private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['无尽模式（推荐）：砖墙不断下沉 · 1 条命 · 全球排行榜','闯关模式：两章 24 关逐关突破 · 失败了从本关接着打 · 攒星解锁皮肤','每局结束后可重新选择模式'],[
   {label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},{label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},
-  {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>this.openBoard()},{label:'福利',run:()=>this.welfareCenter()}]);
+  {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'球球幻装',run:()=>this.skins()},{label:'排行榜',run:()=>this.openBoard()},{label:'福利',run:()=>this.welfareCenter()}]);
   // 2.25.1: no automatic sign-in popup; the game always opens on the mode picker (the 福利 red dot shows what is waiting).
 }
  /** Level map: any open level can be replayed (campaign is unranked since 2.16; progress and stars are saved). */

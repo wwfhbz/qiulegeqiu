@@ -38,7 +38,7 @@ export class Panel {
  club=false;pickerClub?:{x:number;y:number;width:number;height:number};
  /** 2.29 online status shown in the mode picker footer. */
  netStatus='';
- showCollection(view:CollectionView,onHit:(id:string)=>void){const scroll=this.collection?.view.tab===view.tab?this.collection.scroll:0;this.show('皮肤收藏馆',[],[]);this.collection={view,onHit,scroll,maxScroll:0};}
+ showCollection(view:CollectionView,onHit:(id:string)=>void){const scroll=this.collection?.view.tab===view.tab?this.collection.scroll:0;this.show('球球幻装',[],[]);this.collection={view,onHit,scroll,maxScroll:0};}
  /** Shard count shown as a badge on the mode picker's 皮肤 key. */
  shards=0;
  /** Level map: actions[0] closes, actions[n] opens level n. */

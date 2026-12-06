@@ -25,7 +25,7 @@ it('碎片：获得时弹出宝石横幅（不再是系统提示），收藏馆�
  try{app.frame(16);(app as unknown as {chooseMode(m:string):void}).chooseMode('endless');app.frame(32);app.game.start();f.texts.length=0;app.frame(48);
   expect(toasts.some(t=>t.includes('碎片'))).toBe(false);expect(f.texts).toContain('+2 碎片');expect(f.texts).toContain('今日第一局');
   (app as unknown as {skins():void}).skins();expect(app.panel.collection!.view).toMatchObject({shards:app.shards.balance,stars:app.progress.total});
-  f.texts.length=0;app.frame(64);expect(f.texts).toContain('皮肤收藏馆');expect(f.texts).toContain(String(app.shards.balance));expect(f.texts.some(t=>t.startsWith('碎片 · ★'))).toBe(true);
+  f.texts.length=0;app.frame(64);expect(f.texts).toContain('球球幻装');expect(f.texts).toContain(String(app.shards.balance));expect(f.texts.some(t=>t.startsWith('碎片 · ★'))).toBe(true);
   app.panel.close();(app as unknown as {modePicker():void}).modePicker();f.texts.length=0;app.frame(80);expect(app.panel.shards).toBe(app.shards.balance);expect(f.texts).toContain(String(app.shards.balance));
  }finally{app.dispose();}
 });

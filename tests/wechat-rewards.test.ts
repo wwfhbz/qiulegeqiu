@@ -51,7 +51,7 @@ it('设置（⚙）：音乐/音效/震动为开关行并记住；皮肤页：�
   for(const l of ['继续游戏','重新开始','回到主界面','皮肤','排行榜'])expect(a.panel.actions.some(x=>x.label===l)).toBe(false);p.skins();
   // 2.22 收藏馆: stars open a skin; rarity prices 30/60/100 buy it; a video gives 5 shards (5 a day) or a 2-hour trial (1 a day).
   const hall=()=>a.panel.collection!,tap=(id:string)=>(a as unknown as {onCollection(id:string):void}).onCollection(id),card=(key:string)=>hall().view.cards.find(c=>`${c.skin.kind}:${c.skin.id}`===key)!;
-  expect(a.panel.title).toBe('皮肤收藏馆');expect(hall().view.tab).toBe('trail');tap('tab:paddle');expect(card('paddle:neon').starsNeeded).toBe(6);
+  expect(a.panel.title).toBe('球球幻装');expect(hall().view.tab).toBe('trail');tap('tab:paddle');expect(card('paddle:neon').starsNeeded).toBe(6);
   tap('tab:trail');expect(card('trail:comet')).toMatchObject({starsNeeded:3,price:30,owned:false});
   for(let n=1;n<=4;n++)a.progress.record(n,3);p.skins();tap('tab:trail');expect(card('trail:comet').starsNeeded).toBe(0);
   // Daily trial from the detail sheet; afterwards no trial is offered until tomorrow.

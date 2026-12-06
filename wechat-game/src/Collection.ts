@@ -74,12 +74,12 @@ export function drawCollection(c:CanvasRenderingContext2D,width:number,height:nu
  const hits:CollectionHit[]=[];const all=v.cards.length+1,L=collectionLayout(width,top,bottom,all);
  c.save();const bg=c.createLinearGradient(0,0,0,height);bg?.addColorStop(0,'#1A1050');bg?.addColorStop(1,'#060A24');c.fillStyle=bg||'#0B1240';c.fillRect(0,0,width,height);
  // Header: title, collected count, close.
- text(c,'皮肤收藏馆',L.tabs.x+2,top+22,width*.5,22,'#FFE27A',900);text(c,`已收集 ${v.collected}/${v.total} · 外观不影响玩法`,L.tabs.x+2,top+44,width*.6,11,'#A9C1DE',600);
+ text(c,'球球幻装',L.tabs.x+2,top+22,width*.5,22,'#FFE27A',900);text(c,`百变幻装，闪耀全场！ · 已收集 ${v.collected}/${v.total}`,L.tabs.x+2,top+44,width*.6,11,'#A9C1DE',600);
  c.fillStyle='rgba(255,255,255,.1)';c.beginPath();c.arc(L.close.x+22,L.close.y+20,17,0,Math.PI*2);c.fill();text(c,'×',L.close.x+22,L.close.y+19,30,24,'#EAF6FF',700,'center');hits.push({rect:L.close,id:'close'});
  // Tabs.
  // 2.50: 拖尾特效 (the featured look) is the first tab.
  (['trail','paddle'] as const).forEach((kind,i)=>{const r=L.tab[i],on=v.tab===kind;c.fillStyle=on?'rgba(255,210,77,.2)':'rgba(255,255,255,.06)';rounded(c,r,12);c.fill();c.lineWidth=on?2:1;c.strokeStyle=on?'#FFD24D':'rgba(255,255,255,.16)';c.stroke();
-  text(c,kind==='paddle'?'挡板皮肤':'拖尾特效',r.x+r.width/2,r.y+r.height/2,r.width-12,15,on?'#FFD24D':'#C9D6EE',900,'center');hits.push({rect:r,id:`tab:${kind}`});});
+  text(c,kind==='paddle'?'挡板皮肤':'炫彩拖尾',r.x+r.width/2,r.y+r.height/2,r.width-12,15,on?'#FFD24D':'#C9D6EE',900,'center');hits.push({rect:r,id:`tab:${kind}`});});
  // Cards (scrollable grid; the default look comes first).
  const maxScroll=Math.max(0,L.content-L.grid.height),dy=-Math.min(maxScroll,Math.max(0,scrollY));
  c.save();c.beginPath();c.rect(L.grid.x-4,L.grid.y-4,L.grid.width+8,L.grid.height+8);c.clip();
@@ -131,7 +131,7 @@ export function drawSkinDetail(c:CanvasRenderingContext2D,width:number,height:nu
  const cards=v.trialCards?.[s.skin.kind]??0;
  if(!s.owned&&s.trialHours===0&&cards>0)actions.push({id:'card',label:`使用${s.skin.kind==='paddle'?'挡板':'拖尾'}试用卡 · 免费 2 小时（剩 ${cards} 张）`,tone:'gold'});
  if(!s.owned&&s.starsNeeded===0&&s.trialHours===0&&v.ads&&v.trialsLeft>0)actions.push({id:'trial',label:'看视频免费试用 2 小时（今日 1 次）',tone:'film'});
- actions.push({id:'back',label:'返回收藏馆',tone:'ghost'});
+ actions.push({id:'back',label:'返回球球幻装',tone:'ghost'});
  // The preview shrinks first on short screens so every button stays on screen.
  const fixed=pad+14+30+20+22+18+46+actions.length*52+pad,previewH=Math.max(64,Math.min(170,inner*.5,bottom-top-16-fixed)),h=fixed+previewH;
  const y=Math.max(top+8,top+(bottom-top-h)/2);
@@ -139,7 +139,7 @@ export function drawSkinDetail(c:CanvasRenderingContext2D,width:number,height:nu
  let cy=y+pad;drawPreview(c,{x:x+pad,y:cy,width:inner,height:previewH},s.skin.kind,s.skin.id,now);cy+=previewH+14;
  c.font=`900 12px ${OCEAN.fonts.body}`;const rw=c.measureText(tier.name).width+16;c.fillStyle=tier.color;c.beginPath();c.roundRect(x+pad,cy+4,rw,22,11);c.fill();text(c,tier.name,x+pad+rw/2,cy+15,rw,12,'#14123A',900,'center');
  text(c,s.skin.name,x+pad+rw+10,cy+15,inner-rw-10,22,'#FFFFFF',900);cy+=30;
- text(c,`${s.skin.kind==='paddle'?'挡板皮肤':'拖尾特效'} · ${s.skin.desc}`,x+pad,cy+10,inner,12,'#C9D6EE',600);cy+=20;
+ text(c,`${s.skin.kind==='paddle'?'挡板皮肤':'炫彩拖尾'} · ${s.skin.desc}`,x+pad,cy+10,inner,12,'#C9D6EE',600);cy+=20;
  text(c,s.starsNeeded>0?`开放：★${s.skin.stars}（当前 ${v.stars}）或无尽第 ${s.skin.stars} 阶段（最佳 ${s.bestStage}）`:`★ 开放资格已达成（★${s.skin.stars} 或无尽第 ${s.skin.stars} 阶段）`,x+pad,cy+10,inner,12,s.starsNeeded>0?'#FFD98A':'#7FF5D6',700);cy+=22;
  // Price and progress.
  drawGem(c,x+pad+10,cy+10,20);text(c,s.owned?'已永久拥有':`${Math.min(v.shards,s.price)} / ${s.price} 碎片`,x+pad+26,cy+10,inner-30,14,s.owned?'#7FF5D6':'#FFE27A',900,'left',OCEAN.fonts.numbers);

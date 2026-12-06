@@ -44,6 +44,6 @@ it('微信顶栏：⚙ 左上角打开设置（运行中会暂停，完成后继
  const f=wxFixture(390,844,3),app=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false}),p=app as unknown as Private&{view:{top:number}},panel=app as unknown as {panel:Panel};
  try{app.frame(16);p.chooseMode('campaign');app.frame(32);const g=app.game;g.start();for(let i=0;i<5;i++)app.frame(3e5+i*16);
   tap(f,26,p.view.top+16);expect(panel.panel.title).toBe('设置');expect(g.state).toBe('paused');tapLabel(f,app,'完成');expect(panel.panel.open).toBe(false);expect(g.state).toBe('running');
-  app.frame(4e5);tap(f,p.view.width-78,p.view.titleY+18);expect(panel.panel.title).toBe('皮肤收藏馆');expect(g.state).toBe('paused');(app as unknown as {onCollection(id:string):void}).onCollection('close');expect(g.state).toBe('running');
+  app.frame(4e5);tap(f,p.view.width-78,p.view.titleY+18);expect(panel.panel.title).toBe('球球幻装');expect(g.state).toBe('paused');(app as unknown as {onCollection(id:string):void}).onCollection('close');expect(g.state).toBe('running');
  }finally{app.dispose();}
 });
