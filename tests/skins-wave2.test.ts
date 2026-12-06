@@ -46,6 +46,14 @@ it('你提供的原图作为皮肤贴图：6 张透明 PNG 都在，加载后挡
  // 2.52: 神龙之刃 plays its sheet frame by frame (9 frames, 110 ms each) from the source rect of the current frame.
  paintPaddleSkin(ctx,'dragon',400,1018,129,12,0);paintPaddleSkin(ctx,'dragon',400,1018,129,12,110*4+5);expect(draws).toHaveLength(3);
  expect(draws[1][0]).toBe(made[SKIN_ART_IDS.indexOf('dragon')]);expect(draws[1]).toHaveLength(9);expect(draws[1][2]).toBe(0);expect(draws[2][2]).toBe(4*100/9);draws.length=1;
+ // 加宽 power (×1.8 / ×2): the dragon keeps its natural height; only two body bands stretch, and the medallion stays on the paddle centre.
+ const at=(w:number)=>{draws.length=0;paintPaddleSkin(ctx,'dragon',400,1018,w,12,0);return draws.slice() as number[][];};
+ const normal=at(112),cap=at(132),wide=at(224),huge=at(292);expect(normal).toHaveLength(1);expect(cap).toHaveLength(1);expect(normal[0][8]).toBeLessThan(cap[0][8]);expect(wide).toHaveLength(5);expect(huge).toHaveLength(5);
+ for(const d of [...wide,...huge])expect(d[8]).toBeCloseTo(cap[0][8],5);
+ const mid=(ds:number[][])=>ds[2][5]+ds[2][7]/2;// centre slice midpoint ~ x
+ expect(Math.abs(mid(wide)-400)).toBeLessThan(12);expect(Math.abs(mid(huge)-mid(wide))).toBeLessThan(.01);
+ const span=(ds:number[][])=>ds[4][5]+ds[4][7]-ds[0][5];expect(span(wide)).toBeCloseTo(224*1.35,0);expect(span(huge)).toBeCloseTo(292*1.35,0);
+ draws.length=1;
  const ball={x:200,y:300,vx:-200,vy:-300,radius:4.5,alive:true};paintSkinTrail(ctx,'phoenix',[ball],18,0);const art=draws.length;expect(art).toBeGreaterThanOrEqual(2);expect(draws.slice(1).every(d=>d[0]===made[SKIN_ART_IDS.indexOf('phoenix')])).toBe(true);
  // Old skins are still painted by hand.
  paintPaddleSkin(ctx,'gold',400,1018,129,12,0);paintSkinTrail(ctx,'comet',[ball],18,0);expect(draws).toHaveLength(art);

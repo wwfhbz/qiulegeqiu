@@ -31,7 +31,11 @@ const ART:Partial<Record<SkinArtId,SkinArt>>={};
  * 2.52 神龙之刃 is the player's animated reference (a golden Chinese dragon on a red bar with cloud scrolls): a
  * vertical sheet of `frames` frames played every `frameMs`; `cx` is the bar centre as a fraction of the frame width.
  */
-const PADDLE_ART:Partial<Record<SkinArtId,{width:number;line:number;frames?:number;frameMs?:number;cx?:number}>>={frost:{width:1.3,line:.5},thunder:{width:1.22,line:.5},dragon:{width:1.59,line:.658,frames:9,frameMs:110,cx:.4955}};
+type PaddleArtSpec={width:number;line:number;frames?:number;frameMs?:number;cx?:number;
+ /** Art keeps its natural size up to a paddle of `maxRatio`×height; a wider paddle (加宽 power: up to ×2) lengthens the body by stretching only these two
+  *  horizontal bands (fractions of the art width, one each side of `cx`), so the head, tail, clouds and medallion never grow or distort. */
+ maxRatio?:number;stretch?:readonly [readonly [number,number],readonly [number,number]]};
+const PADDLE_ART:Partial<Record<SkinArtId,PaddleArtSpec>>={frost:{width:1.3,line:.5},thunder:{width:1.22,line:.5},dragon:{width:1.35,line:.658,frames:9,frameMs:110,cx:.4955,maxRatio:11,stretch:[[.28,.4],[.6,.68]]}};
 /** Trail art: where the ball sits in the sprite, which way the art is flying (radians) and its drawn width in game units. */
 /** `src`: the part of the sprite that is drawn (2.43: the prism art had a parallel column of colour dots, cut away). */
 const TRAIL_ART:Partial<Record<SkinArtId,{hx:number;hy:number;angle:number;width:number;upright:boolean;src?:{x:number;y:number;w:number;h:number}}>>={
@@ -46,9 +50,13 @@ type ArtImage={src:string;width?:number;height?:number;onload?:((...args:never[]
 export function loadSkinArt(base:string,create:()=>ArtImage|undefined|null){
  for(const id of SKIN_ART_IDS){try{const im=create();if(!im)return;im.onload=()=>setSkinArt(id,im as unknown as CanvasImageSource,im.width??0,im.height??0);im.src=base+id+'.png';}catch{/* No image support: keep the painted fallback. */}}}
 function paddleArt(c:CanvasRenderingContext2D,id:SkinArtId,x:number,y:number,w:number,h:number,now=0){const art=ART[id],spec=PADDLE_ART[id];if(!art||!spec)return false;
- const frames=spec.frames??1,fh=art.h/frames,dw=w*spec.width,dh=dw*fh/art.w,dx=x-dw*(spec.cx??.5),dy=y+h/2-dh*spec.line;
- if(frames===1){c.drawImage(art.img,dx,dy,dw,dh);return true;}
- const f=Math.floor(Math.max(0,now)/(spec.frameMs??100))%frames;c.drawImage(art.img,0,f*fh,art.w,fh,dx,dy,dw,dh);return true;}
+ const frames=spec.frames??1,fh=art.h/frames,f=frames>1?Math.floor(Math.max(0,now)/(spec.frameMs??100))%frames:0,sy=f*fh;
+ const full=w*spec.width,dw=spec.stretch&&spec.maxRatio?Math.min(full,Math.min(w,h*spec.maxRatio)*spec.width):full,dh=dw*fh/art.w,dx=x-dw*(spec.cx??.5),dy=y+h/2-dh*spec.line;
+ if(!spec.stretch||full<=dw+.5){c.drawImage(art.img,0,sy,art.w,fh,dx,dy,dw,dh);return true;}
+ // Wider than natural: fixed | stretched | fixed (centre) | stretched | fixed, each stretched band taking half of the extra width so the centre stays on x.
+ const half=(full-dw)/2,[[a,b],[p,q]]=spec.stretch,cuts=[0,a,b,p,q,1],extra=[0,half,0,half,0];let ox=dx-half;
+ for(let i=0;i<5;i++){const s0=cuts[i]*art.w,sw=(cuts[i+1]-cuts[i])*art.w,ow=(cuts[i+1]-cuts[i])*dw+extra[i];c.drawImage(art.img,s0,sy,sw,fh,ox,dy,ow+(i<4?.6:0),dh);ox+=ow;}
+ return true;}
 /**
  * 2.41: the art trails move like the first three (流星/爱心/花瓣): the sprite sways with the ball, breathes along its
  * length and shimmers; the phoenix flaps its wings. Particles stream off it on top (see trailMotes).
