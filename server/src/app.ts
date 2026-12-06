@@ -60,7 +60,7 @@ export async function createApp(options:AppOptions={}) {
  function setAvatar(playerId:string,url:string){db.prepare('INSERT INTO player_avatars VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET avatar_url=excluded.avatar_url,updated_at=excluded.updated_at').run(playerId,url,now());}
  function rate(key:string,max:number,windowMs:number){if(options.rateLimit===false)return;const time=now();db.prepare('DELETE FROM rate_limits WHERE expires_at<=?').run(time);const r=db.prepare('INSERT INTO rate_limits VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count').get(key,time+windowMs)!;if(Number(r.count)>max)throw new ApiError(429,'操作过于频繁，请稍后重试');}
  app.addHook('preHandler',async(req)=>{
-  rate(`ip:${req.ip}`,600,60000);
+  rate(`ip:${req.ip}`,6000,60000);// 2.53.1: a whole office / campus / carrier exit IP, or a proxy in front of nginx, must not starve one another (was 600)
   if(req.method==='POST'){
    if(req.url.split('?')[0]==='/api/wechat/login')return;
    if((!req.headers.authorization&&req.headers.origin!==origin)||(req.headers.origin&&req.headers.origin!==origin))throw new ApiError(403,'请求来源无效');

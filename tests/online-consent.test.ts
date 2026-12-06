@@ -182,9 +182,18 @@ it('2.53 联网局提交时服务器一时拒绝（登记名字被限流 429）�
   const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}
   vi.useFakeTimers();finishRun(a);
   await vi.waitFor(()=>expect(p.submitState).toBe('failed'));expect(p.queuedRun).toBe(true);
-  expect(a.panel.resultView?.submitLabel).toBe('已保存 · 联网后自动上榜');expect(a.panel.resultView?.note).toContain('上次原因：操作过于频繁');
+  expect(a.panel.resultView?.submitLabel).toBe('已保存 · 联网后自动上榜');expect(a.panel.resultView?.note).toContain('原因：操作过于频繁');
   expect(paths).not.toContain('/offline-challenges');
   limited=false;await vi.advanceTimersByTimeAsync(15000);
   await vi.waitFor(()=>expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜'));expect(paths).toContain('/offline-challenges');expect(f.storage.get('qiulegeqiu:offline-runs:v1')).toEqual([]);
  }finally{vi.useRealTimers();a.dispose();}
+});
+it('2.53.1 开局时微信隐私授权没完成：这局存在本机，结算页写明原因，截图就能看出卡在哪一步',async()=>{
+ vi.useFakeTimers();
+ try{const {f}=phone('hang');const a=app(f),p=a as unknown as Private&{queuedRun:boolean};
+  try{p.chooseMode('endless');a.frame(32);const run=p.activate();await vi.advanceTimersByTimeAsync(31000);await run;expect(p.online).toBe(false);
+   const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}
+   finishRun(a);expect(p.queuedRun).toBe(true);expect(a.panel.resultView?.submitLabel).toBe('已保存 · 联网后自动上榜');expect(a.panel.resultView?.note).toContain('原因：开局时没有完成微信隐私授权');
+  }finally{a.dispose();}
+ }finally{vi.useRealTimers();}
 });
