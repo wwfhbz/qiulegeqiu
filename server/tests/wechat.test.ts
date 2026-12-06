@@ -128,3 +128,12 @@ it('微信换码失败时说明原因：密钥错误 / AppID 不一致 / 服务�
  reply({errcode:99999});e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('微信错误码 99999');
  vi.stubGlobal('fetch',async()=>{throw Error('ECONNREFUSED');});e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('连接不上微信登录接口');
 });
+it('2.53.4 微信玩家还没有榜单名字：读取个人信息时服务器直接登记默认名「玩家+数字」（地区中国），重复读取、重新登录都是同一个人；网页会话不受影响',async()=>{
+ const s=await setup();const first=(await login(s,'auto-a:1')).json();const h=headers(first);
+ const me=(await s.app.inject({url:'/api/me?board=global',headers:h})).json();expect(me.player?.nickname).toMatch(/^玩家\d{4,6}$/);expect(me.player.region_code).toBe('ISO:CN');
+ expect((await s.app.inject({url:'/api/me?board=global',headers:h})).json().player.id).toBe(me.player.id);
+ const again=(await login(s,'auto-a:2')).json();expect((await s.app.inject({url:'/api/me',headers:headers(again)})).json().player.id).toBe(me.player.id);
+ expect(s.db.prepare('SELECT COUNT(*) n FROM players').get()!.n).toBe(1);
+ const other=(await login(s,'auto-b:1')).json();expect((await s.app.inject({url:'/api/me',headers:headers(other)})).json().player.id).not.toBe(me.player.id);
+ const w=await web(s);expect((await s.app.inject({url:'/api/me',headers:w})).json().player).toBeNull();
+});
