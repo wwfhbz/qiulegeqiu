@@ -26,7 +26,16 @@ export type SkinArtId=typeof SKIN_ART_IDS[number];
 interface SkinArt {img:CanvasImageSource;w:number;h:number}
 const ART:Partial<Record<SkinArtId,SkinArt>>={};
 /** Paddle art: drawn width as a multiple of the paddle width, and the art's height fraction that sits on the paddle line. */
-const PADDLE_ART:Partial<Record<SkinArtId,{width:number;line:number}>>={frost:{width:1.3,line:.5},thunder:{width:1.22,line:.5},dragon:{width:1.3,line:.62}};
+/**
+ * Paddle art: drawn width as a multiple of the paddle width, and the art's height fraction that sits on the paddle line.
+ * 2.52 神龙之刃 is the player's animated reference (a golden Chinese dragon on a red bar with cloud scrolls): a
+ * vertical sheet of `frames` frames played every `frameMs`; `cx` is the bar centre as a fraction of the frame width.
+ */
+type PaddleArtSpec={width:number;line:number;frames?:number;frameMs?:number;cx?:number;
+ /** Art keeps its natural size up to a paddle of `maxRatio`×height; a wider paddle (加宽 power: up to ×2) lengthens the body by stretching only these two
+  *  horizontal bands (fractions of the art width, one each side of `cx`), so the head, tail, clouds and medallion never grow or distort. */
+ maxRatio?:number;stretch?:readonly [readonly [number,number],readonly [number,number]]};
+const PADDLE_ART:Partial<Record<SkinArtId,PaddleArtSpec>>={frost:{width:1.3,line:.5},thunder:{width:1.22,line:.5},dragon:{width:1.35,line:.658,frames:9,frameMs:110,cx:.4955,maxRatio:11,stretch:[[.28,.4],[.6,.68]]}};
 /** Trail art: where the ball sits in the sprite, which way the art is flying (radians) and its drawn width in game units. */
 /** `src`: the part of the sprite that is drawn (2.43: the prism art had a parallel column of colour dots, cut away). */
 const TRAIL_ART:Partial<Record<SkinArtId,{hx:number;hy:number;angle:number;width:number;upright:boolean;src?:{x:number;y:number;w:number;h:number}}>>={
@@ -40,8 +49,14 @@ export function hasSkinArt(id:string){return !!ART[id as SkinArtId];}
 type ArtImage={src:string;width?:number;height?:number;onload?:((...args:never[])=>unknown)|null};
 export function loadSkinArt(base:string,create:()=>ArtImage|undefined|null){
  for(const id of SKIN_ART_IDS){try{const im=create();if(!im)return;im.onload=()=>setSkinArt(id,im as unknown as CanvasImageSource,im.width??0,im.height??0);im.src=base+id+'.png';}catch{/* No image support: keep the painted fallback. */}}}
-function paddleArt(c:CanvasRenderingContext2D,id:SkinArtId,x:number,y:number,w:number,h:number){const art=ART[id],spec=PADDLE_ART[id];if(!art||!spec)return false;
- const dw=w*spec.width,dh=dw*art.h/art.w;c.drawImage(art.img,x-dw/2,y+h/2-dh*spec.line,dw,dh);return true;}
+function paddleArt(c:CanvasRenderingContext2D,id:SkinArtId,x:number,y:number,w:number,h:number,now=0){const art=ART[id],spec=PADDLE_ART[id];if(!art||!spec)return false;
+ const frames=spec.frames??1,fh=art.h/frames,f=frames>1?Math.floor(Math.max(0,now)/(spec.frameMs??100))%frames:0,sy=f*fh;
+ const full=w*spec.width,dw=spec.stretch&&spec.maxRatio?Math.min(full,Math.min(w,h*spec.maxRatio)*spec.width):full,dh=dw*fh/art.w,dx=x-dw*(spec.cx??.5),dy=y+h/2-dh*spec.line;
+ if(!spec.stretch||full<=dw+.5){c.drawImage(art.img,0,sy,art.w,fh,dx,dy,dw,dh);return true;}
+ // Wider than natural: fixed | stretched | fixed (centre) | stretched | fixed, each stretched band taking half of the extra width so the centre stays on x.
+ const half=(full-dw)/2,[[a,b],[p,q]]=spec.stretch,cuts=[0,a,b,p,q,1],extra=[0,half,0,half,0];let ox=dx-half;
+ for(let i=0;i<5;i++){const s0=cuts[i]*art.w,sw=(cuts[i+1]-cuts[i])*art.w,ow=(cuts[i+1]-cuts[i])*dw+extra[i];c.drawImage(art.img,s0,sy,sw,fh,ox,dy,ow+(i<4?.6:0),dh);ox+=ow;}
+ return true;}
 /**
  * 2.41: the art trails move like the first three (流星/爱心/花瓣): the sprite sways with the ball, breathes along its
  * length and shimmers; the phoenix flaps its wings. Particles stream off it on top (see trailMotes).
@@ -113,7 +128,10 @@ export function paintSkinBalls(c:CanvasRenderingContext2D,trail:TrailSkin,balls:
 /** A paddle skin drawn over the paddle rectangle centred on x (same size as the plain paddle). */
 export function paintPaddleSkin(c:CanvasRenderingContext2D,skin:Exclude<PaddleSkin,'default'>,x:number,y:number,w:number,h:number,now:number){
    const left=x-w/2,r=h/2;c.save();
-   if((skin==='frost'||skin==='thunder'||skin==='dragon')&&paddleArt(c,skin,x,y,w,h)){c.restore();return;}
+   if((skin==='frost'||skin==='thunder'||skin==='dragon')&&paddleArt(c,skin,x,y,w,h,now)){
+    // 2.52: the dragon's sheet carries its own energy swirl; golden sparks rise off it on top.
+    if(skin==='dragon'){c.fillStyle='#FFF4C2';for(let i=0;i<6;i++){const ph=((now/1100+i/6)%1),sx=x-w/2+w*((i*.37+.08)%1),sy=y-2-ph*h*2.6;c.globalAlpha=(1-ph)*.9;c.beginPath();c.arc(sx,sy,1.1+.6*(1-ph),0,Math.PI*2);c.fill();}c.globalAlpha=1;}
+    c.restore();return;}
    c.fillStyle='rgba(0,0,0,.35)';c.beginPath();c.roundRect(left,y+3,w,h,r);c.fill();
    if(skin==='neon'){
     const g=c.createLinearGradient(left,0,left+w,0);g?.addColorStop(0,'#FF4FD8');g?.addColorStop(.5,'#7A5CFF');g?.addColorStop(1,'#4FE3FF');
@@ -161,27 +179,55 @@ export function paintPaddleSkin(c:CanvasRenderingContext2D,skin:Exclude<PaddleSk
     for(const side of [-1,1]){const ex=x+side*(w/2-2),ey=y+h/2;const og=c.createRadialGradient(ex,ey,0,ex,ey,h*1.3);og?.addColorStop(0,'#FFFFFF');og?.addColorStop(.4,side<0?'#C9A2FF':'#8EE6FF');og?.addColorStop(1,'rgba(120,90,255,0)');c.fillStyle=og||'#FFFFFF';c.beginPath();c.arc(ex,ey,h*1.3,0,Math.PI*2);c.fill();
      c.strokeStyle=side<0?'#E0CCFF':'#C8F6FF';c.lineWidth=1;for(let k=0;k<3;k++){const a=(seed*1.7+k*2.1)%(Math.PI*2);bolt(c,ex,ey,ex+side*Math.abs(Math.cos(a))*h*1.6,ey+Math.sin(a)*h*1.6,2,seed+k+side*5,3);}}
    }else if(skin==='dragon'){
-    // 神龙之刃: a golden scaled body with a spined back, a dragon head at the right end and a breathing glow.
-    const glow=.5+.5*Math.sin(now/400);c.fillStyle=`rgba(255,190,60,${.16+.14*glow})`;c.beginPath();c.roundRect(left-6,y-6,w+12,h+12,r+6);c.fill();
-    const spines=Math.max(6,Math.round(w/11));
-    for(let k=0;k<spines;k++){const fx=left+w*.06+(w*.78)*(k+.5)/spines,sh=h*(.55+.25*Math.sin(k*1.3)),sw=w/spines*.55;const sg=c.createLinearGradient(0,y,0,y-sh);sg?.addColorStop(0,'#E08A1A');sg?.addColorStop(1,'#FFE9A0');c.fillStyle=sg||'#FFC44D';
-     c.beginPath();c.moveTo(fx-sw/2,y+1);c.quadraticCurveTo(fx-sw*.1,y-sh*.6,fx+sw*.35,y-sh);c.quadraticCurveTo(fx+sw*.2,y-sh*.3,fx+sw/2,y+1);c.closePath();c.fill();}
+    // 2.52 神龙之刃 fallback while its animated sheet loads: a hand-painted Chinese dragon. Golden scaled body
+    // along the paddle with a red dorsal fin and cream belly, a flat level fishtail on the left, and on the right a
+    // Chinese dragon head: long snout, open jaw with fangs, deer antlers, red mane and long flowing whiskers.
+    const k=h/12,cy=y+h/2,glow=.5+.5*Math.sin(now/400);
+    c.fillStyle=`rgba(255,190,60,${.16+.14*glow})`;c.beginPath();c.roundRect(left-6,y-6,w+12,h+12,r+6);c.fill();
+    const headX=left+w-22*k,bodyL=left+w*.1,bodyR=headX+3*k;
+    // Dorsal fin: even red flame spikes (all the same height, so the back reads level).
+    const fins=Math.max(6,Math.round((bodyR-bodyL)/(9*k)));
+    for(let i=0;i<fins;i++){const fx=bodyL+(bodyR-bodyL)*(i+.5)/fins,fw=(bodyR-bodyL)/fins*.8,fh=4.2*k;const fg=c.createLinearGradient(0,y,0,y-fh);fg?.addColorStop(0,'#B3200E');fg?.addColorStop(1,'#FF7A3D');c.fillStyle=fg||'#D63A1E';
+     c.beginPath();c.moveTo(fx-fw/2,y+1);c.quadraticCurveTo(fx-fw*.15,y-fh*.7,fx+fw*.3,y-fh);c.quadraticCurveTo(fx+fw*.15,y-fh*.35,fx+fw/2,y+1);c.closePath();c.fill();}
+    // Flat fishtail on the left: two level lobes and a shallow notch, striped like a fin.
+    {const tx=bodyL+2*k,tl=left-4*k;const tg=c.createLinearGradient(tl,0,tx,0);tg?.addColorStop(0,'#FF7A3D');tg?.addColorStop(1,'#C9770A');c.fillStyle=tg||'#E08A1A';
+     c.beginPath();c.moveTo(tx,y+1*k);c.quadraticCurveTo(left+2*k,y-1.5*k,tl,y-2.5*k);c.quadraticCurveTo(left+1*k,cy,tl,y+h+2.5*k);c.quadraticCurveTo(left+2*k,y+h+1.5*k,tx,y+h-1*k);c.closePath();c.fill();
+     c.strokeStyle='rgba(255,233,160,.7)';c.lineWidth=.8*k;for(const dy of [-.7,-.25,.25,.7]){c.beginPath();c.moveTo(tx-1*k,cy+dy*h*.4);c.lineTo(tl+3*k,cy+dy*h*.95);c.stroke();}}
+    // Body: golden scales over a gradient, a cream belly band with segment lines, and a passing shine.
     const g=c.createLinearGradient(0,y,0,y+h);g?.addColorStop(0,'#FFF1B8');g?.addColorStop(.45,'#F5B53A');g?.addColorStop(1,'#8A4B00');
-    c.fillStyle=g||'#F5B53A';c.beginPath();c.roundRect(left,y,w*.9,h,r);c.fill();
-    // Scales.
-    c.save();c.beginPath();c.roundRect(left,y,w*.9,h,r);c.clip();c.strokeStyle='rgba(120,60,0,.55)';c.lineWidth=.8;
-    for(let sx=left+4;sx<left+w*.9;sx+=6)for(const sy of [y+h*.35,y+h*.8]){c.beginPath();c.arc(sx+(sy>y+h*.5?3:0),sy,3,Math.PI*.1,Math.PI*.9);c.stroke();}
-    const t=(now%2600)/2600,bx=left-16+t*(w+32);c.fillStyle='rgba(255,255,230,.55)';c.beginPath();c.moveTo(bx,y);c.lineTo(bx+8,y);c.lineTo(bx+2,y+h);c.lineTo(bx-6,y+h);c.closePath();c.fill();c.restore();
-    // Head at the right end: snout, horn, eye, whisker.
-    const hx=left+w*.88,hy=y+h/2;const hg=c.createLinearGradient(hx,hy-h,hx,hy+h);hg?.addColorStop(0,'#FFF1B8');hg?.addColorStop(1,'#C9770A');c.fillStyle=hg||'#F5B53A';
-    c.beginPath();c.moveTo(hx-2,hy-h*.75);c.quadraticCurveTo(hx+w*.08,hy-h*.9,hx+w*.13,hy-h*.1);c.lineTo(hx+w*.12,hy+h*.25);c.quadraticCurveTo(hx+w*.05,hy+h*.85,hx-2,hy+h*.6);c.closePath();c.fill();
-    c.strokeStyle='#FFE9A0';c.lineWidth=1.6;c.beginPath();c.moveTo(hx+w*.02,hy-h*.7);c.quadraticCurveTo(hx-w*.02,hy-h*1.6,hx-w*.08,hy-h*1.75);c.stroke();
-    c.fillStyle='#B3200E';c.beginPath();c.arc(hx+w*.07,hy-h*.25,1.7,0,Math.PI*2);c.fill();c.fillStyle='#FFFFFF';c.beginPath();c.arc(hx+w*.072,hy-h*.3,.6,0,Math.PI*2);c.fill();
-    c.strokeStyle='rgba(255,233,160,.85)';c.lineWidth=.9;const wh=Math.sin(now/260)*2;c.beginPath();c.moveTo(hx+w*.12,hy+h*.1);c.quadraticCurveTo(hx+w*.18,hy+h*.6+wh,hx+w*.22,hy+wh);c.stroke();
-    // Tail flick on the left end.
-    c.strokeStyle='#F5B53A';c.lineWidth=2;c.beginPath();c.moveTo(left+2,hy);c.quadraticCurveTo(left-6,hy-h*.6+Math.sin(now/300)*2,left-10,hy-h*.1);c.stroke();
-    // Golden motes.
-    c.fillStyle='#FFF4C2';for(let k=0;k<5;k++){const ph=((now/1200+k/5)%1),sx=left+w*((k*.29+.1)%1),sy=y-3-ph*h*2;c.globalAlpha=(1-ph)*.85;c.beginPath();c.arc(sx,sy,1.2,0,Math.PI*2);c.fill();}c.globalAlpha=1;
+    c.fillStyle=g||'#F5B53A';c.beginPath();c.roundRect(bodyL,y,bodyR-bodyL,h,r);c.fill();
+    c.save();c.beginPath();c.roundRect(bodyL,y,bodyR-bodyL,h,r);c.clip();
+    c.fillStyle='#FFE6A6';c.fillRect(bodyL,y+h*.68,bodyR-bodyL,h*.32);c.strokeStyle='rgba(150,80,0,.5)';c.lineWidth=.7*k;for(let sx=bodyL+3*k;sx<bodyR;sx+=4*k){c.beginPath();c.moveTo(sx,y+h*.7);c.lineTo(sx,y+h);c.stroke();}
+    c.strokeStyle='rgba(120,60,0,.55)';c.lineWidth=.8*k;const sc=3*k;
+    for(let row=0;row<2;row++)for(let sx=bodyL+sc+(row?sc:0);sx<bodyR;sx+=sc*2){c.beginPath();c.arc(sx,y+h*(.22+row*.24),sc,Math.PI*.1,Math.PI*.9);c.stroke();}
+    const t=(now%2600)/2600,bx=bodyL-16+t*(bodyR-bodyL+32);c.fillStyle='rgba(255,255,230,.5)';c.beginPath();c.moveTo(bx,y);c.lineTo(bx+8,y);c.lineTo(bx+2,y+h);c.lineTo(bx-6,y+h);c.closePath();c.fill();c.restore();
+    // Two small claws under the body.
+    c.strokeStyle='#C9770A';c.lineWidth=1.4*k;c.lineCap='round';for(const fx of [bodyL+(bodyR-bodyL)*.3,bodyL+(bodyR-bodyL)*.68]){c.beginPath();c.moveTo(fx,y+h-1*k);c.lineTo(fx+1.5*k,y+h+2.5*k);c.moveTo(fx+1.5*k,y+h+2.5*k);c.lineTo(fx+3.5*k,y+h+2.8*k);c.moveTo(fx+1.5*k,y+h+2.5*k);c.lineTo(fx-.5*k,y+h+3.2*k);c.stroke();}
+    // Head, drawn in a 12-unit design space (the body is 12 high) with its neck at (headX, cy).
+    c.save();c.translate(headX,cy);c.scale(k,k);const sway=Math.sin(now/260);
+    // Red mane behind the head.
+    c.fillStyle='#D62A1E';for(const [a2,l2] of [[-2.5,11],[-2.9,9],[2.7,10],[3.0,8]] as const){featherPath(c,1,a2>0?3:-3,l2,3,a2);c.fill();}
+    // Antlers: a deer-like horn with one tine, swept back.
+    c.strokeStyle='#7A3A00';c.lineWidth=2.6;c.lineCap='round';const horn=()=>{c.beginPath();c.moveTo(5,-6);c.quadraticCurveTo(-1,-11,-10,-14);c.moveTo(-1,-10);c.quadraticCurveTo(-1,-13,1,-16);c.moveTo(-6,-12.5);c.quadraticCurveTo(-7,-15,-5.5,-17.5);c.stroke();};horn();c.strokeStyle='#FFE9A0';c.lineWidth=1.4;horn();
+    // Lower jaw, then the open mouth and the upper head with a long snout.
+    const hg=c.createLinearGradient(0,-9,0,7);hg?.addColorStop(0,'#FFF1B8');hg?.addColorStop(.55,'#F5B53A');hg?.addColorStop(1,'#A85F00');
+    c.fillStyle='#A85F00';c.beginPath();c.moveTo(2,3);c.quadraticCurveTo(12,2,21,3.5);c.quadraticCurveTo(19,6.5,10,6.5);c.quadraticCurveTo(4,6.5,0,6);c.closePath();c.fill();
+    c.fillStyle='#7A0E0E';c.beginPath();c.moveTo(8,.5);c.lineTo(21,1);c.lineTo(20.5,3.4);c.lineTo(9,2.8);c.closePath();c.fill();
+    c.fillStyle=hg||'#F5B53A';c.beginPath();c.moveTo(-1,-6);c.quadraticCurveTo(6,-10,12,-7.5);c.quadraticCurveTo(17,-6.5,21,-5.5);c.quadraticCurveTo(25,-4.5,24,-1.5);c.quadraticCurveTo(23.5,.8,21,1);c.lineTo(9,.5);c.quadraticCurveTo(3,1.5,-1,6);c.closePath();c.fill();
+    c.strokeStyle='rgba(120,60,0,.6)';c.lineWidth=.6;c.stroke();
+    // Fangs, nose, brow and eye.
+    c.fillStyle='#FFFFFF';for(const fx of [12,16,19.5]){c.beginPath();c.moveTo(fx,.7);c.lineTo(fx+1.2,.8);c.lineTo(fx+.5,2.6);c.closePath();c.fill();}
+    c.fillStyle='#C9770A';c.beginPath();c.arc(22.2,-3.2,1.5,0,Math.PI*2);c.fill();
+    c.fillStyle='#D62A1E';c.beginPath();c.moveTo(6,-6.4);c.quadraticCurveTo(9.5,-9,13,-6.6);c.quadraticCurveTo(9.5,-7.4,6,-6.4);c.fill();
+    c.fillStyle='#FFFFFF';c.beginPath();c.ellipse(10,-4.4,2,1.5,0,0,Math.PI*2);c.fill();c.fillStyle='#1A0A00';c.beginPath();c.arc(10.6,-4.4,1,0,Math.PI*2);c.fill();
+    // Long whiskers flowing from the snout, swaying.
+    c.strokeStyle='rgba(255,233,160,.95)';c.lineWidth=.9;c.beginPath();c.moveTo(22,-1.5);c.quadraticCurveTo(28,-6+sway,32,-2+sway*1.5);c.stroke();
+    c.beginPath();c.moveTo(21,.5);c.quadraticCurveTo(26,6+sway,22,9+sway*1.5);c.stroke();
+    // Beard tuft under the jaw.
+    c.fillStyle='#D62A1E';featherPath(c,12,6,5,1.6,2.2);c.fill();
+    c.restore();
+    // Golden motes rising off the dragon.
+    c.fillStyle='#FFF4C2';for(let i=0;i<5;i++){const ph=((now/1200+i/5)%1),sx=left+w*((i*.29+.1)%1),sy=y-3-ph*h*2;c.globalAlpha=(1-ph)*.85;c.beginPath();c.arc(sx,sy,1.2,0,Math.PI*2);c.fill();}c.globalAlpha=1;
    }else{
     const g=c.createLinearGradient(0,y,0,y+h);g?.addColorStop(0,'#FFF4C2');g?.addColorStop(.5,'#FFD24D');g?.addColorStop(1,'#C9770A');
     c.fillStyle=g||'#FFD24D';c.beginPath();c.roundRect(left,y,w,h,r);c.fill();
