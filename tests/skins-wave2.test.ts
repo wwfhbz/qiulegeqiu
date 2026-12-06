@@ -35,13 +35,17 @@ it('每款新皮肤的绘制（挡板、拖尾、球头）都能在任意时间�
 });
 it('你提供的原图作为皮肤贴图：6 张透明 PNG 都在，加载后挡板和拖尾改用原图绘制（未加载时用手绘版兜底）',()=>{
  const files=readdirSync('public/skin-art').filter(f=>f.endsWith('.png')).sort();expect(files).toEqual([...SKIN_ART_IDS].map(id=>id+'.png').sort());
- let total=0;for(const f of files){const size=statSync('public/skin-art/'+f).size;expect(size).toBeLessThan(40000);total+=size;}expect(total).toBeLessThan(120000);
+ // 2.52: 神龙之刃 is a 9-frame animated sheet of the player's reference GIF, so it gets its own budget.
+ let total=0;for(const f of files){const size=statSync('public/skin-art/'+f).size;expect(size).toBeLessThan(f==='dragon.png'?140000:40000);total+=size;}expect(total).toBeLessThan(200000);
  // Loader: one image per sprite, from the given base path; onload registers it.
  const made:{src:string;width:number;height:number;onload?:(()=>void)|null}[]=[];loadSkinArt('assets/skins/',()=>{const im={src:'',width:256,height:100,onload:null as (()=>void)|null};made.push(im);return im;});
- expect(made.map(m=>m.src)).toEqual(SKIN_ART_IDS.map(id=>'assets/skins/'+id+'.png'));expect(hasSkinArt('dragon')).toBe(false);
+ expect(made.map(m=>m.src)).toEqual(SKIN_ART_IDS.map(id=>'assets/skins/'+id+'.png'));expect(hasSkinArt('frost')).toBe(false);
  for(const m of made)m.onload?.();for(const id of SKIN_ART_IDS)expect(hasSkinArt(id)).toBe(true);
  const draws:unknown[][]=[];const {ctx}=fakeCtx();(ctx as unknown as {drawImage:(...a:unknown[])=>void}).drawImage=(...a)=>{draws.push(a);};
- paintPaddleSkin(ctx,'dragon',400,1018,129,12,0);expect(draws).toHaveLength(1);expect(draws[0][0]).toBe(made[SKIN_ART_IDS.indexOf('dragon')]);
+ paintPaddleSkin(ctx,'frost',400,1018,129,12,0);expect(draws).toHaveLength(1);expect(draws[0][0]).toBe(made[SKIN_ART_IDS.indexOf('frost')]);
+ // 2.52: 神龙之刃 plays its sheet frame by frame (9 frames, 110 ms each) from the source rect of the current frame.
+ paintPaddleSkin(ctx,'dragon',400,1018,129,12,0);paintPaddleSkin(ctx,'dragon',400,1018,129,12,110*4+5);expect(draws).toHaveLength(3);
+ expect(draws[1][0]).toBe(made[SKIN_ART_IDS.indexOf('dragon')]);expect(draws[1]).toHaveLength(9);expect(draws[1][2]).toBe(0);expect(draws[2][2]).toBe(4*100/9);draws.length=1;
  const ball={x:200,y:300,vx:-200,vy:-300,radius:4.5,alive:true};paintSkinTrail(ctx,'phoenix',[ball],18,0);const art=draws.length;expect(art).toBeGreaterThanOrEqual(2);expect(draws.slice(1).every(d=>d[0]===made[SKIN_ART_IDS.indexOf('phoenix')])).toBe(true);
  // Old skins are still painted by hand.
  paintPaddleSkin(ctx,'gold',400,1018,129,12,0);paintSkinTrail(ctx,'comet',[ball],18,0);expect(draws).toHaveLength(art);
