@@ -211,3 +211,11 @@ it('2.53.2 结算页手动点「已保存 · 联网后自动上榜」补传失�
   await vi.waitFor(()=>expect(shown.some(m=>m.startsWith('这局成绩暂时没传上|原因：服务暂不可用'))).toBe(true));void modals;
  }finally{a.dispose();}
 });
+it('2.53.4 手机上清理名字的代码报错（部分机型 Unicode 处理异常）：照样用默认名字登记并上榜，不再卡在「已保存」',async()=>{
+ const {f,players}=phone('agree');f.storage.set('qiulegeqiu:local-profile:v1',{nickname:'球球玩家',avatar:'',wechat:{nickname:'小明',avatar:'https://thirdwx.qlogo.cn/x/132'}});
+ const a=app(f),p=a as unknown as Private&{boardNameUnsafe(raw?:string):string|undefined};p.boardNameUnsafe=()=>{throw new RangeError('device regexp failure');};
+ const submit=vi.fn(async()=>({verificationStatus:'verified'}));p.sync.submit=submit;
+ try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(true);finishRun(a);
+  await vi.waitFor(()=>expect(p.submitState).toBe('done'));expect(players).toHaveLength(1);expect(players[0].nickname).toBe('小明');expect(submit).toHaveBeenCalledTimes(1);
+ }finally{a.dispose();}
+});

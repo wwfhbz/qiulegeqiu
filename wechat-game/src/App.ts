@@ -699,7 +699,9 @@ export class MiniGameApp {
   setTimeout(arm,60);
  }
  /** WeChat nicknames may hold emoji or symbols the board does not allow: keep letters, digits, Chinese and safe marks. */
- private boardName(raw:string|undefined){const name=(raw??'').normalize('NFKC').replace(/[^\p{Script=Han}A-Za-z0-9 _·.\-]/gu,'').replace(/\s+/g,' ').trim();const cut=[...name].slice(0,12).join('').trim();return [...cut].length>=2?cut:undefined;}
+ /** 2.53.4: never let the name clean-up stop a registration — on some phones its Unicode handling throws (the live 2.51 never registered there). */
+ private boardName(raw:string|undefined){try{return this.boardNameUnsafe(raw);}catch{const plain=(raw??'').replace(/[^\u4e00-\u9fa5A-Za-z0-9 _.\-]/g,'').replace(/\s+/g,' ').trim().slice(0,12).trim();return plain.length>=2?plain:undefined;}}
+ private boardNameUnsafe(raw:string|undefined){const name=(raw??'').normalize('NFKC').replace(/[^\p{Script=Han}A-Za-z0-9 _·.\-]/gu,'').replace(/\s+/g,' ').trim();const cut=[...name].slice(0,12).join('').trim();return [...cut].length>=2?cut:undefined;}
  private async autoRegister(who?:WechatInfo){const base=this.boardName(who?.nickname),avatarUrl=who?.avatar&&/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//.test(who.avatar)?who.avatar:undefined;
   const digits=(n:number)=>String(Math.floor(10**(n-1)+Math.random()*9*10**(n-1)));
   const names=[...(base?[base,...[0,1,2].map(()=>[...base].slice(0,10).join('')+digits(2))]:[]),...[0,1,2,3,4,5].map(()=>`玩家${digits(4)}`)];

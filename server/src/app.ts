@@ -7,7 +7,7 @@ import { z } from 'zod';
 import {validationFailure} from './validation.js';
 import { openDb, transaction, json, type Db } from './db.js';
 import { seedRegions, region, regionView, searchRegions } from './regions.js';
-import { ApiError, moderateNickname } from './moderation.js';
+import { ApiError, moderateNickname, normalizeNickname } from './moderation.js';
 import { leaderboard, personalBest, refreshBest,globalLeaderboard,globalPersonalBest,historicalBests,endlessLeaderboard,endlessPersonalBest } from './leaderboard.js';
 import { verifyTrace } from './verifier.js';
 import { GLOBAL_BOARD_COMPAT_VERSION,CAMPAIGN_RANKING_SCOPE,isEndlessRules,ENDLESS_RANKING_SCOPE,CHALLENGE_PROTOCOL_VERSION,CHALLENGE_FEATURES,RULES_VERSION,V13_RULES_VERSION,V15_RULES_VERSION,V16_RULES_VERSION,V17_RULES_VERSION,PREVIOUS_RULES_VERSION,LEGACY_RULES_VERSION,SUPPORTED_RULES_VERSIONS,GLOBAL_BOARD,ENDLESS_BOARD,ENDLESS_RULES_VERSION,ENDLESS_V5_RULES_VERSION,ENDLESS_V6_RULES_VERSION,MAX_CHALLENGE_EVENTS,ENDLESS_V4_RULES_VERSION,ENDLESS_V1_RULES_VERSION,ENDLESS_V2_RULES_VERSION,ENDLESS_V3_RULES_VERSION, type ChallengeEvent } from '../../shared/Challenge.js';
@@ -57,6 +57,22 @@ export async function createApp(options:AppOptions={}) {
   if(!s&&required)throw new ApiError(401,'登录状态已失效，请刷新后重试'); return s||undefined;
  }
  function active(s:Session){if(!s.player_id)throw new ApiError(401,'请先登记昵称');const player=db.prepare('SELECT * FROM players WHERE id=?').get(s.player_id)!;if(player.status!=='active')throw new ApiError(403,'账号已被限制，可提交申诉');return player;}
+ /**
+  * 2.53.4: a WeChat player without a board name gets the default one (玩家 + digits, region 中国) here, on the server —
+  * the same name the mini-game used to register by itself. On many phones the live 2.51 client never sent that
+  * registration (its name clean-up threw on the device), so 104 of 122 players could not submit any score.
+  * Web sessions (no WeChat identity) are unchanged. Returns the player id, or undefined for non-WeChat sessions.
+  */
+ function ensureWechatPlayer(sessionId:string):string|undefined{
+  const identity=identityForSession(db,sessionId) as {id:string;player_id:string|null}|undefined;if(!identity)return undefined;
+  if(identity.player_id){db.prepare('UPDATE sessions SET player_id=? WHERE id=? AND player_id IS NULL').run(identity.player_id,sessionId);return identity.player_id;}
+  const r=region(db,'ISO:CN');if(!r)return undefined;
+  for(let attempt=0;attempt<20;attempt++){const digits=attempt<10?4:6,nickname='玩家'+String(Math.floor(10**(digits-1)+Math.random()*9*10**(digits-1)));const name=normalizeNickname(nickname);
+   try{return transaction(db,()=>{const fresh=identityForSession(db,sessionId) as {player_id:string|null}|undefined;if(fresh?.player_id)return fresh.player_id;
+    const pid=randomUUID();db.prepare('INSERT INTO players VALUES(?,?,?,?,?,?,?,?)').run(pid,name.nickname,name.normalized,r.code,r.level,now(),now(),'active');
+    db.prepare('UPDATE sessions SET player_id=? WHERE id=? AND player_id IS NULL').run(pid,sessionId);attachWechatPlayer(db,sessionId,pid);return pid;});}
+   catch(error){if(!String(error).includes('UNIQUE constraint failed'))throw error;}}
+  return undefined;}
  function setAvatar(playerId:string,url:string){db.prepare('INSERT INTO player_avatars VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET avatar_url=excluded.avatar_url,updated_at=excluded.updated_at').run(playerId,url,now());}
  function rate(key:string,max:number,windowMs:number){if(options.rateLimit===false)return;const time=now();db.prepare('DELETE FROM rate_limits WHERE expires_at<=?').run(time);const r=db.prepare('INSERT INTO rate_limits VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count').get(key,time+windowMs)!;if(Number(r.count)>max)throw new ApiError(429,'操作过于频繁，请稍后重试');}
  app.addHook('preHandler',async(req)=>{
@@ -128,6 +144,7 @@ export async function createApp(options:AppOptions={}) {
   const rules=selectedRules(req);
   let s=session(req,false);
   if(!s){rate(`bootstrap:${req.ip}`,1000,3600000);const token=randomBytes(32).toString('base64url');s={id:randomUUID(),player_id:null,csrf_token:randomBytes(24).toString('base64url')};db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?)').run(s.id,null,hash(token),s.csrf_token,now(),now()+90*86400000);reply.setCookie(secure?'__Secure-qlgq':'qlgq_dev',token,{path:'/api',httpOnly:true,secure,sameSite:'strict',maxAge:90*86400});}
+  if(!s.player_id){const pid=ensureWechatPlayer(s.id);if(pid)s={...s,player_id:pid};}
   const p=s.player_id?db.prepare('SELECT p.id,p.nickname,p.region_code,p.region_level,p.status,r.prefix,(SELECT a.avatar_url FROM player_avatars a WHERE a.player_id=p.id) AS avatar_url FROM players p JOIN regions r ON r.code=p.region_code WHERE p.id=?').get(s.player_id):null;
   const selected=selection(req);
   return {rulesVersion:rules,...boardOf(selected),csrfToken:s.csrf_token,player:p?{...p,display_name:`${p.prefix}·${p.nickname}`}:null,best:s.player_id?bestFor(selected,s.player_id):null,nicknameChange:s.player_id?nicknameQuota(db,s.player_id,now()):null,...(selection(req).global?historyFields(s.player_id): {})};
