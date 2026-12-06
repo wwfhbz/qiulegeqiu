@@ -111,7 +111,7 @@ export function drawWelfare(c:CanvasRenderingContext2D,width:number,height:numbe
    else{button(c,b,`+1（剩${it.videosLeft}次）`,'film');hits.push({rect:b,id:`item:${it.kind}`});}
    if(!trial){const afford=v.shards>=it.price&&it.count<it.cap;button(c,sb,`${it.price} 碎片换 1 个`,afford?'plain':'dim');if(it.count<it.cap)hits.push({rect:sb,id:`buy:${it.kind}`});}
    y+=rowH+gap;}
-  text(c,'试用卡：在收藏馆点开未拥有的皮肤即可使用，每张免费 2 小时',B.x+B.width/2,y+6,B.width,11,'#FFD98A',700,'center');y+=18;
+  text(c,'试用卡：在球球幻装点开未拥有的皮肤即可使用，每张免费 2 小时',B.x+B.width/2,y+6,B.width,11,'#FFD98A',700,'center');y+=18;
   const room=(dy:number)=>y+dy+6<=B.y+B.height;
   if(room(10))text(c,'道具每局使用上限不变：补给、救援各 1 次，复活最多 2 次',B.x+B.width/2,y+10,B.width,11,'#7E93B5',600,'center');
   if(room(28))text(c,'有库存时开局 / 压线 / 复活页直接使用，不用看视频',B.x+B.width/2,y+28,B.width,11,'#7E93B5',600,'center');
