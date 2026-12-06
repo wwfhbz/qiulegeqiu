@@ -73,6 +73,9 @@ export async function createApp(options:AppOptions={}) {
     db.prepare('UPDATE sessions SET player_id=? WHERE id=? AND player_id IS NULL').run(pid,sessionId);attachWechatPlayer(db,sessionId,pid);return pid;});}
    catch(error){if(!String(error).includes('UNIQUE constraint failed'))throw error;}}
   return undefined;}
+ /** 2.53.5: an untouched auto-created WeChat player: default 「玩家xxxx」 name, never renamed, no score submitted. */
+ function isPlaceholder(playerId:string){const p=db.prepare('SELECT nickname FROM players WHERE id=?').get(playerId) as {nickname:string}|undefined;
+  return !!p&&/^玩家\d{4,6}$/.test(p.nickname)&&!db.prepare('SELECT 1 FROM scores WHERE player_id=? LIMIT 1').get(playerId)&&!db.prepare('SELECT 1 FROM nickname_changes WHERE player_id=? LIMIT 1').get(playerId);}
  function setAvatar(playerId:string,url:string){db.prepare('INSERT INTO player_avatars VALUES(?,?,?) ON CONFLICT(player_id) DO UPDATE SET avatar_url=excluded.avatar_url,updated_at=excluded.updated_at').run(playerId,url,now());}
  function rate(key:string,max:number,windowMs:number){if(options.rateLimit===false)return;const time=now();db.prepare('DELETE FROM rate_limits WHERE expires_at<=?').run(time);const r=db.prepare('INSERT INTO rate_limits VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count').get(key,time+windowMs)!;if(Number(r.count)>max)throw new ApiError(429,'操作过于频繁，请稍后重试');}
  app.addHook('preHandler',async(req)=>{
@@ -110,10 +113,12 @@ export async function createApp(options:AppOptions={}) {
   const s=session(req)!,{ticket}=z.object({ticket:z.string().regex(/^[A-Za-z0-9_-]{43}$/)}).strict().parse(req.body);
   const identity=identityForSession(db,s.id);if(!identity)throw new ApiError(403,'需要微信登录');rate(`bind:${identity.id}`,10,3600000);
   return transaction(db,()=>{
-   if(identity.player_id||s.player_id)throw new ApiError(409,'微信已登记玩家，不能自动合并历史账号');
+   // 2.53.5: /me auto-creates a 「玩家xxxx」 placeholder; one with no scores and no renames may still be replaced by a web account.
+   const held=identity.player_id||s.player_id;if(held&&!isPlaceholder(String(held)))throw new ApiError(409,'微信已登记玩家，不能自动合并历史账号');
    const proof=db.prepare('SELECT t.* FROM account_link_tickets t JOIN sessions s ON s.id=t.session_id WHERE t.token_hash=? AND t.used_at IS NULL AND t.expires_at>? AND s.expires_at>?').get(tokenHash(ticket),now(),now());
    if(!proof)throw new ApiError(409,'绑定凭据无效、过期或已使用');
    const player=db.prepare('SELECT status FROM players WHERE id=?').get(proof.player_id);if(player?.status!=='active')throw new ApiError(403,'玩家账号不可绑定');
+   if(held){db.prepare('UPDATE wechat_identities SET player_id=NULL WHERE id=?').run(identity.id);db.prepare('UPDATE sessions SET player_id=NULL WHERE player_id=?').run(held);}
    try{attachWechatPlayer(db,s.id,String(proof.player_id));}catch(error){if(String(error).includes('UNIQUE'))throw new ApiError(409,'此网页账号已绑定其他微信身份');throw error;}
    db.prepare('UPDATE account_link_tickets SET used_at=? WHERE token_hash=?').run(now(),tokenHash(ticket));
    return {id:proof.player_id};

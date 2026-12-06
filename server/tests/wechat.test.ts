@@ -128,6 +128,18 @@ it('微信换码失败时说明原因：密钥错误 / AppID 不一致 / 服务�
  reply({errcode:99999});e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('微信错误码 99999');
  vi.stubGlobal('fetch',async()=>{throw Error('ECONNREFUSED');});e=await productionWechat()!.exchange('c').catch(x=>x as Error);expect(e.message).toContain('连接不上微信登录接口');
 });
+it('2.53.5 自动默认名的微信玩家仍能绑定网页账号（替换未用过的默认名）；改过名或有成绩就不能覆盖',async()=>{
+ const s=await setup(),wh=await web(s),pid=(await register(s,wh,'网页老玩家')).json().id;
+ const c=(await login(s,'auto-bind:a')).json();const auto=(await s.app.inject({url:'/api/me',headers:headers(c)})).json().player;expect(auto.nickname).toMatch(/^玩家\d{4,6}$/);
+ const ticket=(await s.app.inject({method:'POST',url:'/api/account/link-ticket',headers:wh,payload:{}})).json().ticket;
+ expect((await s.app.inject({method:'POST',url:'/api/wechat/bind',headers:headers(c),payload:{ticket}})).statusCode).toBe(200);
+ expect((await s.app.inject({url:'/api/me',headers:headers(c)})).json().player.id).toBe(pid);
+ const again=(await login(s,'auto-bind:b')).json();expect((await s.app.inject({url:'/api/me',headers:headers(again)})).json().player.id).toBe(pid);
+ const d=(await login(s,'auto-bind-used:a')).json(),used=(await s.app.inject({url:'/api/me',headers:headers(d)})).json().player.id;s.db.prepare('INSERT INTO nickname_changes(player_id,changed_at) VALUES(?,?)').run(used,Date.now());
+ const t2=(await s.app.inject({method:'POST',url:'/api/account/link-ticket',headers:wh,payload:{}})).json().ticket;
+ expect((await s.app.inject({method:'POST',url:'/api/wechat/bind',headers:headers(d),payload:{ticket:t2}})).statusCode).toBe(409);
+ expect((await s.app.inject({url:'/api/me',headers:headers(d)})).json().player.id).toBe(used);
+});
 it('2.53.4 微信玩家还没有榜单名字：读取个人信息时服务器直接登记默认名「玩家+数字」（地区中国），重复读取、重新登录都是同一个人；网页会话不受影响',async()=>{
  const s=await setup();const first=(await login(s,'auto-a:1')).json();const h=headers(first);
  const me=(await s.app.inject({url:'/api/me?board=global',headers:h})).json();expect(me.player?.nickname).toMatch(/^玩家\d{4,6}$/);expect(me.player.region_code).toBe('ISO:CN');
