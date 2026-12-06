@@ -77,7 +77,8 @@ export function drawCollection(c:CanvasRenderingContext2D,width:number,height:nu
  text(c,'皮肤收藏馆',L.tabs.x+2,top+22,width*.5,22,'#FFE27A',900);text(c,`已收集 ${v.collected}/${v.total} · 外观不影响玩法`,L.tabs.x+2,top+44,width*.6,11,'#A9C1DE',600);
  c.fillStyle='rgba(255,255,255,.1)';c.beginPath();c.arc(L.close.x+22,L.close.y+20,17,0,Math.PI*2);c.fill();text(c,'×',L.close.x+22,L.close.y+19,30,24,'#EAF6FF',700,'center');hits.push({rect:L.close,id:'close'});
  // Tabs.
- (['paddle','trail'] as const).forEach((kind,i)=>{const r=L.tab[i],on=v.tab===kind;c.fillStyle=on?'rgba(255,210,77,.2)':'rgba(255,255,255,.06)';rounded(c,r,12);c.fill();c.lineWidth=on?2:1;c.strokeStyle=on?'#FFD24D':'rgba(255,255,255,.16)';c.stroke();
+ // 2.50: 拖尾特效 (the featured look) is the first tab.
+ (['trail','paddle'] as const).forEach((kind,i)=>{const r=L.tab[i],on=v.tab===kind;c.fillStyle=on?'rgba(255,210,77,.2)':'rgba(255,255,255,.06)';rounded(c,r,12);c.fill();c.lineWidth=on?2:1;c.strokeStyle=on?'#FFD24D':'rgba(255,255,255,.16)';c.stroke();
   text(c,kind==='paddle'?'挡板皮肤':'拖尾特效',r.x+r.width/2,r.y+r.height/2,r.width-12,15,on?'#FFD24D':'#C9D6EE',900,'center');hits.push({rect:r,id:`tab:${kind}`});});
  // Cards (scrollable grid; the default look comes first).
  const maxScroll=Math.max(0,L.content-L.grid.height),dy=-Math.min(maxScroll,Math.max(0,scrollY));

@@ -38,7 +38,7 @@ setStorageSync:(k,v)=>localStorage.setItem(k,JSON.stringify(v)),removeStorageSyn
   await page.waitForFunction(()=>window.module?.exports.app?.game.state==='ready');
   await page.waitForTimeout(150);await page.screenshot({path:`${out}/${name}-ready.png`});
   // Mid-game view after choosing a mode: top bar, joined touch strip and knob.
-  await page.evaluate(async()=>{const app=module.exports.app;const pick=app.panel.hits[0];const t={identifier:9,clientX:pick.rect.x+pick.rect.width/2,clientY:pick.rect.y+pick.rect.height/2};__touch.down({touches:[t],changedTouches:[t]});__touch.up({touches:[],changedTouches:[t]});app.game.start();app.game.physics.collect('wide');await new Promise(r=>setTimeout(r,400));});
+  await page.evaluate(async()=>{const app=module.exports.app;const pick=app.panel.hits[1];const t={identifier:9,clientX:pick.rect.x+pick.rect.width/2,clientY:pick.rect.y+pick.rect.height/2};__touch.down({touches:[t],changedTouches:[t]});__touch.up({touches:[],changedTouches:[t]});app.game.start();app.game.physics.collect('wide');await new Promise(r=>setTimeout(r,400));});
   await page.screenshot({path:`${out}/${name}-play.png`});
   // Pause menu: tap the real pause key through the wx touch callbacks.
   await page.evaluate(()=>{const app=module.exports.app,v=app.view,t={identifier:7,clientX:v.width-126,clientY:v.titleY+18};__touch.down({touches:[t],changedTouches:[t]});__touch.up({touches:[],changedTouches:[t]});});
@@ -56,7 +56,7 @@ setStorageSync:(k,v)=>localStorage.setItem(k,JSON.stringify(v)),removeStorageSyn
    const app=module.exports.app,g=app.game;const click=(x,y)=>{const t={identifier:1,clientX:x,clientY:y};__touch.down({touches:[t],changedTouches:[t]});__touch.up({touches:[],changedTouches:[t]});};
    // Use the same central hit target and wx touch callbacks as a real host.
    // The mode picker is up: tap 无尽模式 like a player would (since 2.16 only endless is ranked and uploaded).
-   await new Promise(r=>setTimeout(r,60));const pick=app.panel.hits[1];if(!pick)throw Error('Mode picker not shown');
+   await new Promise(r=>setTimeout(r,60));const pick=app.panel.hits[0];if(!pick)throw Error('Mode picker not shown');
    click(pick.rect.x+pick.rect.width/2,pick.rect.y+pick.rect.height/2);if(app.game.mode!=='endless'||app.picking)throw Error('Mode picker did not start endless');
    const v=app.view;click(innerWidth/2,v.arena.y+492*v.scale);
    // 2.29.6: the one-time online choice is the game's own panel; answer it like the old auto-confirmed dialog.

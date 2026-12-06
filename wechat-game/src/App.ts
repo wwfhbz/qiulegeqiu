@@ -19,6 +19,8 @@ const MODE_KEY='qiulegeqiu:wechat-mode:v1';
 /** 2.30.1: v2 key. A stored v1 'off' is ignored: 2.29.x could store it when WeChat's dialog failed (not a real choice). */
 /** 2.30.2: the global leaderboard shows 8 rows per page. */
 export const RANKING_PAGE_SIZE=10;
+/** WeChat scene 1154: a 朋友圈 share opened in 「单页模式」 (a preview; 1155 is the real game opened from it). */
+export const TIMELINE_PREVIEW_SCENE=1154;
 const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online:v1',LOGIN_TIMEOUT_MS=WX_LOGIN_BUDGET_MS;
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
 const CONSENT_TIMEOUT_MS=30000;
@@ -97,8 +99,9 @@ export class MiniGameApp {
   loadSkinArt('assets/skins/',()=>wx.createImage?.());
   this.ctx=context(this.canvas);context(this.arena);context(cache);
   this.api=new WechatApi(wx,config);this.profile=new Profile(wx);
-  // 2.46: opened from a 朋友圈 share (scene 1155) the game runs in WeChat's single-page preview: no login, ranking or 游戏圈.
-  try{this.timelinePreview=wx.getLaunchOptionsSync?.().scene===1155;}catch{/* optional API */}
+  // 2.46/2.50: only scene 1154 (朋友圈「单页模式」) is the preview without login, ranking or 游戏圈. Scene 1155 is the full
+  // game opened from that page via 前往小游戏 (2.46 wrongly treated 1155 as the preview, so the boards stayed locked).
+  try{this.timelinePreview=wx.getLaunchOptionsSync?.().scene===TIMELINE_PREVIEW_SCENE;}catch{/* optional API */}
   this.club=new GameClub(wx);this.panel.club=this.club.supported&&!this.timelinePreview;this.panel.avatars=new AvatarCache(()=>wx.createImage?.());
   // 2.32 新手引导: players who already finished a run skip the hands-on first-run steps.
   this.cloud=new CloudSync(wx,this.api);
@@ -147,7 +150,7 @@ export class MiniGameApp {
   if(this.api.authenticated)void this.cloudSave.sync();
   else if(this.netConsent==='on'&&!this.timelinePreview)void this.loginWithPrivacy().catch(e=>{this.loginError=(e as Error).message||'未知原因';/* the next run or launch tries again */});
   wx.onTouchStart(e=>this.down(e));wx.onTouchMove(e=>this.move(e));wx.onTouchEnd(e=>this.up(e));wx.onTouchCancel(()=>{this.touch=undefined;this.steer.end();});
-  wx.onHide(()=>this.hide());wx.onShow(()=>{this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();void this.flushOffline();});wx.onWindowResize?.(()=>this.resize());
+  wx.onHide(()=>this.hide());wx.onShow(res=>{this.sceneChanged(res?.scene);this.active=true;this.previous=0;this.resize();this.platform.resume();this.panel.friend?.resume();this.cloud.resume();void this.flushOffline();});wx.onWindowResize?.(()=>this.resize());
   this.watchUpdates();
   wx.showShareMenu({menus:['shareAppMessage','shareTimeline']});wx.onShareAppMessage(()=>this.shareData());
   wx.onShareTimeline?.(()=>{const d=this.shareData();return {title:d.title,imageUrl:d.imageUrl,query:d.query};});if(typeof setTimeout==='function')setTimeout(()=>this.makeShareImage(),1500);else this.makeShareImage();// after the arena has been drawn once
@@ -415,7 +418,7 @@ export class MiniGameApp {
   if(g.mode==='endless'&&g.reachedLevel>m.stage){m.stage=g.reachedLevel;this.daily.record('stage',m.stage);}}
  /** 2.22 皮肤收藏馆: opened from the mode picker, the top-bar ★ key and every older skins entry point. */
  private skins(){this.collection();}
- private collectionTab:SkinKind='paddle';private collectionDetail?:string;
+ private collectionTab:SkinKind='trail';private collectionDetail?:string;
  private collectionView():CollectionView{const tab=this.collectionTab;
   return {tab,cards:skinsOf(tab).map(s=>this.wardrobe.status(s)),shards:this.shards.balance,stars:this.progress.total,collected:this.wardrobe.collected,total:SKIN_CATALOG.length,
    ads:this.ads.rewardedAvailable,videoReward:SHARD_RULES.video,videosLeft:this.shards.videosLeft(dayKey()),trialsLeft:this.wardrobe.trialsLeft(),trialCards:{paddle:this.inventory.count('paddleTrial'),trail:this.inventory.count('trailTrial')},
@@ -626,10 +629,13 @@ export class MiniGameApp {
  /** Full-screen pages (mode picker and result page) cover the game, HUD and top bar. */
  /** 2.46 游戏圈: WeChat's native button only while the main screen is on top (no guide, dialog or other page over it). */
  private club!:GameClub;private timelinePreview=false;
+ /** 2.50: every foreground return reports its scene; leaving the 朋友圈 preview unlocks login, boards and 游戏圈 at once. */
+ private sceneChanged(scene:number|undefined){if(typeof scene!=='number')return;const was=this.timelinePreview;this.timelinePreview=scene===TIMELINE_PREVIEW_SCENE;
+  this.panel.club=this.club.supported&&!this.timelinePreview;if(was&&!this.timelinePreview&&this.netConsent==='on'&&!this.api.authenticated)void this.loginWithPrivacy().catch(e=>{this.loginError=(e as Error).message||'未知原因';});}
  private placeClub(){this.club.place(this.panel.club&&this.active&&this.panel.title==='选择游戏模式'&&!this.guide&&!this.busy?this.panel.pickerClub:undefined);}
  private get titleOpen(){return this.panel.title==='选择游戏模式'||!!this.panel.resultView||!!this.panel.mapView||!!this.panel.collection||!!this.panel.welfare;}
- private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['闯关模式：两章 24 关逐关突破 · 失败了从本关接着打 · 攒星解锁皮肤','无尽模式：砖墙不断下沉 · 1 条命 · 无尽榜','每局结束后可重新选择模式'],[
-  {label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},{label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},
+ private modePicker(){this.picking=true;const last=this.game.mode;this.panel.show('选择游戏模式',['无尽模式（推荐）：砖墙不断下沉 · 1 条命 · 全球排行榜','闯关模式：两章 24 关逐关突破 · 失败了从本关接着打 · 攒星解锁皮肤','每局结束后可重新选择模式'],[
+  {label:(last==='endless'?'▶ ':'')+'无尽模式',run:()=>this.chooseMode('endless')},{label:(last==='campaign'?'▶ ':'')+'闯关模式',run:()=>this.chooseMode('campaign')},
   {label:'关卡地图',run:()=>this.levelMap()},{label:'设置',run:()=>this.settings()},{label:'收藏馆',run:()=>this.skins()},{label:'排行榜',run:()=>this.openBoard()},{label:'福利',run:()=>this.welfareCenter()}]);
   // 2.25.1: no automatic sign-in popup; the game always opens on the mode picker (the 福利 red dot shows what is waiting).
 }
@@ -658,7 +664,7 @@ export class MiniGameApp {
    goal:this.skinGoal(),submitLabel:this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?'已保存 · 联网后自动上榜':this.submitState==='done'?'已上榜 · 查看排行榜':!this.online?'单机局 · 不上传':this.submitState==='review'?'已提交 · 待复核':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?'这局成绩已存在本机，联网后自动补传到排行榜（最多保留最好的 5 局）':this.submitError?this.submitError:this.submitState==='done'&&!this.online?'离线成绩已补传，经服务端回放验证后上榜':!this.online?this.offlineRunReason:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
   this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'全部关卡突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
   {label:'提交本次成绩',run:()=>{if(this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review')void this.flushOffline(true);else if(this.submitState==='done')this.openBoard();else if(!this.online)void this.scoreEntry();else if(this.submitState==='failed')void this.autoSubmit();else if(this.submitState==='review')this.toast('成绩已提交复核，尚未进入排行榜；这不是断网');else this.toast('成绩提交中，请稍候');}}, {label:'回到主界面',half:true,run:()=>{this.game.reset();this.modePicker();}}, {label:'分享给好友',half:true,run:()=>void this.shareScore()},
-  {label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},{label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},
+  {label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},{label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},
   ...(reward?[reward]:[])
  ],{...view,reward:reward?.label.replace('▶ ','')});}
  /**
