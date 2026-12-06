@@ -20,7 +20,7 @@ export interface Wx {
  getWindowInfo():{windowWidth:number;windowHeight:number;pixelRatio:number;safeArea?:{top:number;bottom:number;left:number;right:number}};
  getMenuButtonBoundingClientRect?():{bottom:number;left:number;top?:number};
  onTouchStart(fn:(e:TouchEvent)=>void):void;onTouchMove(fn:(e:TouchEvent)=>void):void;onTouchEnd(fn:(e:TouchEvent)=>void):void;onTouchCancel(fn:(e:TouchEvent)=>void):void;
- onHide(fn:()=>void):void;onShow(fn:()=>void):void;onWindowResize?(fn:()=>void):void;
+ onHide(fn:()=>void):void;onShow(fn:(res?:{scene?:number;query?:Record<string,string>})=>void):void;onWindowResize?(fn:()=>void):void;
  login(options:{timeout?:number;success:(r:{code:string})=>void;fail:(error?:unknown)=>void}):void;
  request(options:{url:string;method:'GET'|'POST';header:Record<string,string>;data?:unknown;timeout:number;success:(r:{statusCode:number;data:unknown})=>void;fail:(error?:unknown)=>void}):{abort?():void}|void;
  getStorageSync(key:string):unknown;setStorageSync(key:string,value:unknown):void;removeStorageSync(key:string):void;

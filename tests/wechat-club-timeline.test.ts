@@ -25,12 +25,20 @@ it('2.46 主界面左上角放官方游戏圈按钮（image 类型、官方图�
   t.app.hide();expect(t.destroyed).toHaveLength(2);
  }finally{t.app.dispose();}
 });
-it('2.46 从朋友圈打开（场景值 1155）：不自动登录、不放游戏圈，排行榜给出提示，游戏照常能玩',()=>{
- const login=vi.fn(),t=setup(1155,w=>{w.login=login;(w.setStorageSync as (k:string,v:unknown)=>void)('qiulegeqiu:wechat-online:v2','on');});
+it('2.50 朋友圈单页模式（场景值 1154）：不自动登录、不放游戏圈，排行榜给出提示，游戏照常能玩',()=>{
+ const login=vi.fn(),t=setup(1154,w=>{w.login=login;(w.setStorageSync as (k:string,v:unknown)=>void)('qiulegeqiu:wechat-online:v2','on');});
  try{t.app.frame(16);expect(t.made).toHaveLength(0);expect(login).not.toHaveBeenCalled();t.p.openBoard();expect(t.p.panel.title).toBe('选择游戏模式');
   expect(t.f.texts.some(x=>x.includes('朋友圈预览'))).toBe(true);}finally{t.app.dispose();}
 });
 it('2.46 对照：正常启动（非朋友圈）且已联网时会自动登录',()=>{
  const login=vi.fn(),t=setup(undefined,w=>{w.login=login;(w.setStorageSync as (k:string,v:unknown)=>void)('qiulegeqiu:wechat-online:v2','on');});
  try{expect(login).toHaveBeenCalled();}finally{t.app.dispose();}
+});
+it('2.50 从单页模式点「前往小游戏」进入（场景值 1155）是完整游戏：自动登录、能开排行榜，不再显示朋友圈预览',()=>{
+ const login=vi.fn(),t=setup(1155,w=>{w.login=login;(w.setStorageSync as (k:string,v:unknown)=>void)('qiulegeqiu:wechat-online:v2','on');});
+ try{expect(login).toHaveBeenCalled();t.app.frame(16);expect(t.f.texts.some(x=>x.includes('朋友圈预览'))).toBe(false);t.p.openBoard();expect(t.p.panel.title).not.toBe('选择游戏模式');}finally{t.app.dispose();}
+});
+it('2.50 先在单页模式（1154），回到前台时场景变了就立即解除预览限制，不用删掉小游戏重进',()=>{
+ const login=vi.fn(),t=setup(1154,w=>{w.login=login;(w.setStorageSync as (k:string,v:unknown)=>void)('qiulegeqiu:wechat-online:v2','on');});
+ try{expect(login).not.toHaveBeenCalled();t.f.events.show?.({scene:1001});expect(login).toHaveBeenCalled();t.app.frame(16);expect(t.f.texts.some(x=>x.includes('朋友圈预览'))).toBe(false);t.p.openBoard();expect(t.p.panel.title).not.toBe('选择游戏模式');}finally{t.app.dispose();}
 });

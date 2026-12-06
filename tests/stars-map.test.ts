@@ -47,7 +47,7 @@ it('微信：选模式页有关卡地图；未解锁关卡点不动；练习通�
   expect(app.shards.balance).toBe(2);p.skins();
   // 2.22 收藏馆: stars open skins (gates unchanged), rarity prices buy them.
   const tap=(id:string)=>(app as unknown as {onCollection(id:string):void}).onCollection(id),card=(key:string)=>app.panel.collection!.view.cards.find(c=>`${c.skin.kind}:${c.skin.id}`===key)!;
-  expect(card('paddle:neon').starsNeeded).toBe(3);tap('tab:trail');expect(card('trail:comet')).toMatchObject({starsNeeded:0,price:30,missing:28});expect(card('trail:heart').starsNeeded).toBe(6);
+  tap('tab:paddle');expect(card('paddle:neon').starsNeeded).toBe(3);tap('tab:trail');expect(card('trail:comet')).toMatchObject({starsNeeded:0,price:30,missing:28});expect(card('trail:heart').starsNeeded).toBe(6);
   for(let n=2;n<=5;n++){app.progress.record(n,3);app.shards.earnThreeStars(n);}expect(app.shards.earnThreeStars(2)).toBe(0);expect(app.shards.balance).toBe(10);
   app.shards.earnBonus(20);tap('card:trail:comet');tap('detail:redeem');expect(app.shards.balance).toBe(0);expect((app as unknown as {renderer:{trail:string}}).renderer.trail).toBe('comet');expect(f.storage.get('qiulegeqiu:wechat-trails:v1')).toContain('comet');
   expect(card('trail:comet')).toMatchObject({owned:true,equipped:true});tap('tab:paddle');expect(card('paddle:neon')).toMatchObject({starsNeeded:0,missing:30});
