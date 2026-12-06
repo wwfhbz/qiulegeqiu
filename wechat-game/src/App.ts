@@ -27,7 +27,7 @@ const CONSENT_TIMEOUT_MS=30000;
 const BOARD_OFFER_TITLE='用微信头像昵称上榜';
 const QLOGO=/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//,BOARD_NAME_SYNC_KEY='qiulegeqiu:wechat-board-name-sync:v1';
 /** 2.39: background retry of stored offline runs (hourly while open), at most one attempt per minute. */
-const OFFLINE_RETRY_MS=3600000,OFFLINE_MIN_GAP_MS=60000;
+const OFFLINE_RETRY_MS=3600000,OFFLINE_MIN_GAP_MS=60000,OFFLINE_RETRY_STEPS_MS=[15000,45000,120000,300000];
 const randomKey=()=>{try{if(typeof crypto!=='undefined'&&crypto.randomUUID)return crypto.randomUUID();}catch{/* WeChat has no crypto */}const h=()=>Math.floor(Math.random()*0x10000).toString(16).padStart(4,'0');return `${h()}${h()}-${h()}-4${h().slice(1)}-${(8+Math.floor(Math.random()*4)).toString(16)}${h().slice(1)}-${h()}${h()}${h()}`;};
 const BOARD_ASK_KEY='qiulegeqiu:wechat-board-ask:v1',STARS_KEY='qiulegeqiu:wechat-stars:v1',SHARDS_KEY='qiulegeqiu:wechat-shards:v1',SHARDS_MIGRATED_KEY='qiulegeqiu:wechat-shards-migrated:v1',TRAIL_GRANDFATHER_KEY='qiulegeqiu:wechat-trail-stars-kept:v1';
 const SETTING={music:'qiulegeqiu:wechat-music:v1',sfx:'qiulegeqiu:wechat-sfx:v1',vibrate:'qiulegeqiu:wechat-vibrate:v1',trail:'qiulegeqiu:wechat-trail:v1',trails:'qiulegeqiu:wechat-trails:v1',paddle:'qiulegeqiu:wechat-paddle:v1',paddles:'qiulegeqiu:wechat-paddles:v1',runs:'qiulegeqiu:wechat-runs:v1',guide:'qiulegeqiu:wechat-mp-guide:v1'};
@@ -656,12 +656,12 @@ export class MiniGameApp {
  private trackRunEnd(runs:number){const g=this.game,last=g.journal.events.at(-1),seconds=Math.round((last?.tick??0)*C.step),data={mode:g.mode,reached:g.reachedLevel,seconds,revives:g.revivesUsed,score:g.score.total};
   this.analytics.track('run_end',data);if(g.mode==='campaign')this.analytics.track('level_fail',{level:g.levels.current.number,seconds,revives:g.revivesUsed});
   if(runs===1)this.analytics.track('first_run',data);}
- private result(){this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);if(this.game.mode==='endless')this.daily.record('endless',1);this.submitState='idle';this.submitError='';this.queuedRun=false;if(this.online)void this.autoSubmit();else this.queueRun();this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total,detail:this.shareDetail()},this.shareScene()).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
+ private result(){this.countRun();this.trackRunEnd(Number(this.platform.read(SETTING.runs))||0);void this.cloudSave.push(true);if(this.game.mode==='endless')this.daily.record('endless',1);this.submitState='idle';this.submitError='';this.queuedRun=false;if(this.online)void this.autoSubmit();else{this.queueRun();this.retryQueued(this.game.journal.generation);}this.scoreShareImage=undefined;const g=this.game,generation=g.journal.generation;void scoreShare(this.wx,{mode:g.mode,score:g.score.total,detail:this.shareDetail()},this.shareScene()).then(r=>{if(g.journal.generation===generation&&(g.state==='gameOver'||g.state==='victory'))this.scoreShareImage=r.imageUrl;}).catch(()=>{});this.resultPage();}
  /** Full-screen result page; it stays up (also after the leaderboard or a dialog closes) until a mode is chosen. */
  private resultPage(){const g=this.game,endless=g.mode==='endless',field=g.physics.endless,s=g.journal.summary(g.score.total,g.reachedLevel,g.state==='victory'),reward=this.rewardAction();
   const view={mode:g.mode,title:g.state==='victory'?'全部关卡突破！':endless?'挑战结束':'生命耗尽',score:g.score.total,
    stats:[[endless?'到达阶段':'到达关卡',endless?`第${g.reachedLevel}阶段`:`第${g.levels.current.number}关`],['消除砖块',g.journal.bricksDestroyed.toLocaleString('zh-CN')],endless?['砖墙下沉',`${field?.descents??0} 行`]:['挑战用时',`${Math.round(s.durationMs/1000)} 秒`]] as [string,string][],
-   goal:this.skinGoal(),submitLabel:this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?'已保存 · 联网后自动上榜':this.submitState==='done'?'已上榜 · 查看排行榜':!this.online?'单机局 · 不上传':this.submitState==='review'?'已提交 · 待复核':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?'这局成绩已存在本机，联网后自动补传到排行榜（最多保留最好的 5 局）':this.submitError?this.submitError:this.submitState==='done'&&!this.online?'离线成绩已补传，经服务端回放验证后上榜':!this.online?this.offlineRunReason:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
+   goal:this.skinGoal(),submitLabel:this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?'已保存 · 联网后自动上榜':this.submitState==='done'?'已上榜 · 查看排行榜':!this.online?'单机局 · 不上传':this.submitState==='review'?'已提交 · 待复核':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?(this.submitError?`这局成绩已存在本机，正在自动重试上榜（上次原因：${this.submitError}）`:'这局成绩已存在本机，联网后自动补传到排行榜（最多保留最好的 5 局）'):this.submitError?this.submitError:this.submitState==='done'&&!this.online?'离线成绩已补传，经服务端回放验证后上榜':!this.online?this.offlineRunReason:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
   this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'全部关卡突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
   {label:'提交本次成绩',run:()=>{if(this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review')void this.flushOffline(true);else if(this.submitState==='done')this.openBoard();else if(!this.online)void this.scoreEntry();else if(this.submitState==='failed')void this.autoSubmit();else if(this.submitState==='review')this.toast('成绩已提交复核，尚未进入排行榜；这不是断网');else this.toast('成绩提交中，请稍候');}}, {label:'回到主界面',half:true,run:()=>{this.game.reset();this.modePicker();}}, {label:'分享给好友',half:true,run:()=>void this.shareScore()},
   {label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},{label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},
@@ -677,7 +677,7 @@ export class MiniGameApp {
    const result=await this.sync.submit();if(result.verificationStatus==='verified')void this.cloud.retry();try{this.me=await this.api.me();}catch{/* best effort */}
    if(this.game.journal.generation!==generation)return;this.submitState=result.verificationStatus==='verified'?'done':'review';void this.ensureBoardProfile();{const key=this.sync.key;if(key)this.offlineRuns.remove(key);this.queuedRun=false;}const rank=this.me?.best?.rank;
    this.toast(result.verificationStatus==='verified'?(rank?`成绩已上榜 · 第 ${rank} 名`:'成绩已上榜'):'成绩待复核');}
-  catch(error){if(this.game.journal.generation!==generation)return;this.submitState='failed';this.submitError=(error as Error).message||'成绩提交失败';this.queueRun(this.sync.key);this.toast(this.submitError+(this.queuedRun?'；已保存，联网后自动补传':''));}
+  catch(error){if(this.game.journal.generation!==generation)return;this.submitState='failed';this.submitError=(error as Error).message||'成绩提交失败';this.queueRun(this.sync.key);this.toast(this.submitError+(this.queuedRun?'；已保存，稍后自动补传':''));this.retryQueued(generation);}
   finally{if(this.game.journal.generation===generation)this.refreshResult();}}
  /**
   * 2.36: the first tap on 排行榜 (top bar, picker or result page) offers WeChat's avatar + nickname before the board
@@ -735,17 +735,23 @@ export class MiniGameApp {
   const summary=g.journal.summary(g.score.total,g.reachedLevel,g.state==='victory');if(summary.score<=0)return;
   this.queuedRun=this.offlineRuns.add({key:key??randomKey(),rulesVersion:g.rulesVersion,seed:g.journal.seed,events:g.journal.events.slice(),summary,finishedAt:Date.now()});}
  /** Upload stored runs: at launch (after login), when the game returns to the foreground, hourly, or on the result button. */
- private async flushOffline(manual=false){if(!manual&&Date.now()-this.offlineTried<OFFLINE_MIN_GAP_MS)return;this.offlineTried=Date.now();
+ private async flushOffline(manual=false,force=false){if(!manual&&!force&&Date.now()-this.offlineTried<OFFLINE_MIN_GAP_MS)return;this.offlineTried=Date.now();
   if(this.netConsent==='off'||!this.offlineRuns.count||this.offlineBusy)return;this.offlineBusy=true;
   try{if(!this.api.authenticated){if(!manual&&this.netConsent!=='on')return;await this.loginWithPrivacyQuiet();}
    this.me=await this.api.me();if(!this.me.player){const who=this.profile.data.wechat?.nickname?this.profile.data.wechat:undefined;await this.autoRegister(who);}
    const r=await this.offlineRuns.upload();
    if(r.uploaded){try{this.me=await this.api.me();}catch{/* best effort */}this.toast(`离线成绩已补传 ${r.uploaded} 局，最高 ${r.best?.toLocaleString('zh-CN')} 分`);if(this.queuedRun&&!this.offlineRuns.count){this.queuedRun=false;this.submitState='done';}}
-   else if(manual)this.toast(r.error?'暂时没有补传成功：'+r.error+'；稍后自动重试':'没有待补传的成绩');
+   else{if(r.error&&this.queuedRun)this.submitError=r.error;if(manual)this.toast(r.error?'暂时没有补传成功：'+r.error+'；稍后自动重试':'没有待补传的成绩');}
    if(!this.offlineRuns.count&&this.queuedRun){this.queuedRun=false;}
-  }catch(error){if(manual)this.toast('暂时没有补传成功：'+((error as Error).message||'网络异常')+'；稍后自动重试');}
+  }catch(error){const message=(error as Error).message||'网络异常';if(this.queuedRun)this.submitError=message;if(manual)this.toast('暂时没有补传成功：'+message+'；稍后自动重试');}
   finally{this.offlineBusy=false;this.refreshResult();}}
  private offlineBusy=false;
+ /**
+  * 2.53: a run that was saved instead of reaching the board is retried by itself while its result page is up
+  * (15 s, 45 s, 2 min, 5 min), not only at the next launch or hour — "联网后自动上榜" has to happen without leaving.
+  */
+ private retryQueued(generation:number){if(!this.queuedRun||this.netConsent!=='on')return;
+  for(const ms of OFFLINE_RETRY_STEPS_MS)setTimeout(()=>{if(this.game.journal.generation!==generation||!this.queuedRun||this.submitState==='done'||!this.active)return;void this.flushOffline(false,true);},ms);}
  /** Login for the background upload: no dialogs, and never flushes again from inside. */
  private async loginWithPrivacyQuiet(){if(this.wx.requirePrivacyAuthorize)await this.within(new Promise<void>((r,j)=>this.wx.requirePrivacyAuthorize!({success:r,fail:e=>j(new WechatTransportError('requirePrivacyAuthorize',e,'PRIVACY'))})),CONSENT_TIMEOUT_MS,'隐私授权未完成');
   await this.within(this.api.login(),LOGIN_TIMEOUT_MS,'登录超时');this.loginError='';}

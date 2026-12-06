@@ -171,3 +171,20 @@ it('2.39.2 已授权微信头像昵称：登录后自动把微信头像同步到
   expect(two.f.requests.some(r=>r.url.endsWith('/players/nickname'))).toBe(false);
  }finally{b.dispose();}
 });
+it('2.53 联网局提交时服务器一时拒绝（登记名字被限流 429）：结算页说明原因，留在结算页 15 秒后自动重试并上榜，不用手点',async()=>{
+ const ph=phone('agree'),{f}=ph;const base=f.wx.request,paths:string[]=[];let limited=true;
+ f.wx.request=o=>{const path=o.url.replace(/^.*\/api/,'');paths.push(path);
+  if(path==='/players'&&limited)return o.success({statusCode:429,data:{message:'操作过于频繁，请稍后重试'}});
+  if(path==='/offline-challenges')return o.success({statusCode:201,data:{id:'off-1'}});if(/\/challenges\/off-1\/events$/.test(path))return o.success({statusCode:200,data:{nextSequence:1}});
+  if(/\/challenges\/off-1\/submit$/.test(path))return o.success({statusCode:200,data:{verificationStatus:'verified'}});return base(o);};
+ f.storage.set(NET,'on');const a=app(f),p=a as unknown as Private&{queuedRun:boolean;submitError:string};
+ try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(true);
+  const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}
+  vi.useFakeTimers();finishRun(a);
+  await vi.waitFor(()=>expect(p.submitState).toBe('failed'));expect(p.queuedRun).toBe(true);
+  expect(a.panel.resultView?.submitLabel).toBe('已保存 · 联网后自动上榜');expect(a.panel.resultView?.note).toContain('上次原因：操作过于频繁');
+  expect(paths).not.toContain('/offline-challenges');
+  limited=false;await vi.advanceTimersByTimeAsync(15000);
+  await vi.waitFor(()=>expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜'));expect(paths).toContain('/offline-challenges');expect(f.storage.get('qiulegeqiu:offline-runs:v1')).toEqual([]);
+ }finally{vi.useRealTimers();a.dispose();}
+});
