@@ -68,8 +68,9 @@ export async function createApp(options:AppOptions={}) {
   }
  });
  app.setErrorHandler((error,_req,reply)=>{
-  if(error instanceof z.ZodError)return reply.status(400).send(validationFailure(error));
-  if(error instanceof ApiError)return reply.status(error.statusCode).send({message:error.message,...(error.code?{code:error.code}:{})});
+  // 2.53.3: every refusal is logged with its reason (our own fixed wording — no player data) so deploy/diagnose-errors.mjs can count them.
+  if(error instanceof z.ZodError){const body=validationFailure(error);_req.log.info({status:400,reason:body.message},'接口拒绝');return reply.status(400).send(body);}
+  if(error instanceof ApiError){_req.log.info({status:error.statusCode,reason:error.message},'接口拒绝');return reply.status(error.statusCode).send({message:error.message,...(error.code?{code:error.code}:{})});}
   const httpError=error as { code?:string; statusCode?:number };
   if(httpError.code==='FST_ERR_CTP_BODY_TOO_LARGE')return reply.status(413).send({message:'提交内容过大'});
   if(httpError.statusCode&&httpError.statusCode<500)return reply.status(httpError.statusCode).send({message:'请求格式不正确'});
