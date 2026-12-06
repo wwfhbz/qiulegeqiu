@@ -77,7 +77,7 @@ export async function createApp(options:AppOptions={}) {
  });
  function challenge(req:FastifyRequest){const s=session(req)!;const cid=id.parse((req.params as {id:string}).id);const c=db.prepare('SELECT * FROM challenges WHERE id=? AND session_id=?').get(cid,s.id) as unknown as Challenge;if(!c)throw new ApiError(404,'挑战不存在或无权访问');if(c.expires_at<now())throw new ApiError(410,'挑战已过期，本次可继续单机游玩');if(!SUPPORTED_RULES_VERSIONS.includes(c.rules_version as typeof SUPPORTED_RULES_VERSIONS[number]))throw new ApiError(409,'游戏规则版本已更新，请开始新的挑战');return {s,c};}
  app.post('/api/wechat/login',async(req)=>{
-  rate(`wxlogin:${req.ip}`,30,60000);
+  rate(`wxlogin:${req.ip}`,120,60000);// 2.53: shared exit IPs (was 30)
   const {code}=z.object({code:z.string().min(1).max(256)}).strict().parse(req.body);
   return wechatLogin(db,options.wechat||productionWechat(),code,now());
  });
@@ -126,7 +126,7 @@ export async function createApp(options:AppOptions={}) {
  app.get('/api/me',async(req,reply)=>{
   const rules=selectedRules(req);
   let s=session(req,false);
-  if(!s){rate(`bootstrap:${req.ip}`,120,3600000);const token=randomBytes(32).toString('base64url');s={id:randomUUID(),player_id:null,csrf_token:randomBytes(24).toString('base64url')};db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?)').run(s.id,null,hash(token),s.csrf_token,now(),now()+90*86400000);reply.setCookie(secure?'__Secure-qlgq':'qlgq_dev',token,{path:'/api',httpOnly:true,secure,sameSite:'strict',maxAge:90*86400});}
+  if(!s){rate(`bootstrap:${req.ip}`,1000,3600000);const token=randomBytes(32).toString('base64url');s={id:randomUUID(),player_id:null,csrf_token:randomBytes(24).toString('base64url')};db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?)').run(s.id,null,hash(token),s.csrf_token,now(),now()+90*86400000);reply.setCookie(secure?'__Secure-qlgq':'qlgq_dev',token,{path:'/api',httpOnly:true,secure,sameSite:'strict',maxAge:90*86400});}
   const p=s.player_id?db.prepare('SELECT p.id,p.nickname,p.region_code,p.region_level,p.status,r.prefix,(SELECT a.avatar_url FROM player_avatars a WHERE a.player_id=p.id) AS avatar_url FROM players p JOIN regions r ON r.code=p.region_code WHERE p.id=?').get(s.player_id):null;
   const selected=selection(req);
   return {rulesVersion:rules,...boardOf(selected),csrfToken:s.csrf_token,player:p?{...p,display_name:`${p.prefix}·${p.nickname}`}:null,best:s.player_id?bestFor(selected,s.player_id):null,nicknameChange:s.player_id?nicknameQuota(db,s.player_id,now()):null,...(selection(req).global?historyFields(s.player_id): {})};
@@ -143,7 +143,9 @@ export async function createApp(options:AppOptions={}) {
  app.post('/api/players',async(req,reply)=>{
   const s=session(req)!;const input=z.object({nickname:z.string().max(100),regionCode:z.string().max(32),avatarUrl:avatarUrl.optional()}).strict().parse(req.body);const name=await moderateNickname(input.nickname),r=region(db,input.regionCode);if(!r)throw new ApiError(400,'请选择有效地区');
   if(s.player_id){const p=active(s);if(p.normalized_nickname!==name.normalized||p.region_code!==r.code)throw new ApiError(409,'已绑定玩家身份，不能通过修改昵称冒领或切换账号');return {id:s.player_id};}
-  rate(`register:${req.ip}`,10,3600000);
+  // 2.53: per session, not per IP. Players on one Wi-Fi or a carrier's shared exit IP (CGNAT) used to share 10 registrations an
+  // hour, so most first-time players could not reach the board. The IP cap only stops mass account creation.
+  rate(`register:${s.id}`,10,3600000);rate(`register-ip:${req.ip}`,300,3600000);
   try{return transaction(db,()=>{const current=db.prepare('SELECT player_id FROM sessions WHERE id=?').get(s.id)!;const identity=identityForSession(db,s.id);if(current.player_id||identity?.player_id)return {id:current.player_id||identity!.player_id};const pid=randomUUID();db.prepare('INSERT INTO players VALUES(?,?,?,?,?,?,?,?)').run(pid,name.nickname,name.normalized,r.code,r.level,now(),now(),'active');if(input.avatarUrl)setAvatar(pid,input.avatarUrl);db.prepare('UPDATE sessions SET player_id=? WHERE id=? AND player_id IS NULL').run(pid,s.id);attachWechatPlayer(db,s.id,pid);reply.status(201);return {id:pid};});}
   catch(error){if(String(error).includes('UNIQUE constraint failed'))throw new ApiError(409,'该地区的昵称已被使用，请更换地区或昵称。');throw error;}
  });

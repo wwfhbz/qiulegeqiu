@@ -83,7 +83,7 @@ it('微信成绩仍用真实日志校验，网页同榜可读，不信任伪造�
 it('换码失败、登录频率限制及重放保护有效',async()=>{
  const s=await setup({appId:'wx0000000000000000',exchange:async()=>{throw Error('secret-detail');}});
  const r=await login(s,'bad:a');expect(r.statusCode).toBe(503);expect(r.body).not.toContain('secret-detail');
- for(let i=0;i<29;i++)await login(s,'bad:'+i);expect((await login(s,'too-many')).statusCode).toBe(429);
+ for(let i=0;i<119;i++)await login(s,'bad:'+i);// 2.53: 120 a minute per IP (shared exit IPs)expect((await login(s,'too-many')).statusCode).toBe(429);
 });
 
 it('追加迁移只允许空微信表结构回退，非空拒绝且玩家会话数据不丢失',async()=>{
