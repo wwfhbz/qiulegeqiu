@@ -63,10 +63,10 @@ export async function createApp(options:AppOptions={}) {
   * registration (its name clean-up threw on the device), so 104 of 122 players could not submit any score.
   * Web sessions (no WeChat identity) are unchanged. Returns the player id, or undefined for non-WeChat sessions.
   */
- function ensureWechatPlayer(sessionId:string):string|undefined{
+ function ensureWechatPlayer(sessionId:string,create=true):string|undefined{
   const identity=identityForSession(db,sessionId) as {id:string;player_id:string|null}|undefined;if(!identity)return undefined;
   if(identity.player_id){db.prepare('UPDATE sessions SET player_id=? WHERE id=? AND player_id IS NULL').run(identity.player_id,sessionId);return identity.player_id;}
-  const r=region(db,'ISO:CN');if(!r)return undefined;
+  if(!create)return undefined;const r=region(db,'ISO:CN');if(!r)return undefined;
   for(let attempt=0;attempt<20;attempt++){const digits=attempt<10?4:6,nickname='玩家'+String(Math.floor(10**(digits-1)+Math.random()*9*10**(digits-1)));const name=normalizeNickname(nickname);
    try{return transaction(db,()=>{const fresh=identityForSession(db,sessionId) as {player_id:string|null}|undefined;if(fresh?.player_id)return fresh.player_id;
     const pid=randomUUID();db.prepare('INSERT INTO players VALUES(?,?,?,?,?,?,?,?)').run(pid,name.nickname,name.normalized,r.code,r.level,now(),now(),'active');
@@ -140,6 +140,29 @@ export async function createApp(options:AppOptions={}) {
    if(current!==body.baseRevision)throw new ApiError(409,'云端存档已在其他设备更新','save_conflict');
    const revision=current+1;db.prepare('INSERT INTO cloud_saves VALUES(?,?,?,?) ON CONFLICT(identity_id) DO UPDATE SET revision=excluded.revision,data=excluded.data,updated_at=excluded.updated_at').run(identity,revision,text,now());
    return {revision,savedAt:now()};});});
+ /**
+  * 2.54: the global board shows WeChat players with their WeChat avatar + nickname only. The mini game sends WeChat's raw
+  * nickname; the server cleans it (some phones' JS engines failed doing this), resolves name clashes and sets both at once.
+  * Not a manual rename: it does not use the player's weekly rename quota.
+  */
+ const cleanWechatName=(raw:string)=>{const kept=raw.normalize('NFKC').replace(/[^\p{Script=Han}A-Za-z0-9 _·.\-]/gu,'').replace(/\s+/g,' ').trim();const cut=[...kept].slice(0,12).join('').trim();return [...cut].length>=2?cut:'微信玩家';};
+ app.post('/api/wechat/profile',async(req)=>{
+  if(!req.headers.authorization)throw new ApiError(403,'仅限微信小游戏');const s=session(req)!;const identity=identityForSession(db,s.id);if(!identity)throw new ApiError(403,'需要微信登录');
+  rate(`wxprofile:${identity.id}`,30,3600000);
+  const input=z.object({nickname:z.string().max(100),avatarUrl}).strict().parse(req.body);
+  const pid=s.player_id||ensureWechatPlayer(s.id);if(!pid)throw new ApiError(503,'暂时无法登记排行榜，请稍后重试');
+  const p=db.prepare('SELECT * FROM players WHERE id=?').get(pid);if(!p||p.status!=='active')throw new ApiError(403,'玩家账号不可用');
+  let base=cleanWechatName(input.nickname);const digits=(n:number)=>String(Math.floor(10**(n-1)+Math.random()*9*10**(n-1)));
+  let nickname=String(p.nickname);
+  for(let attempt=0;attempt<12;attempt++){
+   const candidate=attempt===0?base:[...base].slice(0,attempt<8?10:8).join('')+digits(attempt<8?2:4);
+   let name:{nickname:string;normalized:string};try{name=await moderateNickname(candidate);}catch(error){if(error instanceof ApiError&&error.statusCode===400&&base!=='微信玩家'){base='微信玩家';attempt=-1;continue;}throw error;}
+   if(name.normalized===p.normalized_nickname){nickname=String(p.nickname);break;}
+   try{db.prepare('UPDATE players SET nickname=?,normalized_nickname=?,updated_at=? WHERE id=?').run(name.nickname,name.normalized,now(),pid);nickname=name.nickname;break;}
+   catch(error){if(!String(error).includes('UNIQUE constraint failed'))throw error;}}
+  setAvatar(String(pid),input.avatarUrl);
+  return {id:pid,nickname,avatarUrl:input.avatarUrl};
+ });
  // 2.31: optional WeChat avatar for the global board (https on WeChat's own avatar CDN only).
  app.post('/api/players/avatar',async(req)=>{const s=session(req)!,p=active(s);rate(`avatar:${p.id}`,20,86400000);
   const {avatarUrl:url}=z.object({avatarUrl:avatarUrl.nullable()}).strict().parse(req.body);
@@ -149,7 +172,9 @@ export async function createApp(options:AppOptions={}) {
   const rules=selectedRules(req);
   let s=session(req,false);
   if(!s){rate(`bootstrap:${req.ip}`,1000,3600000);const token=randomBytes(32).toString('base64url');s={id:randomUUID(),player_id:null,csrf_token:randomBytes(24).toString('base64url')};db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?,?)').run(s.id,null,hash(token),s.csrf_token,now(),now()+90*86400000);reply.setCookie(secure?'__Secure-qlgq':'qlgq_dev',token,{path:'/api',httpOnly:true,secure,sameSite:'strict',maxAge:90*86400});}
-  if(!s.player_id){const pid=ensureWechatPlayer(s.id);if(pid)s={...s,player_id:pid};}
+  // 2.54: mini games from 2.54 on (x-qlgq-profile) go on the board only with WeChat's avatar + nickname (/api/wechat/profile).
+  // The live 2.51 sends no header and keeps the 2.53.4 default name, so its players can still submit until it is replaced.
+  if(!s.player_id){const pid=ensureWechatPlayer(s.id,!req.headers['x-qlgq-profile']);if(pid)s={...s,player_id:pid};}
   const p=s.player_id?db.prepare('SELECT p.id,p.nickname,p.region_code,p.region_level,p.status,r.prefix,(SELECT a.avatar_url FROM player_avatars a WHERE a.player_id=p.id) AS avatar_url FROM players p JOIN regions r ON r.code=p.region_code WHERE p.id=?').get(s.player_id):null;
   const selected=selection(req);
   return {rulesVersion:rules,...boardOf(selected),csrfToken:s.csrf_token,player:p?{...p,display_name:`${p.prefix}·${p.nickname}`}:null,best:s.player_id?bestFor(selected,s.player_id):null,nicknameChange:s.player_id?nicknameQuota(db,s.player_id,now()):null,...(selection(req).global?historyFields(s.player_id): {})};
