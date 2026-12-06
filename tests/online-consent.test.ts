@@ -9,18 +9,27 @@ type Private={chooseMode(m:'campaign'|'endless'):void;activate():Promise<void>;o
 const NET='qiulegeqiu:wechat-online:v2';
 type Privacy=(o:{success:()=>void;fail:(error?:unknown)=>void})=>void;
 /** A phone whose WeChat login and server work. `privacy` is WeChat's own privacy popup (agree / refuse / never answers). */
-function phone(privacy:'agree'|'refuse'|'hang'|'none'='agree',f=wxFixture()){const modals:string[]=[],toasts:string[]=[],asks={n:0},players:{nickname:string;regionCode:string}[]=[];let registered=false;
+function phone(privacy:'agree'|'refuse'|'hang'|'none'='agree',f=wxFixture()){const modals:string[]=[],toasts:string[]=[],asks={n:0},players:{nickname:string;regionCode:string}[]=[],profiles:{nickname:string;avatarUrl:string}[]=[];let registered=false,name='玩家1234',avatar:string|null=null;
  if(privacy!=='none')(f.wx as {requirePrivacyAuthorize?:Privacy}).requirePrivacyAuthorize=o=>{asks.n++;if(privacy==='agree')o.success();else if(privacy==='refuse')o.fail({errMsg:'requirePrivacyAuthorize:fail user deny'});};
  f.wx.login=o=>o.success({code:'code-1'});f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{modals.push(o.title);o.success?.({confirm:true});};f.wx.showToast=(o:{title:string})=>{toasts.push(o.title);};
  f.wx.request=o=>{f.requests.push(o);const ok=(data:unknown)=>o.success({statusCode:200,data});
   if(o.url.endsWith('/health'))return ok({ok:true,rulesVersion:RULES_VERSION,supportedRulesVersions:[RULES_VERSION,ENDLESS_RULES_VERSION],challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES});
   if(o.url.endsWith('/challenges'))return ok({id:'fixture-run',rulesVersion:(o.data as {rulesVersion:string}).rulesVersion,challengeProtocolVersion:CHALLENGE_PROTOCOL_VERSION,challengeFeatures:CHALLENGE_FEATURES});
   if(o.url.endsWith('/wechat/login'))return ok({token:'a'.repeat(43),csrfToken:'csrf',expiresAt:Date.now()+30*86400000});
-  if(o.url.includes('/me?'))return ok({csrfToken:'csrf',player:registered?{id:'p1',nickname:'玩家1234'}:null,best:registered?{score:10,rank:7}:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'});
+  if(o.url.includes('/me?'))return ok({csrfToken:'csrf',player:registered?{id:'p1',nickname:name,avatar_url:avatar}:null,best:registered?{score:10,rank:7}:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'});
   if(o.url.includes('/players/availability'))return ok({available:true,message:'可用'});
+  if(o.url.endsWith('/wechat/profile')){const d=o.data as {nickname:string;avatarUrl:string};profiles.push(d);registered=true;name=d.nickname;avatar=d.avatarUrl;return ok({id:'p1',nickname:d.nickname,avatarUrl:d.avatarUrl});}
   if(o.url.endsWith('/players')){players.push(o.data as {nickname:string;regionCode:string});registered=true;return ok({id:'p1'});}
   if(o.url.includes('/cloud-save'))return ok({save:null});return ok({ok:true});};
- return {f,modals,toasts,asks,players,register:()=>{registered=true;}};}
+ return {f,modals,toasts,asks,players,profiles,register:(face:string|null=null)=>{registered=true;avatar=face;}};}
+const WX={nickname:'小🐳明✨',avatar:'https://thirdwx.qlogo.cn/mmopen/abc/132'},PROFILE='qiulegeqiu:local-profile:v1';
+const authorized=(f:ReturnType<typeof wxFixture>,wechat:{nickname:string;avatar:string}=WX)=>f.storage.set(PROFILE,{nickname:'球球玩家',avatar:'',wechat});
+/** Endless run that scores (so it can be queued on the phone). */
+const scoreSome=(a:MiniGameApp)=>{const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}};
+/** Server routes for uploading a run kept on the phone. */
+const offlineRoutes=(f:ReturnType<typeof wxFixture>,paths:string[]=[])=>{const base=f.wx.request;f.wx.request=o=>{const path=o.url.replace(/^.*\/api/,'');paths.push(path);
+  if(path==='/offline-challenges')return o.success({statusCode:201,data:{id:'off-1'}});if(/\/challenges\/off-1\/events$/.test(path))return o.success({statusCode:200,data:{nextSequence:1}});
+  if(/\/challenges\/off-1\/submit$/.test(path))return o.success({statusCode:200,data:{verificationStatus:'verified'}});return base(o);};return paths;};
 const app=(f:ReturnType<typeof wxFixture>)=>{const a=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false});a.frame(16);return a;};
 const logins=(f:ReturnType<typeof wxFixture>)=>f.requests.filter(r=>r.url.endsWith('/wechat/login')).length;
 
@@ -67,14 +76,20 @@ it('隐私弹窗一直没有回应（开发者工具里出现过）：30 秒后�
   }finally{a.dispose();}
  }finally{vi.useRealTimers();}
 });
-it('联网局结束自动提交：没有榜单名字的玩家自动登记为「玩家+4位数字」（地区中国），不弹任何昵称表单',async()=>{
- const {f,modals,players,toasts}=phone('agree');const a=app(f),p=a as unknown as Private;const submit=vi.fn(async()=>({verificationStatus:'verified'}));p.sync.submit=submit;
- try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(true);
-  const g=a.game;for(let k=0;k<6000&&g.state!=='gameOver';k++){if(g.state==='ready')g.start();for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(1/120);}
-  if(g.awaitingRevive)g.endRun();a.frame(100);a.frame(116);
-  await vi.waitFor(()=>expect(p.submitState).toBe('done'));
-  expect(players).toHaveLength(1);expect(players[0].nickname).toMatch(/^玩家\d{4}$/);expect(players[0].regionCode).toBe('ISO:CN');expect(submit).toHaveBeenCalledTimes(1);
-  expect(modals).toEqual([]);expect(toasts.some(t=>t.startsWith('成绩已上榜'))).toBe(true);expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜');
+it('2.54 没授权微信头像昵称的新玩家：不再起「玩家xxxx」默认名，结算页显示「用微信头像昵称上榜」、成绩存在本机；点按钮授权后马上上传并上榜',async()=>{
+ const {f,modals,players,profiles}=phone('agree');let tap:((r:{userInfo?:{nickName?:string;avatarUrl?:string}})=>void)|undefined;
+ (f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=()=>({onTap:(fn:typeof tap)=>{tap=fn;},destroy:()=>{}});
+ f.storage.set('qiulegeqiu:wechat-board-ask:v1',dayKey());const paths=offlineRoutes(f);
+ const a=app(f),p=a as unknown as Private&{queuedRun:boolean};const submit=vi.fn(async()=>({verificationStatus:'verified'}));p.sync.submit=submit;
+ try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(true);scoreSome(a);finishRun(a);
+  await vi.waitFor(()=>expect(p.submitState).toBe('auth'));
+  expect(players).toEqual([]);expect(profiles).toEqual([]);expect(submit).not.toHaveBeenCalled();expect(modals).toEqual([]);expect(p.queuedRun).toBe(true);
+  expect(a.panel.resultView?.submitLabel).toBe('用微信头像昵称上榜');expect(a.panel.resultView?.note).toContain('全球榜只显示微信头像和昵称');
+  expect(f.requests.filter(r=>r.url.includes('/api/')).every(r=>(r.header as Record<string,string>)['x-qlgq-profile']==='1')).toBe(true);
+  a.panel.actions.find(x=>x.label==='提交本次成绩')!.run();expect(a.panel.title).toBe('用微信头像昵称上榜');a.frame(200);
+  await vi.waitFor(()=>{a.frame(220);expect(tap).toBeDefined();});tap!({userInfo:{nickName:'小🐳明✨',avatarUrl:WX.avatar}});
+  await vi.waitFor(()=>expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜'));
+  expect(profiles).toEqual([{nickname:'小🐳明✨',avatarUrl:WX.avatar}]);expect(paths).toContain('/offline-challenges');expect(f.storage.get('qiulegeqiu:offline-runs:v1')).toEqual([]);expect(players).toEqual([]);
  }finally{a.dispose();}
 });
 it('已有榜单名字的老玩家：自动提交时不会改名或重复登记',async()=>{
@@ -105,19 +120,19 @@ it('2.30.1 旧版本误记的单机（v1 的 off）作废，恢复默认联网�
 });
 const finishRun=(a:MiniGameApp)=>{const g=a.game;for(let k=0;k<6000&&g.state!=='gameOver';k++){if(g.state==='ready')g.start();for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(1/120);}if(g.awaitingRevive)g.endRun();a.frame(100);a.frame(116);};
 type Players={nickname:string;regionCode:string;avatarUrl?:string}[];
-it('2.31 已授权过微信资料：自动用微信昵称（去掉表情符号）和微信头像登记全球榜',async()=>{
- const {f,players}=phone('agree');f.storage.set('qiulegeqiu:local-profile:v1',{nickname:'球球玩家',avatar:'',wechat:{nickname:'小🐳明✨',avatar:'https://thirdwx.qlogo.cn/mmopen/abc/132'}});
- const a=app(f),p=a as unknown as Private;p.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
+it('2.54 已授权过微信资料：把微信原始昵称和头像交给服务器登记（服务器负责去表情等清理），不再在手机上清理名字',async()=>{
+ const {f,players,profiles}=phone('agree');authorized(f);
+ const a=app(f),p=a as unknown as Private;const submit=vi.fn(async()=>({verificationStatus:'verified'}));p.sync.submit=submit;
  try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);await vi.waitFor(()=>expect(p.submitState).toBe('done'));
-  expect((players as Players)[0]).toEqual({nickname:'小明',regionCode:'ISO:CN',avatarUrl:'https://thirdwx.qlogo.cn/mmopen/abc/132'});
+  expect(profiles[0]).toEqual({nickname:'小🐳明✨',avatarUrl:WX.avatar});expect(players).toEqual([]);expect(submit).toHaveBeenCalledTimes(1);
  }finally{a.dispose();}
 });
-it('2.38 游戏结束后不弹昵称/资料面板：未授权直接用默认名字上榜；结算页「已上榜 · 查看排行榜」打开排行榜，改昵称在「我的资料」',async()=>{
- const {f,players}=phone('agree');let made=0;(f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=()=>{made++;return {onTap:()=>{},destroy:()=>{}};};
+it('2.38 游戏结束后不自动弹昵称/资料面板；已在榜上的玩家结算页「已上榜 · 查看排行榜」打开排行榜，改昵称在「我的资料」',async()=>{
+ const ph=phone('agree'),{f,players}=ph;ph.register(WX.avatar);let made=0;(f.wx as unknown as {createUserInfoButton:unknown}).createUserInfoButton=()=>{made++;return {onTap:()=>{},destroy:()=>{}};};
  f.storage.set('qiulegeqiu:wechat-board-ask:v1',dayKey());
  const a=app(f),p=a as unknown as Private&{myProfile():void;board():Promise<void>};p.sync.submit=vi.fn(async()=>({verificationStatus:'verified'}));
  try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);await vi.waitFor(()=>expect(p.submitState).toBe('done'));
-  expect(made).toBe(0);expect(a.panel.resultView).toBeDefined();expect((players as Players)[0].nickname).toMatch(/^玩家\d{4}$/);
+  expect(made).toBe(0);expect(a.panel.resultView).toBeDefined();expect(players).toEqual([]);
   const labels=a.panel.actions.map(x=>x.label);expect(labels).toContain('回到主界面');expect(labels).toContain('分享给好友');expect(labels).not.toContain('查看全球排行榜');expect(labels).not.toContain('分享成绩');
   expect(a.panel.resultView?.submitLabel).toBe('已上榜 · 查看排行榜');const board=vi.spyOn(p,'board').mockResolvedValue();a.panel.actions.find(x=>x.label==='提交本次成绩')!.run();expect(board).toHaveBeenCalled();
   p.myProfile();expect(a.panel.title).toBe('我的资料');expect(a.panel.actions.map(x=>x.label)).toEqual(['修改榜单昵称','返回']);
@@ -138,7 +153,7 @@ it('2.39 策略二：开局时没连上网，这局成绩存在本机；结算�
  f.wx.request=o=>{if(!net){o.fail?.({errMsg:'request:fail 网络暂不可用'});return;}const path=o.url.replace(/^.*\/api/,'');paths.push(path);
   if(path==='/offline-challenges')return o.success({statusCode:201,data:{id:'off-1'}});if(/\/challenges\/off-1\/events$/.test(path))return o.success({statusCode:200,data:{nextSequence:1}});
   if(/\/challenges\/off-1\/submit$/.test(path))return o.success({statusCode:200,data:{verificationStatus:'verified'}});return base(o);};
- f.storage.set(NET,'on');const a=app(f),p=a as unknown as Private&{flushOffline(manual?:boolean):Promise<void>;queuedRun:boolean};
+ f.storage.set(NET,'on');authorized(f);const a=app(f),p=a as unknown as Private&{flushOffline(manual?:boolean):Promise<void>;queuedRun:boolean};
  try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(false);
   const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}
   finishRun(a);expect(g.score.total).toBeGreaterThan(0);expect(p.queuedRun).toBe(true);expect(a.panel.resultView?.submitLabel).toBe('已保存 · 联网后自动上榜');
@@ -152,32 +167,26 @@ it('2.39 玩家主动关闭联网（单机模式）时，不在本机保存待�
  const {f}=phone('agree');const a=app(f),p=a as unknown as Private&{queuedRun:boolean};(a as unknown as {setNetConsent(v:string):void}).setNetConsent('off');
  try{p.chooseMode('endless');a.frame(32);await p.activate();finishRun(a);expect(p.queuedRun).toBe(false);expect(f.storage.get('qiulegeqiu:offline-runs:v1')).toBeUndefined();expect(f.requests).toHaveLength(0);}finally{a.dispose();}
 });
-it('2.39.2 已授权微信头像昵称：登录后自动把微信头像同步到全球榜（之前没同步上的也补上）；默认名字换成微信昵称，自己改过的昵称不覆盖',async()=>{
- const wechat={nickname:'阿球',avatar:'https://thirdwx.qlogo.cn/mmopen/abc/132'};
- const one=phone('agree');one.register();one.f.storage.set(NET,'on');one.f.storage.set('qiulegeqiu:local-profile:v1',{nickname:'阿球',avatar:'',wechat});
+it('2.54 老玩家（默认名、没头像）继续玩：登录后把微信昵称和头像同步到全球榜，只同步一次；微信里换了头像再同步',async()=>{
+ const one=phone('agree');one.register();one.f.storage.set(NET,'on');authorized(one.f,{nickname:'阿球',avatar:WX.avatar});
  const a=app(one.f);
- try{await vi.waitFor(()=>expect(one.f.requests.some(r=>r.url.endsWith('/players/avatar'))).toBe(true));
-  expect(one.f.requests.find(r=>r.url.endsWith('/players/avatar'))!.data).toEqual({avatarUrl:wechat.avatar});
-  await vi.waitFor(()=>expect(one.f.requests.some(r=>r.url.endsWith('/players/nickname'))).toBe(true));
-  expect(one.f.requests.find(r=>r.url.endsWith('/players/nickname'))!.data).toEqual({nickname:'阿球'});
-  const nameCalls=()=>one.f.requests.filter(r=>r.url.endsWith('/players/nickname')).length,before=nameCalls();
-  await (a as unknown as {ensureBoardProfile():Promise<void>}).ensureBoardProfile();expect(nameCalls()).toBe(before);// tried once per WeChat nickname
+ try{await vi.waitFor(()=>expect(one.profiles).toHaveLength(1));expect(one.profiles[0]).toEqual({nickname:'阿球',avatarUrl:WX.avatar});
+  await (a as unknown as {ensureBoardProfile():Promise<void>}).ensureBoardProfile();expect(one.profiles).toHaveLength(1);
+  const face='https://thirdwx.qlogo.cn/mmopen/new/132';authorized(one.f,{nickname:'阿球',avatar:face});(a as unknown as {profile:{data:{wechat:unknown}}}).profile.data.wechat={nickname:'阿球',avatar:face};
+  await (a as unknown as {ensureBoardProfile():Promise<void>}).ensureBoardProfile();expect(one.profiles).toHaveLength(2);expect(one.profiles[1].avatarUrl).toBe(face);
+  expect(one.f.requests.some(r=>r.url.endsWith('/players/nickname')||r.url.endsWith('/players/avatar'))).toBe(false);
  }finally{a.dispose();}
- // A nickname the player chose stays; only the avatar follows WeChat.
- const two=phone('agree');two.register();two.f.storage.set(NET,'on');two.f.storage.set('qiulegeqiu:local-profile:v1',{nickname:'阿球',avatar:'',wechat});
- const meReply=two.f.wx.request;two.f.wx.request=o=>{if(o.url.includes('/me?')){two.f.requests.push(o);return o.success({statusCode:200,data:{csrfToken:'csrf',player:{id:'p1',nickname:'我的名字',avatar_url:null},best:null,board:'global',rankingRulesVersion:RULES_VERSION,rankingScope:'all-campaign-versions'}});}return meReply(o);};
- const b=app(two.f);
- try{await vi.waitFor(()=>expect(two.f.requests.some(r=>r.url.endsWith('/players/avatar'))).toBe(true));await new Promise(r=>setTimeout(r,20));
-  expect(two.f.requests.some(r=>r.url.endsWith('/players/nickname'))).toBe(false);
- }finally{b.dispose();}
+ // Not authorized: nothing is sent, the old name stays.
+ const two=phone('agree');two.register();two.f.storage.set(NET,'on');const b=app(two.f);
+ try{await new Promise(r=>setTimeout(r,30));expect(two.profiles).toEqual([]);}finally{b.dispose();}
 });
-it('2.53 联网局提交时服务器一时拒绝（登记名字被限流 429）：结算页说明原因，留在结算页 15 秒后自动重试并上榜，不用手点',async()=>{
+it('2.53 联网局提交时服务器一时拒绝（登记被限流 429）：结算页说明原因，留在结算页 15 秒后自动重试并上榜，不用手点',async()=>{
  const ph=phone('agree'),{f}=ph;const base=f.wx.request,paths:string[]=[];let limited=true;
  f.wx.request=o=>{const path=o.url.replace(/^.*\/api/,'');paths.push(path);
-  if(path==='/players'&&limited)return o.success({statusCode:429,data:{message:'操作过于频繁，请稍后重试'}});
+  if(path==='/wechat/profile'&&limited)return o.success({statusCode:429,data:{message:'操作过于频繁，请稍后重试'}});
   if(path==='/offline-challenges')return o.success({statusCode:201,data:{id:'off-1'}});if(/\/challenges\/off-1\/events$/.test(path))return o.success({statusCode:200,data:{nextSequence:1}});
   if(/\/challenges\/off-1\/submit$/.test(path))return o.success({statusCode:200,data:{verificationStatus:'verified'}});return base(o);};
- f.storage.set(NET,'on');const a=app(f),p=a as unknown as Private&{queuedRun:boolean;submitError:string};
+ f.storage.set(NET,'on');authorized(f);const a=app(f),p=a as unknown as Private&{queuedRun:boolean;submitError:string};
  try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(true);
   const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}
   vi.useFakeTimers();finishRun(a);
@@ -203,19 +212,11 @@ it('2.53.2 结算页手动点「已保存 · 联网后自动上榜」补传失�
  f.wx.request=o=>{if(!net){o.fail?.({errMsg:'request:fail 网络暂不可用'});return;}const path=o.url.replace(/^.*\/api/,'');
   if(path==='/offline-challenges')return o.success({statusCode:503,data:{message:'服务暂不可用，单机游戏不受影响'}});return base(o);};
  const shown:string[]=[];const modal=f.wx.showModal;f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{shown.push(o.title+'|'+o.content);modal(o);};
- f.storage.set(NET,'on');const a=app(f),p=a as unknown as Private&{queuedRun:boolean};
+ f.storage.set(NET,'on');authorized(f);const a=app(f),p=a as unknown as Private&{queuedRun:boolean};
  try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(false);
   const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}
   finishRun(a);expect(p.queuedRun).toBe(true);net=true;shown.length=0;
   a.panel.actions.find(x=>x.label==='提交本次成绩')!.run();
   await vi.waitFor(()=>expect(shown.some(m=>m.startsWith('这局成绩暂时没传上|原因：服务暂不可用'))).toBe(true));void modals;
- }finally{a.dispose();}
-});
-it('2.53.4 手机上清理名字的代码报错（部分机型 Unicode 处理异常）：照样用默认名字登记并上榜，不再卡在「已保存」',async()=>{
- const {f,players}=phone('agree');f.storage.set('qiulegeqiu:local-profile:v1',{nickname:'球球玩家',avatar:'',wechat:{nickname:'小明',avatar:'https://thirdwx.qlogo.cn/x/132'}});
- const a=app(f),p=a as unknown as Private&{boardNameUnsafe(raw?:string):string|undefined};p.boardNameUnsafe=()=>{throw new RangeError('device regexp failure');};
- const submit=vi.fn(async()=>({verificationStatus:'verified'}));p.sync.submit=submit;
- try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(true);finishRun(a);
-  await vi.waitFor(()=>expect(p.submitState).toBe('done'));expect(players).toHaveLength(1);expect(players[0].nickname).toBe('小明');expect(submit).toHaveBeenCalledTimes(1);
  }finally{a.dispose();}
 });

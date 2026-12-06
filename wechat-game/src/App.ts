@@ -25,7 +25,7 @@ const NET_KEY='qiulegeqiu:wechat-online:v2',NET_KEY_V1='qiulegeqiu:wechat-online
 /** WeChat's privacy popup may stay open while the player reads it: wait longer than for a plain login. */
 const CONSENT_TIMEOUT_MS=30000;
 const BOARD_OFFER_TITLE='用微信头像昵称上榜';
-const QLOGO=/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//,BOARD_NAME_SYNC_KEY='qiulegeqiu:wechat-board-name-sync:v1';
+const QLOGO=/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//,PROFILE_SYNC_KEY='qiulegeqiu:wechat-board-profile-sync:v2';
 /** 2.39: background retry of stored offline runs (hourly while open), at most one attempt per minute. */
 const OFFLINE_RETRY_MS=3600000,OFFLINE_MIN_GAP_MS=60000,OFFLINE_RETRY_STEPS_MS=[15000,45000,120000,300000];
 const randomKey=()=>{try{if(typeof crypto!=='undefined'&&crypto.randomUUID)return crypto.randomUUID();}catch{/* WeChat has no crypto */}const h=()=>Math.floor(Math.random()*0x10000).toString(16).padStart(4,'0');return `${h()}${h()}-${h()}-4${h().slice(1)}-${(8+Math.floor(Math.random()*4)).toString(16)}${h().slice(1)}-${h()}${h()}${h()}`;};
@@ -661,9 +661,9 @@ export class MiniGameApp {
  private resultPage(){const g=this.game,endless=g.mode==='endless',field=g.physics.endless,s=g.journal.summary(g.score.total,g.reachedLevel,g.state==='victory'),reward=this.rewardAction();
   const view={mode:g.mode,title:g.state==='victory'?'全部关卡突破！':endless?'挑战结束':'生命耗尽',score:g.score.total,
    stats:[[endless?'到达阶段':'到达关卡',endless?`第${g.reachedLevel}阶段`:`第${g.levels.current.number}关`],['消除砖块',g.journal.bricksDestroyed.toLocaleString('zh-CN')],endless?['砖墙下沉',`${field?.descents??0} 行`]:['挑战用时',`${Math.round(s.durationMs/1000)} 秒`]] as [string,string][],
-   goal:this.skinGoal(),submitLabel:this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?'已保存 · 联网后自动上榜':this.submitState==='done'?'已上榜 · 查看排行榜':!this.online?'单机局 · 不上传':this.submitState==='review'?'已提交 · 待复核':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?(this.queuedReason?`这局成绩已存在本机，会自动重试上榜（原因：${this.queuedReason}）`:'这局成绩已存在本机，联网后自动补传到排行榜（最多保留最好的 5 局）'):this.submitError?this.submitError:this.submitState==='done'&&!this.online?'离线成绩已补传，经服务端回放验证后上榜':!this.online?this.offlineRunReason:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
+   goal:this.skinGoal(),submitLabel:this.submitState==='auth'?'用微信头像昵称上榜':this.submitState==='done'&&this.me?.player&&!this.me.player.avatar_url?'已上榜 · 换成微信头像昵称':this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?'已保存 · 联网后自动上榜':this.submitState==='done'?'已上榜 · 查看排行榜':!this.online?'单机局 · 不上传':this.submitState==='review'?'已提交 · 待复核':this.submitState==='failed'?'提交失败 · 点此重试':'成绩提交中…',note:this.submitState==='auth'?'全球榜只显示微信头像和昵称。授权后这局成绩马上上传；不授权也能照常玩，成绩保存在本机':this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review'?(this.queuedReason?`这局成绩已存在本机，会自动重试上榜（原因：${this.queuedReason}）`:'这局成绩已存在本机，联网后自动补传到排行榜（最多保留最好的 5 局）'):this.submitError?this.submitError:this.submitState==='done'&&!this.online?'离线成绩已补传，经服务端回放验证后上榜':!this.online?this.offlineRunReason:endless&&g.endlessBest.stage>0?`${g.newRecord?'🏆 新纪录！':''}个人最佳 第${g.endlessBest.stage}阶段 · ${g.endlessBest.score.toLocaleString('zh-CN')} 分`:this.online?'成绩经服务端回放验证后上榜':'本轮为单机挑战，下一局开始时可选择联网',canSubmit:this.online};
   this.panel.showResult(GAME_NAME+' · '+(g.state==='victory'?'全部关卡突破成功':'挑战结束'),[`本次总分 ${g.score.total}`,(endless?`无尽模式 · 第${g.reachedLevel}阶段`:`到达第${g.levels.current.number}关`)+` · 消除 ${g.journal.bricksDestroyed} 块`,view.note],[
-  {label:'提交本次成绩',run:()=>{if(this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review')void this.flushOffline(true);else if(this.submitState==='done')this.openBoard();else if(!this.online)void this.scoreEntry();else if(this.submitState==='failed')void this.autoSubmit();else if(this.submitState==='review')this.toast('成绩已提交复核，尚未进入排行榜；这不是断网');else this.toast('成绩提交中，请稍候');}}, {label:'回到主界面',half:true,run:()=>{this.game.reset();this.modePicker();}}, {label:'分享给好友',half:true,run:()=>void this.shareScore()},
+  {label:'提交本次成绩',run:()=>{if(this.submitState==='auth'||(this.submitState==='done'&&this.me?.player&&!this.me.player.avatar_url))this.offerProfile(['授权后，全球排行榜显示你的微信头像和昵称','这局成绩会马上上传','不授权也可以继续游戏'],'暂不授权',()=>this.resultPage());else if(this.queuedRun&&this.submitState!=='done'&&this.submitState!=='review')void this.flushOffline(true);else if(this.submitState==='done')this.openBoard();else if(!this.online)void this.scoreEntry();else if(this.submitState==='failed')void this.autoSubmit();else if(this.submitState==='review')this.toast('成绩已提交复核，尚未进入排行榜；这不是断网');else this.toast('成绩提交中，请稍候');}}, {label:'回到主界面',half:true,run:()=>{this.game.reset();this.modePicker();}}, {label:'分享给好友',half:true,run:()=>void this.shareScore()},
   {label:'无尽模式',half:true,run:()=>this.chooseMode('endless')},{label:'闯关模式',half:true,run:()=>this.chooseMode('campaign')},
   ...(reward?[reward]:[])
  ],{...view,reward:reward?.label.replace('▶ ','')});}
@@ -671,9 +671,9 @@ export class MiniGameApp {
   * 2.30: an online run is submitted by itself when it ends. A player without a leaderboard name gets 玩家 + 4 digits
   * (region: China) — no nickname or region form; the name can be changed later. Players who registered keep theirs.
   */
- private submitState:'idle'|'busy'|'done'|'failed'|'review'='idle';private submitError='';
+ private submitState:'idle'|'busy'|'done'|'failed'|'review'|'auth'='idle';private submitError='';
  private async autoSubmit(){if(this.submitState==='busy'||!this.online)return;this.submitState='busy';this.submitError='';const generation=this.game.journal.generation;this.refreshResult();
-  try{this.me=await this.api.me();if(this.game.journal.generation!==generation)return;if(!this.me.player){const who=this.profile.data.wechat?.nickname?this.profile.data.wechat:undefined;if(this.game.journal.generation!==generation)return;await this.autoRegister(who);if(this.game.journal.generation!==generation)return;this.me=await this.api.me();}if(this.game.journal.generation!==generation)return;
+  try{this.me=await this.api.me();if(this.game.journal.generation!==generation)return;if(!this.me.player){const listed=await this.ensureListed();if(this.game.journal.generation!==generation)return;if(!listed){this.submitState='auth';this.queueRun(this.sync.key);return;}}if(this.game.journal.generation!==generation)return;
    const result=await this.sync.submit();if(result.verificationStatus==='verified')void this.cloud.retry();try{this.me=await this.api.me();}catch{/* best effort */}
    if(this.game.journal.generation!==generation)return;this.submitState=result.verificationStatus==='verified'?'done':'review';void this.ensureBoardProfile();{const key=this.sync.key;if(key)this.offlineRuns.remove(key);this.queuedRun=false;}const rank=this.me?.best?.rank;
    this.toast(result.verificationStatus==='verified'?(rank?`成绩已上榜 · 第 ${rank} 名`:'成绩已上榜'):'成绩待复核');}
@@ -686,47 +686,50 @@ export class MiniGameApp {
  private openBoard(){if(this.timelinePreview){this.toast('朋友圈预览中不能看排行榜，请点底部「前往小游戏」');return;}const known=this.profile.data.wechat?.nickname;let asked=false;try{asked=this.platform.read(BOARD_ASK_KEY)===dayKey();}catch{/* treat as not asked */}
   if(known||asked||!this.wx.createUserInfoButton){void this.board();return;}
   try{this.platform.write(BOARD_ASK_KEY,dayKey());}catch{/* the offer may then repeat; harmless */}
+  this.offerProfile(['授权后，全球排行榜显示你的微信头像和昵称','好友榜始终显示你的微信资料','不授权也可以照常查看排行榜'],'暂不授权，先看排行榜',()=>void this.board());
+ }
+ /**
+  * 2.54: WeChat's avatar + nickname button. Accepting puts the player on the global board under them at once (and uploads
+  * runs waiting on this phone); refusing never blocks the game. WeChat's native button sits on top of the gold one; if it
+  * is gone (destroyed when the app goes to the background or the screen resizes), tapping the drawn button puts it back.
+  */
+ private offerProfile(lines:string[],skip:string,then:()=>void){
   this.game.pause();let settled=false;const title=BOARD_OFFER_TITLE;
-  const go=()=>{if(settled)return;settled=true;this.profile.clearButton();void this.board();};
-  // WeChat's native profile button sits on top of the gold button. If it is gone (it is destroyed when the app goes to the
-  // background or the screen resizes), tapping the drawn button puts it back instead of doing nothing.
+  const go=()=>{if(settled)return;settled=true;this.profile.clearButton();then();};
   const arm=()=>{if(settled||this.panel.title!==title)return;const target=this.panel.hits[0]?.rect;if(!target){go();return;}
    this.profile.authorize(target,(message,info)=>{if(!info?.nickname){this.toast(message);go();return;}
-    this.toast('已使用微信头像昵称');
-    const sync=async()=>{if(!this.api.authenticated)return;try{this.me=await this.api.me();}catch{return;}if(this.me?.player)await this.syncWechatToBoard(info);};// not logged in or not registered yet: ensureBoardProfile uploads it later
-    void this.within(sync(),8000,'timeout').catch(()=>{}).finally(go);},'使用微信头像昵称','gold');};
-  this.panel.show(title,['授权后，全球排行榜显示你的微信头像和昵称','好友榜始终显示你的微信资料','不授权也可以照常查看排行榜'],[{label:'使用微信头像昵称',primary:true,run:()=>{if(this.profile.hasButton)return;arm();if(!this.profile.hasButton)return;this.toast('请再点一次「使用微信头像昵称」');}},{label:'暂不授权，先看排行榜',run:go}]);
+    this.toast('已使用微信头像昵称');void this.within(this.applyWechatProfile(info),12000,'上传超时').catch(()=>{}).finally(go);},'使用微信头像昵称','gold');};
+  this.panel.show(title,lines,[{label:'使用微信头像昵称',primary:true,run:()=>{if(this.profile.hasButton)return;arm();if(!this.profile.hasButton)return;this.toast('请再点一次「使用微信头像昵称」');}},{label:skip,run:go}]);
   setTimeout(arm,60);
  }
- /** WeChat nicknames may hold emoji or symbols the board does not allow: keep letters, digits, Chinese and safe marks. */
- /** 2.53.4: never let the name clean-up stop a registration — on some phones its Unicode handling throws (the live 2.51 never registered there). */
- private boardName(raw:string|undefined){try{return this.boardNameUnsafe(raw);}catch{const plain=(raw??'').replace(/[^\u4e00-\u9fa5A-Za-z0-9 _.\-]/g,'').replace(/\s+/g,' ').trim().slice(0,12).trim();return plain.length>=2?plain:undefined;}}
- private boardNameUnsafe(raw:string|undefined){const name=(raw??'').normalize('NFKC').replace(/[^\p{Script=Han}A-Za-z0-9 _·.\-]/gu,'').replace(/\s+/g,' ').trim();const cut=[...name].slice(0,12).join('').trim();return [...cut].length>=2?cut:undefined;}
- private async autoRegister(who?:WechatInfo){const base=this.boardName(who?.nickname),avatarUrl=who?.avatar&&/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//.test(who.avatar)?who.avatar:undefined;
-  const digits=(n:number)=>String(Math.floor(10**(n-1)+Math.random()*9*10**(n-1)));
-  const names=[...(base?[base,...[0,1,2].map(()=>[...base].slice(0,10).join('')+digits(2))]:[]),...[0,1,2,3,4,5].map(()=>`玩家${digits(4)}`)];
-  for(const nickname of names){try{const check=await this.api.request<{available:boolean}>('/players/availability?nickname='+encodeURIComponent(nickname)+'&region='+encodeURIComponent(this.region.code));
-    if(!check.available)continue;await this.api.request('/players',{nickname,regionCode:this.region.code,...(avatarUrl?{avatarUrl}:{})});return;}catch(error){if((error as {status?:number}).status!==400&&(error as {status?:number}).status!==409)throw error;}}
-  throw Error('自动登记排行榜名字失败，请稍后重试');}
+ /** WeChat's avatar, when it is one the board accepts (WeChat's own CDN). */
+ private get wechatInfo():WechatInfo|undefined{const w=this.profile.data.wechat;return w?.nickname&&w.avatar&&QLOGO.test(w.avatar)?w:undefined;}
  /**
-  * 2.39.2: the WeChat avatar used to reach the board only when the player tapped authorize while already logged in and
-  * registered; otherwise it never did. Now, whenever the game is logged in, a saved WeChat avatar that the board does
-  * not show yet is uploaded (the avatar always follows WeChat). The WeChat nickname replaces only a default
-  * 玩家+4位数字 name, once per WeChat nickname, so a nickname the player chose is never overwritten.
+  * 2.54: no more made-up 玩家xxxx names. The server gets WeChat's raw nickname + avatar and cleans the name itself
+  * (the phone-side clean-up failed on some JS engines), creating the board entry if there is none.
+  */
+ private async publishWechatProfile(info:WechatInfo){await this.api.request('/wechat/profile',{nickname:info.nickname,avatarUrl:info.avatar});try{this.platform.write(PROFILE_SYNC_KEY,info.nickname+'\n'+info.avatar);}catch{/* syncs again next time */}this.me=await this.api.me();}
+ /** On the board already, or authorized and now put on it. False only when the player has not authorized. */
+ private async ensureListed(){if(this.me?.player)return true;const info=this.wechatInfo;if(!info)return false;await this.publishWechatProfile(info);if(!this.me?.player)throw Error('登记排行榜失败，请稍后重试');return true;}
+ /** Right after the player accepts: log in if needed, go on the board, then upload what is waiting. A failure keeps the runs queued and says why. */
+ private async applyWechatProfile(info:WechatInfo){
+  if(!QLOGO.test(info.avatar)){this.toast('微信没有返回头像，暂时无法上全球榜');return;}
+  try{if(!this.api.authenticated){if(this.netConsent==='off'){this.toast('联网已关闭，可在设置中开启后上榜');return;}await this.loginWithPrivacyQuiet();}
+   await this.publishWechatProfile(info);if(this.submitState==='auth')this.submitState='idle';
+   if(this.offlineRuns.count)await this.flushOffline(false,true);else this.toast('全球榜已显示你的微信头像和昵称');
+   if(this.panel.ranking)void this.board(0,this.rankingBoard);}
+  catch(error){const message=(error as Error).message||'网络异常';if(this.submitState==='auth'){this.submitState='failed';this.submitError=message;}this.uploadFailed(message);this.retryQueued(this.game.journal.generation);}
+  finally{this.refreshResult();}}
+ /**
+  * 2.54: whenever the game is logged in, a WeChat avatar + nickname this phone has not put on the board yet (first time,
+  * or changed in WeChat since) is synced — existing players, default 玩家xxxx ones included, move to their WeChat profile.
   */
  private boardProfileBusy=false;
- private async ensureBoardProfile(){const info=this.profile.data.wechat;if(!info||!this.api.authenticated||this.boardProfileBusy)return;this.boardProfileBusy=true;
-  try{if(!this.me?.player)this.me=await this.api.me();const p=this.me?.player;if(!p)return;let changed=false;
-   if(info.avatar&&QLOGO.test(info.avatar)&&p.avatar_url!==info.avatar){await this.api.request('/players/avatar',{avatarUrl:info.avatar});changed=true;}
-   const name=this.boardName(info.nickname);let tried:unknown;try{tried=this.platform.read(BOARD_NAME_SYNC_KEY);}catch{/* not tried */}
-   if(name&&/^玩家\d{4}$/.test(p.nickname)&&name!==p.nickname&&tried!==name){this.platform.write(BOARD_NAME_SYNC_KEY,name);try{await this.api.request('/players/nickname',{nickname:name});changed=true;}catch{/* quota or taken: the default name stays */}}
-   if(changed){try{this.me=await this.api.me();}catch{/* best effort */}if(this.panel.ranking)void this.board(0,this.rankingBoard);}
+ private async ensureBoardProfile(){const info=this.wechatInfo;if(!info||!this.api.authenticated||this.boardProfileBusy)return;this.boardProfileBusy=true;
+  try{if(!this.me)this.me=await this.api.me();let synced:unknown;try{synced=this.platform.read(PROFILE_SYNC_KEY);}catch{/* not synced */}
+   if(this.me?.player&&synced===info.nickname+'\n'+info.avatar&&this.me.player.avatar_url===info.avatar)return;
+   await this.publishWechatProfile(info);if(this.offlineRuns.count)void this.flushOffline(false,true);if(this.panel.ranking)void this.board(0,this.rankingBoard);
   }catch{/* next login or board visit tries again */}finally{this.boardProfileBusy=false;}}
- /** 2.31: a registered player can move to their WeChat avatar + nickname on the global board later. */
- private async syncWechatToBoard(info:WechatInfo){if(!this.me?.player&&this.api.authenticated){try{this.me=await this.api.me();}catch{return;}}if(!this.me?.player)return;const notes:string[]=[];
-  if(info.avatar&&/^https:\/\/([a-z0-9-]+\.)*qlogo\.cn\//.test(info.avatar)){try{await this.api.request('/players/avatar',{avatarUrl:info.avatar});notes.push('头像已同步到全球榜');}catch(e){notes.push((e as Error).message);}}
-  const name=this.boardName(info.nickname);if(name&&name!==this.me.player.nickname){try{await this.api.request('/players/nickname',{nickname:name});notes.push('榜单昵称已改为微信昵称');}catch(e){notes.push('昵称未修改：'+(e as Error).message);}}
-  try{this.me=await this.api.me();}catch{/* best effort */}if(notes.length)this.toast(notes.join('；'));}
  /** Redraw the result page in place (submit status) if it is the page on screen. */
  /**
   * 2.39 strategy 2: a finished endless run that did not reach the board (offline at the start, login failed, or the live
@@ -740,7 +743,7 @@ export class MiniGameApp {
  private async flushOffline(manual=false,force=false){if(!manual&&!force&&Date.now()-this.offlineTried<OFFLINE_MIN_GAP_MS)return;this.offlineTried=Date.now();
   if(this.netConsent==='off'||!this.offlineRuns.count||this.offlineBusy){if(manual)this.toast(this.offlineBusy?'正在上传，请稍候':this.netConsent==='off'?'联网已关闭，可在设置中开启':'没有待补传的成绩');return;}this.offlineBusy=true;
   try{if(!this.api.authenticated){if(!manual&&this.netConsent!=='on')return;await this.loginWithPrivacyQuiet();}
-   this.me=await this.api.me();if(!this.me.player){const who=this.profile.data.wechat?.nickname?this.profile.data.wechat:undefined;await this.autoRegister(who);}
+   this.me=await this.api.me();if(!this.me.player&&!(await this.ensureListed())){if(manual)this.toast('授权微信头像昵称后才能上全球榜');return;}
    const r=await this.offlineRuns.upload();
    if(r.uploaded){try{this.me=await this.api.me();}catch{/* best effort */}this.toast(`离线成绩已补传 ${r.uploaded} 局，最高 ${r.best?.toLocaleString('zh-CN')} 分`);if(this.queuedRun&&!this.offlineRuns.count){this.queuedRun=false;this.submitState='done';}}
    else{if(r.error&&this.queuedRun)this.submitError=r.error;if(manual){if(r.error)this.uploadFailed(r.error);else this.toast('没有待补传的成绩');}}

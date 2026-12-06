@@ -43,7 +43,7 @@ export class WechatApi implements ApiTransport {
  private async send<T>(path:string,body:unknown,auth:boolean):Promise<T>{
   if(!path.startsWith('/')||path.startsWith('//')||path.includes('\\'))throw Error('无效API路径');
   return new Promise<T>((resolve,reject)=>{
-   const header:Record<string,string>={'content-type':'application/json'},credential=this.credential,stage=requestStage(path),timeout=requestTimeoutMs(path);
+   const header:Record<string,string>={'content-type':'application/json','x-qlgq-profile':'1'},credential=this.credential,stage=requestStage(path),timeout=requestTimeoutMs(path);
    if(auth&&credential){header.authorization='Bearer '+credential.token;if(body!==undefined)header['x-csrf-token']=credential.csrfToken;}
    let settled=false,task:{abort?():void}|undefined;const timer=setTimeout(()=>{
     finishError({errCode:'CLIENT_TIMEOUT',errMsg:'wx.request:fail timeout (no callback)'});try{task?.abort?.();}catch{/* Late abort is harmless; retries retain their original keys. */}

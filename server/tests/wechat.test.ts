@@ -149,3 +149,18 @@ it('2.53.4 微信玩家还没有榜单名字：读取个人信息时服务器直
  const other=(await login(s,'auto-b:1')).json();expect((await s.app.inject({url:'/api/me',headers:headers(other)})).json().player.id).not.toBe(me.player.id);
  const w=await web(s);expect((await s.app.inject({url:'/api/me',headers:w})).json().player).toBeNull();
 });
+it('2.54 新版小游戏不再自动起「玩家xxxx」：授权后服务器用微信昵称+头像登记（清理表情、重名加数字、不占改名次数）；老玩家同步微信资料；网页不能调用',async()=>{
+ const s=await setup(),av='https://thirdwx.qlogo.cn/mmopen/abc/132',v={'x-qlgq-profile':'1'};
+ const a=(await login(s,'np:a')).json(),ha={...headers(a),...v};
+ expect((await s.app.inject({url:'/api/me',headers:ha})).json().player).toBeNull();
+ const r=await s.app.inject({method:'POST',url:'/api/wechat/profile',headers:ha,payload:{nickname:'小明😀✨',avatarUrl:av}});expect(r.statusCode).toBe(200);expect(r.json().nickname).toBe('小明');
+ const me=(await s.app.inject({url:'/api/me',headers:ha})).json();expect(me.player.nickname).toBe('小明');expect(me.player.avatar_url).toBe(av);expect(me.nicknameChange.weeklyRemaining).toBe(2);
+ const again=(await login(s,'np:b')).json();expect((await s.app.inject({url:'/api/me',headers:{...headers(again),...v}})).json().player.nickname).toBe('小明');
+ const b=(await login(s,'np-two:a')).json(),hb={...headers(b),...v};const rb=(await s.app.inject({method:'POST',url:'/api/wechat/profile',headers:hb,payload:{nickname:'小明',avatarUrl:av}})).json();expect(rb.nickname).toMatch(/^小明\d{2}$/);
+ const c=(await login(s,'np-emoji:a')).json();expect((await s.app.inject({method:'POST',url:'/api/wechat/profile',headers:{...headers(c),...v},payload:{nickname:'🌙',avatarUrl:av}})).json().nickname).toBe('微信玩家');
+ const old=(await login(s,'np-old:a')).json(),ho=headers(old);const auto=(await s.app.inject({url:'/api/me',headers:ho})).json().player;expect(auto.nickname).toMatch(/^玩家\d{4,6}$/);
+ expect((await s.app.inject({method:'POST',url:'/api/wechat/profile',headers:ho,payload:{nickname:'老玩家阿强',avatarUrl:av}})).json().id).toBe(auto.id);
+ const moved=(await s.app.inject({url:'/api/me',headers:ho})).json().player;expect(moved.nickname).toBe('老玩家阿强');expect(moved.avatar_url).toBe(av);
+ expect((await s.app.inject({method:'POST',url:'/api/wechat/profile',headers:ha,payload:{nickname:'小明',avatarUrl:'https://evil.example/a.png'}})).statusCode).toBe(400);
+ const browser=await web(s);expect((await s.app.inject({method:'POST',url:'/api/wechat/profile',headers:browser,payload:{nickname:'网页',avatarUrl:av}})).statusCode).toBe(403);
+});
