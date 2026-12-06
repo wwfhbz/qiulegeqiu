@@ -736,16 +736,18 @@ export class MiniGameApp {
   this.queuedRun=this.offlineRuns.add({key:key??randomKey(),rulesVersion:g.rulesVersion,seed:g.journal.seed,events:g.journal.events.slice(),summary,finishedAt:Date.now()});}
  /** Upload stored runs: at launch (after login), when the game returns to the foreground, hourly, or on the result button. */
  private async flushOffline(manual=false,force=false){if(!manual&&!force&&Date.now()-this.offlineTried<OFFLINE_MIN_GAP_MS)return;this.offlineTried=Date.now();
-  if(this.netConsent==='off'||!this.offlineRuns.count||this.offlineBusy)return;this.offlineBusy=true;
+  if(this.netConsent==='off'||!this.offlineRuns.count||this.offlineBusy){if(manual)this.toast(this.offlineBusy?'正在上传，请稍候':this.netConsent==='off'?'联网已关闭，可在设置中开启':'没有待补传的成绩');return;}this.offlineBusy=true;
   try{if(!this.api.authenticated){if(!manual&&this.netConsent!=='on')return;await this.loginWithPrivacyQuiet();}
    this.me=await this.api.me();if(!this.me.player){const who=this.profile.data.wechat?.nickname?this.profile.data.wechat:undefined;await this.autoRegister(who);}
    const r=await this.offlineRuns.upload();
    if(r.uploaded){try{this.me=await this.api.me();}catch{/* best effort */}this.toast(`离线成绩已补传 ${r.uploaded} 局，最高 ${r.best?.toLocaleString('zh-CN')} 分`);if(this.queuedRun&&!this.offlineRuns.count){this.queuedRun=false;this.submitState='done';}}
-   else{if(r.error&&this.queuedRun)this.submitError=r.error;if(manual)this.toast(r.error?'暂时没有补传成功：'+r.error+'；稍后自动重试':'没有待补传的成绩');}
+   else{if(r.error&&this.queuedRun)this.submitError=r.error;if(manual){if(r.error)this.uploadFailed(r.error);else this.toast('没有待补传的成绩');}}
    if(!this.offlineRuns.count&&this.queuedRun){this.queuedRun=false;}
-  }catch(error){const message=(error as Error).message||'网络异常';if(this.queuedRun)this.submitError=message;if(manual)this.toast('暂时没有补传成功：'+message+'；稍后自动重试');}
+  }catch(error){const message=(error as Error).message||'网络异常';if(this.queuedRun)this.submitError=message;if(manual)this.uploadFailed(message);}
   finally{this.offlineBusy=false;this.refreshResult();}}
  private offlineBusy=false;
+ /** 2.53.2: a toast cuts the reason off after two lines, so a manual retry that fails says why in a dialog. */
+ private uploadFailed(reason:string){this.wx.showModal({title:'这局成绩暂时没传上',content:`原因：${reason}\n成绩仍保存在本机，会自动重试。`,showCancel:false});}
  /** 2.53.1: why this run is waiting on the device — the last upload error, else why the run started offline. Shown on the result page so a screenshot tells us. */
  private get queuedReason(){if(this.submitError)return this.submitError;if(this.online)return '';
   if(this.netConsent===undefined)return '开局时没有完成微信隐私授权'+(this.loginError?'：'+this.loginError:'');return this.loginError?'开局联网失败：'+this.loginError:'开局时未联网';}

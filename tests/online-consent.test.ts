@@ -197,3 +197,17 @@ it('2.53.1 开局时微信隐私授权没完成：这局存在本机，结算页
   }finally{a.dispose();}
  }finally{vi.useRealTimers();}
 });
+it('2.53.2 结算页手动点「已保存 · 联网后自动上榜」补传失败：用弹窗完整写出原因（toast 只有两行会截断）',async()=>{
+ const ph=phone('agree'),{f,modals}=ph;let net=false;const base=f.wx.request;
+ f.wx.login=o=>{if(net)o.success({code:'code-2'});else o.fail?.({errMsg:'login:fail 网络暂不可用'});};
+ f.wx.request=o=>{if(!net){o.fail?.({errMsg:'request:fail 网络暂不可用'});return;}const path=o.url.replace(/^.*\/api/,'');
+  if(path==='/offline-challenges')return o.success({statusCode:503,data:{message:'服务暂不可用，单机游戏不受影响'}});return base(o);};
+ const shown:string[]=[];const modal=f.wx.showModal;f.wx.showModal=(o:Parameters<Wx['showModal']>[0])=>{shown.push(o.title+'|'+o.content);modal(o);};
+ f.storage.set(NET,'on');const a=app(f),p=a as unknown as Private&{queuedRun:boolean};
+ try{p.chooseMode('endless');a.frame(32);await p.activate();expect(p.online).toBe(false);
+  const g=a.game,ph2=g.physics,field=ph2.endless!;if(g.state==='ready')g.start();for(let t=1;t<=600;t++){ph2.onStep?.(1/120);field.tick();if(t%6===0){const alive=Array.from(field.alive.keys()).filter(i=>field.alive[i]);if(alive.length)field.hit(alive[0]);}}
+  finishRun(a);expect(p.queuedRun).toBe(true);net=true;shown.length=0;
+  a.panel.actions.find(x=>x.label==='提交本次成绩')!.run();
+  await vi.waitFor(()=>expect(shown.some(m=>m.startsWith('这局成绩暂时没传上|原因：服务暂不可用'))).toBe(true));void modals;
+ }finally{a.dispose();}
+});
