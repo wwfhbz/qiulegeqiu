@@ -5,7 +5,7 @@ import type {AdUnits} from './Platform';
  * 填写方法见 docs/WECHAT_ADS.md：小程序后台 → 流量主 → 广告管理 → 新建广告位，复制 adunit-xxxxxxxx。
  */
 export const AD_UNITS:AdUnits={
- rewarded:'',
+ rewarded:'adunit-79ec61869c568024',
  interstitial:'',
  banner:'',
 };

@@ -11,10 +11,10 @@ function withAds(f:ReturnType<typeof wxFixture>,ended=()=>true){let close:((r?:{
  f.wx.createRewardedVideoAd=()=>({load:()=>Promise.resolve(),show:()=>{shown();queueMicrotask(()=>close?.({isEnded:ended()}));return Promise.resolve();},onClose:fn=>{close=fn;},onError:()=>{}} as RewardedVideoAd);
  f.wx.createInterstitialAd=()=>({show:()=>Promise.resolve(),onError:()=>{}});
  f.wx.createBannerAd=()=>({show:()=>Promise.resolve(),hide:()=>{},destroy:()=>{},style:{left:0,top:0,width:300},onResize:()=>{},onError:()=>{}});return shown;}
-function app(f:ReturnType<typeof wxFixture>,ads=true){const a=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false,...(ads?{ads:ADS}:{})});a.frame(16);(a as unknown as Private).chooseMode('campaign');a.frame(32);return a;}
+function app(f:ReturnType<typeof wxFixture>,ads=true){const a=new MiniGameApp(f.wx,{apiBase:'https://ball.gmgnclaw.com/api',development:false,ads:ads?ADS:{rewarded:'',interstitial:'',banner:''}});a.frame(16);(a as unknown as Private).chooseMode('campaign');a.frame(32);return a;}
 const lose=(a:MiniGameApp)=>{const g=a.game;if(g.state==='ready')g.start();for(const b of g.physics.balls)Object.assign(b,{x:400,y:1080,vx:0,vy:760,outsideArena:true});g.update(C.step);};
-it('默认未填广告位：所有广告入口隐藏，生命耗尽直接结算（与之前完全一致）',()=>{
- expect(AD_UNITS).toEqual({rewarded:'',interstitial:'',banner:''});
+it('正式配置只填了激励视频广告位；没填的广告位：所有对应入口隐藏，生命耗尽直接结算（与之前完全一致）',()=>{
+ expect(AD_UNITS).toEqual({rewarded:'adunit-79ec61869c568024',interstitial:'',banner:''});expect(AD_UNITS.rewarded).toMatch(/^adunit-[0-9a-f]{16}$/);
  const f=wxFixture();const a=app(f,false);try{for(let i=0;i<5;i++)lose(a);expect(a.game.state).toBe('gameOver');expect(a.game.awaitingRevive).toBe(false);a.frame(48);expect(a.panel.title).not.toBe('生命耗尽');expect(f.texts.join()).not.toContain('看视频');}finally{a.dispose();}
 });
 it('生命耗尽：弹出复活卡，看完视频+1命继续本局；最多2次，第3次直接结算',async()=>{
